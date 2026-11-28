@@ -17,7 +17,7 @@ RUN dotnet publish src/BandUp.Worker/BandUp.Worker.csproj -c Release -o /app --n
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
-RUN adduser --disabled-password --gecos "" --uid 5678 appuser
+RUN useradd --create-home --uid 5678 appuser
 USER appuser
 
 COPY --from=build /app .
