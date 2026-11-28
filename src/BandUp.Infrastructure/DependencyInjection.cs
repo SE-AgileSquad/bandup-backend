@@ -11,6 +11,7 @@ using BandUp.Application.Features.Learning.Admin.Mappings;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Writing.Admin;
 using BandUp.Infrastructure.Caching;
+using BandUp.Infrastructure.Billing;
 using BandUp.Infrastructure.Email;
 using BandUp.Infrastructure.Configuration;
 using BandUp.Infrastructure.Hosting;
@@ -51,6 +52,7 @@ public static class DependencyInjection
         services.AddSecurity(configuration);
         services.AddEmailDelivery();
         services.AddBilling();
+        services.AddCreditPurchases();
 
         return services;
     }

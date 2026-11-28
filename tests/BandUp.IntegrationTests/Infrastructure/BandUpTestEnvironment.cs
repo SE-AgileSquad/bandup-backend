@@ -68,6 +68,7 @@ public sealed class BandUpTestEnvironment : IAsyncLifetime
         ["ForwardedHeaders:Enabled"] = "false",
         ["Swagger:Enabled"] = "true",
         ["Features:Diagnostics"] = "true",
+        ["CreditPurchases:Enabled"] = "false",
         ["Sentry:Dsn"] = string.Empty,
 
         // Not a secret: a fixed key so tests are reproducible and never read user secrets.

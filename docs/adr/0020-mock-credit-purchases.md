@@ -6,11 +6,12 @@ Billing already owns credit accounts, signup grants, admin adjustments and the c
 Purchases reuse that balance and ledger. Payment processing is simulated while merchant
 eligibility and a live provider remain undecided.
 
-Phase 1 defines Domain models, Application contracts/interfaces, validation and policy.
-It does not map new HTTP routes, register a payment adapter, change the EF model, apply a
-migration or grant credits. Persistence and checkout arrive in phase 2; payment completion
-and fulfillment arrive in phase 3; learner credit history and final integration arrive in
-phase 4. The HTTP contract below is the implementation target, not an already available API.
+Phase 1 defined Domain models, Application contracts/interfaces, validation and policy.
+Phase 2 implements packages and order create/get/list routes, configuration, persistence and
+mock checkout. Apply `AddCreditPurchaseOrders` before using them. Payment completion and
+fulfillment arrive in phase 3; learner credit balance/history endpoints arrive in phase 4.
+Only the first four routes below are available at the phase-2 checkpoint; order creation
+leaves payment Pending and does not change credits. See `docs/billing/credit-purchases.md`.
 
 ## Offers and configuration
 
@@ -28,7 +29,7 @@ The following are development fixtures for the phase-2 catalog, not commercial p
 | `20000000-0000-0000-0000-000000000002` | Practice | 25 | 1000 | USD |
 | `20000000-0000-0000-0000-000000000003` | Intensive | 50 | 1800 | USD |
 
-Phase 2 will bind `CreditPurchases:Enabled`, `CreditPurchases:Provider`,
+Phase 2 binds `CreditPurchases:Enabled`, `CreditPurchases:Provider`,
 `CreditPurchases:OrderLifetimeMinutes` and `CreditPurchases:Packages` through Infrastructure
 options. Purchases default to disabled; Mock may be enabled only in Development or an explicit
 test host. Neither selecting Mock in Production nor hiding its routes from Swagger is an
@@ -37,7 +38,8 @@ acceptable production gate. No new API key is needed.
 The Application `CreditPurchasePolicy` accepts a supplied lifetime of 1–60 minutes; the planned
 default is 15 minutes. It calculates the expiry from a caller-supplied UTC clock. Domain takes
 the resulting deadline and never reads configuration or the system clock. No configuration
-binding is active in phase 1. Existing orders retain their original deadlines after a setting changes.
+binding was active in phase 1. Phase 2 binds the supplied value through options. Existing
+orders retain their original deadlines after a setting changes.
 
 ## Order and payment lifecycle
 
@@ -77,8 +79,10 @@ must use its own credit-service operation, not impersonate an admin adjustment. 
 and admin operations retain their behavior. Purchased credits share the existing balance and
 have no separate expiry in this scope.
 
-Phase 2 must enforce unique `(UserId, RequestId)` order creation and unique non-null
-`(Provider, PaymentReference)` identities. Replaying the same request for the same user/package
+Phase 2 enforces unique `(UserId, RequestId)` order creation and unique non-null
+`(Provider, PaymentReference)` identities. The existing credit-account row is locked before
+replay lookup, serializing creation per owner in the command transaction. This also rejects
+missing accounts without creating them. Replaying the same request for the same user/package
 recovers the original order, snapshot, deadline and checkout; a different package with that
 request ID conflicts, even if the original order is closed. The same request GUID used by
 another user is a separate identity. Concurrent creation needs locking or unique-violation
@@ -137,6 +141,7 @@ Domain mutators. Domain exceptions represent violated invariants, not normal HTT
 `BILL-04`: expiry boundaries and monotonic UTC timestamps.
 `BILL-05`: payment/fulfillment separation and the exact purchase ledger link.
 
-Phase-1 tests cover pure Domain behavior, JSON contracts and validator registration. Database
-uniqueness, concurrency/rollback, active-user checks and Development-only routing require
-integration verification as those implementations arrive in phases 2–4.
+Phase-1 tests cover pure Domain behavior, JSON contracts and validator registration. Phase-2
+integration tests exercise PostgreSQL uniqueness, concurrent creation/replays, rollback,
+owner isolation, active-user checks, expiry projections, configuration gates and OpenAPI.
+Concurrent credit fulfillment and the simulation route remain phase-3 integration work.
