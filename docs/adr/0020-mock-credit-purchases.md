@@ -10,9 +10,9 @@ Phase 1 defined Domain models, Application contracts/interfaces, validation and 
 Phase 2 implements packages and order create/get/list routes, configuration, persistence and
 mock checkout. Apply `AddCreditPurchaseOrders` before using them. Phase 3 adds mock completion,
 server verification and atomic credit fulfillment without a further schema migration.
-Learner credit balance/history endpoints arrive in phase 4. The four order/catalog routes and
-mock completion route below are available; order creation alone leaves payment Pending and
-does not change credits. See `docs/billing/credit-purchases.md`.
+Phase 4 adds learner credit balance/history queries and completes the seven routes below.
+Order creation alone leaves payment Pending and does not change credits. Phases 3 and 4
+reuse the phase-2 schema. See `docs/billing/credit-purchases.md` for the full Swagger flow.
 
 ## Offers and configuration
 
@@ -137,6 +137,23 @@ or fulfillment ledger ID. A projected Expired status can have null `paymentResol
 an explicit command records expiry. Balance is an integer; a missing account is a conflict,
 not a fabricated zero. Public credit history excludes internal admin notes and actor IDs.
 
+Both credit reads derive ownership from the authenticated current user, never a route/body
+user ID. They use `ICreditQueries` and SQL projections without tracking, writes or a command
+transaction. Balance reads the existing account value; it does not calculate a page's sum.
+An existing zero balance returns 200; either read returns `409 CREDIT_ACCOUNT_NOT_FOUND`
+when no account exists. History includes all ledger reasons, not just purchases. It is ordered
+by `CreatedAt DESC, Id DESC` and uses the standard default 20 / maximum 100 page size. Numeric
+out-of-range page values are clamped; malformed/out-of-Int32 query values return 400. Large
+page offsets are computed as 64-bit values before applying SQL Skip/Take. Public items contain
+exactly `id`, `delta`, `reason`, `referenceId`, `createdAt`; an order reference can link a
+`PurchaseGrant` to the corresponding purchase. Admin notes/actors remain available only to
+the existing authorized admin history. Credit responses use `Cache-Control: no-store`.
+
+The existing `CreditPurchases:Enabled` gate continues to control the whole billing group,
+including these reads. With the feature disabled, no billing routes are mapped. Mock remains
+limited to Development/Testing. This scope does not add a live provider, hosted checkout,
+refund workflow, subscriptions or a new spending API.
+
 | Error code | HTTP |
 |---|---:|
 | `VALIDATION_ERROR` | 400 |
@@ -156,6 +173,7 @@ Domain mutators. Domain exceptions represent violated invariants, not normal HTT
 `BILL-03`: explicit mock outcomes, matched evidence, replays and contradictory results.
 `BILL-04`: expiry boundaries and monotonic UTC timestamps.
 `BILL-05`: payment/fulfillment separation and the exact purchase ledger link.
+`BILL-06`: owner-scoped credit reads, missing/zero accounts, public history and stable bounded pagination.
 
 Phase-1 tests cover pure Domain behavior, JSON contracts and validator registration. Phase-2
 integration tests exercise PostgreSQL uniqueness, concurrent creation/replays, rollback,
@@ -163,3 +181,6 @@ owner isolation, active-user checks, expiry projections, configuration gates and
 Phase-3 tests exercise successful/unsuccessful completion, matched verification, concurrent
 identical and competing results, separate concurrent orders, expiry after asynchronous work,
 durable replays/recovery, overflow, and save/commit rollback of payment and all credit writes.
+Phase-4 tests cover the learner balance and history through HTTP and PostgreSQL, signup and
+purchase grants, negative ledger deltas, authorized admin adjustments with private metadata,
+owner isolation, access guards, no-tracking reads, page boundaries, feature gates and OpenAPI.

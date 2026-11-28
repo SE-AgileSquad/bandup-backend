@@ -5,6 +5,8 @@ using BandUp.Application.Features.Billing.Purchases;
 using BandUp.Application.Features.Billing.Purchases.CompleteMockPayment;
 using BandUp.Application.Features.Billing.Purchases.CreatePurchaseOrder;
 using BandUp.Application.Features.Billing.Purchases.GetPurchaseOrder;
+using BandUp.Application.Features.Billing.Purchases.GetCreditBalance;
+using BandUp.Application.Features.Billing.Purchases.ListCreditTransactions;
 using BandUp.Application.Features.Billing.Purchases.ListCreditPackages;
 using BandUp.Application.Features.Billing.Purchases.ListPurchaseOrders;
 using BandUp.Infrastructure.Configuration;
@@ -32,6 +34,11 @@ public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options, I
             .Produces<PurchaseOrderDto>().ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         billing.MapGet("/orders", ListOrdersAsync).WithName("Billing_Orders")
             .Produces<PagedResult<PurchaseOrderDto>>().ProducesProblem(401).ProducesProblem(403);
+        billing.MapGet("/credits", GetCreditsAsync).WithName("Billing_Credits")
+            .Produces<CreditBalanceDto>().ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
+        billing.MapGet("/credits/transactions", ListCreditTransactionsAsync).WithName("Billing_CreditTransactions")
+            .Produces<PagedResult<CreditTransactionDto>>()
+            .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
         if (options.Value.Provider == CreditPurchaseSettings.MockProvider &&
             (environment.IsDevelopment() || environment.IsEnvironment("Testing")))
         {
@@ -79,6 +86,23 @@ public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options, I
     {
         var result = await dispatcher.QueryAsync<ListPurchaseOrdersQuery, PagedResult<PurchaseOrderDto>>(
             new ListPurchaseOrdersQuery(new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize)), http.RequestAborted);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> GetCreditsAsync(IDispatcher dispatcher, HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var result = await dispatcher.QueryAsync<GetCreditBalanceQuery, CreditBalanceDto>(
+            new GetCreditBalanceQuery(), http.RequestAborted);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> ListCreditTransactionsAsync(
+        int? page, int? pageSize, IDispatcher dispatcher, HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var result = await dispatcher.QueryAsync<ListCreditTransactionsQuery, PagedResult<CreditTransactionDto>>(
+            new ListCreditTransactionsQuery(new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize)), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 }

@@ -208,6 +208,11 @@ public sealed partial class CreditPurchaseTests(BandUpTestEnvironment environmen
         using HttpClient client = factory.CreateClient();
         using var response = await client.GetAsync("/api/billing/packages");
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        foreach (string path in new[] { "/api/billing/credits", "/api/billing/credits/transactions" })
+        {
+            using var creditRead = await client.GetAsync(path);
+            creditRead.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
         using var completion = await client.PostAsJsonAsync($"/api/billing/mock/orders/{Guid.NewGuid()}/complete",
             new CompleteMockPaymentRequest(MockPaymentOutcome.Succeeded));
         completion.StatusCode.ShouldBe(HttpStatusCode.NotFound);
@@ -334,11 +339,12 @@ public sealed partial class CreditPurchaseTests(BandUpTestEnvironment environmen
 
     private sealed record Learner(Guid Id, string Cookie, HttpClient Client);
 
-    private static async Task<Learner> LearnerAsync(BandUpApiFactory factory, bool account = true)
+    private static async Task<Learner> LearnerAsync(BandUpApiFactory factory, bool account = true, Role role = Role.User)
     {
         using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
         User user = User.Create($"purchase-{Guid.NewGuid():N}@example.test", "Purchase learner", "test-hash", clock.GetUtcNow());
+        user.ChangeRole(role);
         var db = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
         db.Users.Add(user);
         if (account) { await scope.ServiceProvider.GetRequiredService<ICreditService>().OpenSignupAccountAsync(user.Id, CancellationToken.None); }
