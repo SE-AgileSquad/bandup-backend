@@ -7,6 +7,7 @@ services:
       PasswordReset__CodeProtectionKey: ${PASSWORD_RESET_KEY}
       OtpLogin__CodeProtectionKey: ${OTP_LOGIN_KEY}
       Auth__RequireSecureCookies: "true"
+      Swagger__Enabled: "true"
 
   worker:
     image: ${WORKER_IMAGE}
