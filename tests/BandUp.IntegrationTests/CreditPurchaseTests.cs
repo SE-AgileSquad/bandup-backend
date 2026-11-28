@@ -19,7 +19,7 @@ using Shouldly;
 namespace BandUp.IntegrationTests;
 
 [Collection(BandUpCollection.Name)]
-public sealed class CreditPurchaseTests(BandUpTestEnvironment environment)
+public sealed partial class CreditPurchaseTests(BandUpTestEnvironment environment)
 {
     private static readonly Guid PackageId = Guid.Parse("20000000-0000-0000-0000-000000000001");
     private static readonly Guid OtherPackageId = Guid.Parse("20000000-0000-0000-0000-000000000002");
@@ -208,12 +208,15 @@ public sealed class CreditPurchaseTests(BandUpTestEnvironment environment)
         using HttpClient client = factory.CreateClient();
         using var response = await client.GetAsync("/api/billing/packages");
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var completion = await client.PostAsJsonAsync($"/api/billing/mock/orders/{Guid.NewGuid()}/complete",
+            new CompleteMockPaymentRequest(MockPaymentOutcome.Succeeded));
+        completion.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         JsonElement swagger = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
         swagger.GetProperty("paths").EnumerateObject().ShouldNotContain(path => path.Name.StartsWith("/api/billing/", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task BILL_02_OpenApi_Describes_The_Phase_Two_Contract_And_Not_Completion()
+    public async Task BILL_03_OpenApi_Describes_Order_Creation_And_Mock_Completion()
     {
         await using BandUpApiFactory factory = Factory();
         using HttpClient client = factory.CreateClient();
@@ -225,7 +228,12 @@ public sealed class CreditPurchaseTests(BandUpTestEnvironment environment)
         {
             responses.TryGetProperty(status, out _).ShouldBeTrue();
         }
-        paths.EnumerateObject().ShouldNotContain(path => path.Name.Contains("/mock/", StringComparison.Ordinal));
+        var completion = paths.GetProperty("/api/billing/mock/orders/{orderId}/complete").GetProperty("post");
+        completion.GetProperty("requestBody").GetProperty("content").TryGetProperty("application/json", out _).ShouldBeTrue();
+        foreach (string status in new[] { "200", "400", "401", "403", "404", "409", "422", "502" })
+        {
+            completion.GetProperty("responses").TryGetProperty(status, out _).ShouldBeTrue();
+        }
     }
 
     [Theory]

@@ -28,4 +28,7 @@ public static class PurchaseErrors
 
     public static Error CreditAccountNotFound() => new(
         "CREDIT_ACCOUNT_NOT_FOUND", "The user has no credit account.", ErrorType.Conflict);
+
+    public static Error CreditBalanceLimit() => new(
+        "CREDIT_BALANCE_LIMIT", "This purchase would exceed the supported credit balance.", ErrorType.Conflict);
 }

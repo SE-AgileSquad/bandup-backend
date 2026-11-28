@@ -2,6 +2,7 @@ using BandUp.Api.Errors;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Billing.Purchases;
+using BandUp.Application.Features.Billing.Purchases.CompleteMockPayment;
 using BandUp.Application.Features.Billing.Purchases.CreatePurchaseOrder;
 using BandUp.Application.Features.Billing.Purchases.GetPurchaseOrder;
 using BandUp.Application.Features.Billing.Purchases.ListCreditPackages;
@@ -11,7 +12,7 @@ using Microsoft.Extensions.Options;
 
 namespace BandUp.Api.Endpoints.Billing;
 
-public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options) : IEndpointGroup
+public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options, IHostEnvironment environment) : IEndpointGroup
 {
     public string Prefix => "billing";
     public bool RequiresDiagnostics => false;
@@ -31,6 +32,14 @@ public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options) :
             .Produces<PurchaseOrderDto>().ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
         billing.MapGet("/orders", ListOrdersAsync).WithName("Billing_Orders")
             .Produces<PagedResult<PurchaseOrderDto>>().ProducesProblem(401).ProducesProblem(403);
+        if (options.Value.Provider == CreditPurchaseSettings.MockProvider &&
+            (environment.IsDevelopment() || environment.IsEnvironment("Testing")))
+        {
+            billing.MapPost("/mock/orders/{orderId:guid}/complete", CompleteMockAsync).WithName("Billing_CompleteMockPayment")
+                .Produces<PurchaseOrderDto>()
+                .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404)
+                .ProducesProblem(409).ProducesProblem(422).ProducesProblem(502);
+        }
     }
 
     private static async Task<IResult> ListPackagesAsync(IDispatcher dispatcher, HttpContext http)
@@ -54,6 +63,14 @@ public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options) :
     {
         var result = await dispatcher.QueryAsync<GetPurchaseOrderQuery, PurchaseOrderDto>(
             new GetPurchaseOrderQuery(orderId), http.RequestAborted);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> CompleteMockAsync(
+        Guid orderId, CompleteMockPaymentRequest input, IDispatcher dispatcher, HttpContext http)
+    {
+        var result = await dispatcher.SendAsync<CompleteMockPaymentCommand, PurchaseOrderDto>(
+            new CompleteMockPaymentCommand(orderId, input.Outcome), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 

@@ -10,5 +10,7 @@ public interface ICreditLedgerRepository
 
     Task<CreditLedgerEntry?> FindAdminAdjustmentAsync(Guid requestId, CancellationToken cancellationToken);
 
+    Task<CreditLedgerEntry?> FindPurchaseGrantAsync(Guid orderId, CancellationToken cancellationToken);
+
     Task<PagedResult<CreditHistoryItem>> ListForUserAsync(Guid userId, PageRequest page, CancellationToken cancellationToken);
 }

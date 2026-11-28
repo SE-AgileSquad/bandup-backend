@@ -18,8 +18,11 @@ internal static class CreditPurchaseServiceCollectionExtensions
         services.AddSingleton<ICreditPackageCatalog, ConfiguredCreditPackageCatalog>();
         services.AddScoped<IPurchaseOrderRepository, EfPurchaseOrderRepository>();
         services.AddScoped<IPurchaseOrderQueries, PurchaseOrderQueries>();
-        services.AddScoped<IPaymentGateway, MockPaymentGateway>();
+        services.AddScoped<MockPaymentGateway>();
+        services.AddScoped<IPaymentGateway>(provider => provider.GetRequiredService<MockPaymentGateway>());
+        services.AddScoped<IMockPaymentSimulator>(provider => provider.GetRequiredService<MockPaymentGateway>());
         services.AddScoped<PurchaseUserAccess>();
+        services.AddScoped<PurchasePaymentProcessor>();
         return services;
     }
 }

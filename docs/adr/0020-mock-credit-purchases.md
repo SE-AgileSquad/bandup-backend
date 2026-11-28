@@ -8,10 +8,11 @@ eligibility and a live provider remain undecided.
 
 Phase 1 defined Domain models, Application contracts/interfaces, validation and policy.
 Phase 2 implements packages and order create/get/list routes, configuration, persistence and
-mock checkout. Apply `AddCreditPurchaseOrders` before using them. Payment completion and
-fulfillment arrive in phase 3; learner credit balance/history endpoints arrive in phase 4.
-Only the first four routes below are available at the phase-2 checkpoint; order creation
-leaves payment Pending and does not change credits. See `docs/billing/credit-purchases.md`.
+mock checkout. Apply `AddCreditPurchaseOrders` before using them. Phase 3 adds mock completion,
+server verification and atomic credit fulfillment without a further schema migration.
+Learner credit balance/history endpoints arrive in phase 4. The four order/catalog routes and
+mock completion route below are available; order creation alone leaves payment Pending and
+does not change credits. See `docs/billing/credit-purchases.md`.
 
 ## Offers and configuration
 
@@ -72,12 +73,22 @@ with the order's owner, positive purchased credit quantity, `PurchaseGrant` reas
 ID as `ReferenceId`. The order records that line's ID and fulfillment time. It cannot be
 fulfilled by a second line. Failed, cancelled, pending and expired payments cannot be fulfilled.
 
-Phase 3 must update the credit balance, insert the ledger line and mark fulfillment within
+Phase 3 updates the credit balance, inserts the ledger line and marks fulfillment within
 one database transaction. Use write locks and the existing unique ledger `(Reason, ReferenceId)`
 index; the Domain model alone does not provide cross-request concurrency protection. A purchase
 must use its own credit-service operation, not impersonate an admin adjustment. Existing signup
 and admin operations retain their behavior. Purchased credits share the existing balance and
-have no separate expiry in this scope.
+have no separate expiry in this scope. Completion takes the credit-account lock before the
+order lock, rechecks active status after waiting, and verifies the payment against the stored
+snapshot. Different orders for one owner also serialize on the account, preventing lost updates.
+The command pipeline commits payment, balance, ledger and fulfillment together. Save/commit
+failures roll back all four; a retry can simulate the result again.
+
+Fulfillment looks up `PurchaseGrant` by order ID before adding credits. An existing matching
+grant can restore a missing order link without incrementing the balance; an already fulfilled
+order remains unchanged even after subsequent spending. Missing or mismatched ledger data for
+a fulfilled order is an invariant failure, never permission to grant again. Exceeding the
+integer balance limit returns `409 CREDIT_BALANCE_LIMIT` and rolls back the payment transition.
 
 Phase 2 enforces unique `(UserId, RequestId)` order creation and unique non-null
 `(Provider, PaymentReference)` identities. The existing credit-account row is locked before
@@ -92,6 +103,11 @@ recovery, not just a read-before-insert check.
 call is not rolled back by a database failure. Checkout retries must recover the same provider
 payment. Mock will use durable order state; API restart must not erase purchase history.
 Mock has no hosted payment UI: `checkoutUrl` is null and Swagger invokes the simulation route.
+The scoped mock adapter stages the chosen result only for that request's exact order/reference,
+then returns server-built evidence through `VerifyAsync`. Without staging, verification reads
+the persisted order state. There is no external money movement or independently durable mock
+payment side effect. A successful transaction persists the result; rollback/restart discards
+only an uncommitted simulation. Both simulator and gateway interfaces share that scoped adapter.
 
 ## HTTP contract
 
@@ -126,7 +142,7 @@ not a fabricated zero. Public credit history excludes internal admin notes and a
 | `VALIDATION_ERROR` | 400 |
 | Existing authentication/authorization errors | 401 / 403 |
 | `CREDIT_PACKAGE_NOT_FOUND`, `PURCHASE_ORDER_NOT_FOUND` | 404 |
-| `PURCHASE_REQUEST_CONFLICT`, `PURCHASE_ORDER_CLOSED`, `PURCHASE_ORDER_EXPIRED`, `CREDIT_ACCOUNT_NOT_FOUND` | 409 |
+| `PURCHASE_REQUEST_CONFLICT`, `PURCHASE_ORDER_CLOSED`, `PURCHASE_ORDER_EXPIRED`, `CREDIT_ACCOUNT_NOT_FOUND`, `CREDIT_BALANCE_LIMIT` | 409 |
 | `PAYMENT_VERIFICATION_FAILED` | 422 |
 | `PAYMENT_GATEWAY_UNAVAILABLE` | 502 |
 
@@ -144,4 +160,6 @@ Domain mutators. Domain exceptions represent violated invariants, not normal HTT
 Phase-1 tests cover pure Domain behavior, JSON contracts and validator registration. Phase-2
 integration tests exercise PostgreSQL uniqueness, concurrent creation/replays, rollback,
 owner isolation, active-user checks, expiry projections, configuration gates and OpenAPI.
-Concurrent credit fulfillment and the simulation route remain phase-3 integration work.
+Phase-3 tests exercise successful/unsuccessful completion, matched verification, concurrent
+identical and competing results, separate concurrent orders, expiry after asynchronous work,
+durable replays/recovery, overflow, and save/commit rollback of payment and all credit writes.

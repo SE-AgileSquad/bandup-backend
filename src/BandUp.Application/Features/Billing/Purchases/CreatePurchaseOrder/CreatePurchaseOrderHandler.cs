@@ -38,11 +38,11 @@ public sealed class CreatePurchaseOrderHandler(
         {
             CreditPackage? package = await catalog.FindAsync(command.PackageId, cancellationToken);
             if (package is null) { return Result<CreatePurchaseOrderResult>.Failure(PurchaseErrors.PackageNotFound()); }
-            DateTimeOffset createdAt = ReadTime();
+            DateTimeOffset createdAt = PurchaseClock.Read(timeProvider);
             order = PurchaseOrder.Create(user.Value, command.RequestId, package, gateway.Provider, createdAt, policy.ExpiresAt(createdAt));
         }
 
-        DateTimeOffset now = ReadTime();
+        DateTimeOffset now = PurchaseClock.Read(timeProvider);
         if (order.EffectivePaymentStatus(now) != PurchasePaymentStatus.Pending)
         {
             return Completed(order, null, replay, now);
@@ -64,7 +64,7 @@ public sealed class CreatePurchaseOrderHandler(
             return Result<CreatePurchaseOrderResult>.Failure(PurchaseErrors.PaymentUnverified());
         }
 
-        now = ReadTime();
+        now = PurchaseClock.Read(timeProvider);
         if (now >= order.ExpiresAt)
         {
             return replay ? Completed(order, null, true, now)
@@ -78,11 +78,4 @@ public sealed class CreatePurchaseOrderHandler(
     private static Result<CreatePurchaseOrderResult> Completed(
         PurchaseOrder order, PaymentCheckoutDto? checkout, bool replay, DateTimeOffset now) =>
         Result<CreatePurchaseOrderResult>.Success(new(PurchaseOrderDto.From(order, now), checkout, replay));
-
-    private DateTimeOffset ReadTime()
-    {
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        // Match PostgreSQL microseconds so the first response and a persisted replay agree exactly.
-        return now.AddTicks(-(now.Ticks % 10));
-    }
 }
