@@ -197,6 +197,9 @@ public static class ApiConfiguration
                         """);
                 }
             });
+
+            app.MapGet("/", () => Results.Redirect("/swagger"))
+                .ExcludeFromDescription();
         }
 
         return app;
