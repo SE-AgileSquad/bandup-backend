@@ -8,6 +8,9 @@ services:
       OtpLogin__CodeProtectionKey: ${OTP_LOGIN_KEY}
       Auth__RequireSecureCookies: "true"
       Swagger__Enabled: "true"
+      Captcha__Provider: ${CAPTCHA_PROVIDER}
+      Captcha__SiteKey: ${CAPTCHA_SITE_KEY}
+      Captcha__SecretKey: ${CAPTCHA_SECRET_KEY}
 
   worker:
     image: ${WORKER_IMAGE}
