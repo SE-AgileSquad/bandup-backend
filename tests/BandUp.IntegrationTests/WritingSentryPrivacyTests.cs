@@ -50,7 +50,7 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
             });
             using var client = ContentTestData.CreateClient(factory);
             Assert.True(SentrySdk.IsEnabled);
-            var owner = await ContentTestData.RegisterAndLoginAsync(client, "sentry-synthetic");
+            var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "sentry-synthetic");
             using var prompts = ContentTestData.Get("/api/writing/prompts", owner);
             using var failure = await client.SendAsync(prompts);
             Assert.Equal(HttpStatusCode.InternalServerError, failure.StatusCode);

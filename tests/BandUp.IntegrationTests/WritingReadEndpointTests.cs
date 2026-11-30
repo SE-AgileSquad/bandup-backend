@@ -18,9 +18,9 @@ public sealed partial class WritingEndpointTests
     {
         await using var factory = EnabledFactory();
         using var client = ContentTestData.CreateClient(factory);
-        var owner = await ContentTestData.RegisterAndLoginAsync(client, "writing-owner");
-        var stranger = await ContentTestData.RegisterAndLoginAsync(client, "writing-stranger");
-        var admin = await ContentTestData.RegisterAndLoginAsync(client, "writing-admin");
+        var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-owner");
+        var stranger = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-stranger");
+        var admin = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-admin");
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
@@ -73,7 +73,7 @@ public sealed partial class WritingEndpointTests
         await using var setup = new BandUpApiFactory(environment, overrides: new() { ["Features:WritingSubmissionEnabled"] = "true" },
             configureServices: services => services.AddSingleton<TimeProvider>(clock));
         using var setupClient = ContentTestData.CreateClient(setup);
-        var owner = await ContentTestData.RegisterAndLoginAsync(setupClient, "writing-read");
+        var owner = await ContentTestData.RegisterAndLoginAsync(setup, setupClient, "writing-read");
         var prompt = await SeedPrompt(setup, owner.Id);
         var failed = await AcceptForRead(setupClient, owner, prompt);
         var processing = await AcceptForRead(setupClient, owner, prompt);
