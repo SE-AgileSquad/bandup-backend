@@ -49,6 +49,7 @@ public static class DependencyInjection
         services.AddCaching(configuration);
         services.AddMessaging(configuration);
         services.AddSecurity(configuration);
+        services.AddRegistrationVerification();
         services.AddEmailDelivery();
         services.AddBilling();
 

@@ -3,7 +3,29 @@
 The state of the foundation and implemented product slices, including verified behavior and
 known limits. The detailed auth contract is in [ADR 0016](adr/0016-refresh-logout-contracts-and-commit-outcomes.md).
 
-Last updated: 2026-11-27.
+Last updated: 2026-11-30.
+
+## Registration email verification
+
+Public registration now starts a pending signup (`202`) and creates the user, verified-email
+timestamp, signup credits and session only after `POST /api/auth/register/email/verify`.
+`/register/email/send` is an alternative start route with the full registration body;
+`/register/email/resend` rotates the code with CAPTCHA. This changes the former `201`
+signup response and requires a frontend contract update. See the complete
+[Swagger and frontend guide](auth-registration-email-verification.md) and
+[ADR 0020](adr/0020-registration-email-verification.md). Existing user accounts remain usable.
+
+The migration adds pending registrations and a nullable verified-email timestamp. Registration
+reuses the existing OTP protection-key/provider settings with distinct purposes and quotas.
+Email uses the existing post-commit queue; live inbox delivery and frontend integration need
+manual acceptance. Expired pending rows have no scheduled cleanup, and delivery has no durable
+retry in this slice.
+
+Verification on 2026-11-30: Release build passed with zero warnings/errors, and the complete
+suite passed **1,085 tests**, zero failures/skips, with test modules serialized. The EF
+model check reported no pending model changes. The
+[acceptance matrix](auth-session-acceptance.md#registration-email-verification-acceptance)
+records the covered scenarios and the initial fixture/timeout findings.
 
 ## Checkpoints
 

@@ -39,13 +39,9 @@ public sealed class OtpLoginHttpTests(BandUpTestEnvironment environment)
         });
         using HttpClient client = Client(factory, cookies: true, secure: secure);
         string email = $"otp-flow-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email, password = "Password123!", displayName = "OTP Learner", captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
-        using JsonDocument registered = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
-        Guid userId = registered.RootElement.GetProperty("id").GetGuid();
+        Guid registeredUserId = await RegistrationTestData.SeedExistingUserAsync(factory, email, "Password123!", "OTP Learner");
+
+        Guid userId = registeredUserId;
         int accounts;
         int entries;
         await using (BandUpDbContext before = Context())

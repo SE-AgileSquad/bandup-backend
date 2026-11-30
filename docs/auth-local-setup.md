@@ -126,9 +126,11 @@ finally {
 dotnet user-secrets set 'OtpLogin:RateLimitProvider' 'Redis' --project src/BandUp.Api
 ```
 
-This key protects stored sign-in codes and opaque quota identifiers. It is separate from
+This key protects stored sign-in codes and opaque quota identifiers. Registration reuses it
+with a different HMAC purpose and separate quotas; there is no new registration secret.
+It is separate from
 `Email:ResendApiKey`, which authenticates email delivery. The Worker does not need it.
-Rotating the key invalidates pending login codes and changes quota identities; it does not
+Rotating the key invalidates pending login and registration codes and changes quota identities; it does not
 invalidate access JWTs. Keep it stable across API instances. `InMemory` quotas are available
 only for single-process offline development/tests; use Redis for shared quotas.
 
@@ -182,8 +184,22 @@ Register a unique email with `POST /api/auth/register`:
 }
 ```
 
-Registration returns `201` and creates the signup credit account. It does not sign in.
-Call `POST /api/auth/login`:
+Registration now returns `202` with `verificationId`; it does not create an account yet.
+Configure Mailpit (section 6) or Resend (section 7) before starting signup. Read the six-digit
+registration code from the inbox and call `POST /api/auth/register/email/verify`:
+
+```json
+{
+  "verificationId": "COPY-THE-RETURNED-GUID",
+  "code": "012345"
+}
+```
+
+Replace the placeholders with the returned ticket and emailed code. Expect `200 { user }`
+and session cookies; the verified account and signup credits are created together. The
+complete [registration verification guide](auth-registration-email-verification.md) covers
+resend, quotas and the frontend contract change. You are now signed in. To test password
+login separately, call `POST /api/auth/login`:
 
 ```json
 {
@@ -406,8 +422,11 @@ For the test sender this must be your Resend account email.
    }
    ```
 
-   Expect `201`. Existing email returns `409`; continue with that existing account. This
-   flow requires an active account. Registration itself does not send a recovery email.
+   Expect `202` with `verificationId`. Read the **registration** code from the real inbox,
+   then call `POST /api/auth/register/email/verify` with that ticket and the six-digit
+   `code` string. Expect `200 { user }` with session cookies and signup credits. Existing
+   email returns `409`; continue with that existing account. Registration and recovery
+   codes are separate and cannot be exchanged. See the [registration guide](auth-registration-email-verification.md).
 
 2. Call `POST /api/auth/login` using the same email, its current password and
    `captchaToken: "fake-captcha-token"`. Expect `200`, then `GET /api/auth/me` returns `200`.

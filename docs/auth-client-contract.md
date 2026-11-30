@@ -10,7 +10,10 @@ Names can be configured, so clients should treat the cookies as browser-managed 
 
 | Route | Credentials | Success | Expected auth rejection |
 |---|---|---|---|
-| `POST /api/auth/register` | CAPTCHA and registration JSON | `201`, account created; no login | CAPTCHA/validation/conflict errors |
+| `POST /api/auth/register` | Email, password, display name and CAPTCHA JSON | `202`, pending challenge only; no account, credits or cookies yet | `400` validation, `409 EMAIL_TAKEN`, CAPTCHA errors, `429 REGISTRATION_RATE_LIMITED` |
+| `POST /api/auth/register/email/send` | Same full body as register; alternative start route | Same `202` challenge; call one start route, not both | Same errors as register |
+| `POST /api/auth/register/email/verify` | `verificationId` and six-digit `code` string | `200 { user }`, account and signup credits created once; normal session cookies | Generic `422 INVALID_REGISTRATION_CODE`, `400` validation, `429`; cookies preserved |
+| `POST /api/auth/register/email/resend` | `verificationId` and fresh CAPTCHA token | `202`, same ticket and updated expiry/cooldown | Generic `422` for unusable ticket, `400` validation/CAPTCHA errors, `429` |
 | `POST /api/auth/login` | CAPTCHA and login JSON | `200`, user JSON and two cookies | `401 INVALID_CREDENTIALS` |
 | `POST /api/auth/otp/request` | Email and CAPTCHA token JSON | Generic `202`; no cookie changes | Validation/CAPTCHA errors; IP-wide `429 OTP_LOGIN_RATE_LIMITED` |
 | `POST /api/auth/otp/verify` | Email and six-digit code string JSON | `200`, user JSON and the normal two session cookies | Generic `401 INVALID_OTP_LOGIN_CODE`; validation `400`; IP-wide `429`; cookies preserved |

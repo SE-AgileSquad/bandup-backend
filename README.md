@@ -237,7 +237,10 @@ available port if it is occupied or reserved.
 | `/api/_debug/throw` | Deliberate failure, to exercise the error format. Diagnostics only. |
 | `/api/system/time` | Reference slice — server time, environment and version. Diagnostics only. |
 | `/api/system/ping` | Reference slice — publishes a job the Worker consumes. Diagnostics only. |
-| `POST /api/auth/register` | Register with CAPTCHA and open a signup credit account; does not sign in. |
+| `POST /api/auth/register` | Start a pending signup with CAPTCHA; returns `202`, without creating a user. |
+| `POST /api/auth/register/email/send` | Alternative signup start with the same full body; call one start route. |
+| `POST /api/auth/register/email/verify` | Verify ticket + six-digit code; create user and signup credits once, then set session cookies. |
+| `POST /api/auth/register/email/resend` | Rotate the registration code using the ticket and fresh CAPTCHA. |
 | `POST /api/auth/login` | Authenticate with CAPTCHA and set HttpOnly access/refresh cookies. |
 | `GET /api/auth/me` | Current authenticated profile and credit balance. |
 | `POST /api/auth/refresh` | Rotate refresh credentials and replace cookies; empty `200`. |

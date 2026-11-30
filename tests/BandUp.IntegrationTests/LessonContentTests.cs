@@ -28,7 +28,7 @@ public sealed class LessonContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "les02");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "les02");
         Guid tfng = await ContentTestData.SeedLessonAsync(
             factory.Services, "LES-02 TFNG", QuestionType.TrueFalseNotGiven, 1, true, false);
         Guid completion = await ContentTestData.SeedLessonAsync(
@@ -56,7 +56,7 @@ public sealed class LessonContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "les03");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "les03");
         Guid tfng = await ContentTestData.SeedLessonAsync(
             factory.Services, "LES-03 TFNG", QuestionType.TrueFalseNotGiven, 1, true, false);
         Guid completion = await ContentTestData.SeedLessonAsync(
@@ -77,7 +77,7 @@ public sealed class LessonContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "les04");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "les04");
         Guid lessonId = await ContentTestData.SeedLessonAsync(
             factory.Services, "LES-04 lesson", QuestionType.TrueFalseNotGiven, 1, true, false);
 
@@ -101,7 +101,7 @@ public sealed class LessonContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "les05");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "les05");
         Guid draftId = await ContentTestData.SeedLessonAsync(
             factory.Services, "LES-05 draft", QuestionType.SentenceCompletion, 1, false, false);
 

@@ -49,11 +49,7 @@ public sealed class PasswordRecoveryHttpTests(BandUpTestEnvironment environment)
         });
         browser.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         string email = $"recovery-http-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await browser.PostAsJsonAsync("/api/auth/register", new
-        {
-            email, password = OldPassword, displayName = "Recovery", captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
+        Guid registeredUserId = await RegistrationTestData.SeedExistingUserAsync(factory, email, OldPassword, "Recovery");
         using HttpResponseMessage login = await LoginAsync(browser, email, OldPassword);
         login.StatusCode.ShouldBe(HttpStatusCode.OK);
         AuthSettings settings = factory.Services.GetRequiredService<IOptions<AuthSettings>>().Value;
@@ -121,11 +117,7 @@ public sealed class PasswordRecoveryHttpTests(BandUpTestEnvironment environment)
         using HttpClient client = ManualClient(factory);
         using HttpClient inboxClient = new() { BaseAddress = new Uri(baseUrl) };
         string email = $"mailpit-http-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email, password = OldPassword, displayName = "Local inbox", captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
+        Guid registeredUserId = await RegistrationTestData.SeedExistingUserAsync(factory, email, OldPassword, "Local inbox");
         using HttpResponseMessage forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
         await AssertAcknowledgementAsync(forgot);
         string code = Regex.Match(await WaitForMailpitAsync(inboxClient, "reset"), "[0-9]{6}").Value;

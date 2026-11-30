@@ -40,7 +40,7 @@ public sealed class ReadingContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "read02");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "read02");
         ContentTestData.SeededPassage published =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "READ-02 published");
         Guid draftId = await ContentTestData.SeedDraftPassageAsync(factory.Services, user.Id, "READ-02 draft");
@@ -66,7 +66,7 @@ public sealed class ReadingContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "read03");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "read03");
         await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "READ-03 one");
         await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "READ-03 two");
 
@@ -84,7 +84,7 @@ public sealed class ReadingContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "read04");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "read04");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "READ-04 passage");
 
@@ -116,7 +116,7 @@ public sealed class ReadingContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "read05");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "read05");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "READ-05 passage");
         Guid tfngLesson = await ContentTestData.SeedLessonAsync(
@@ -145,7 +145,7 @@ public sealed class ReadingContentTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "read06");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "read06");
         Guid draftId = await ContentTestData.SeedDraftPassageAsync(factory.Services, user.Id, "READ-06 draft");
 
         using HttpRequestMessage draftRequest = ContentTestData.Get($"/api/reading/passages/{draftId}", user);

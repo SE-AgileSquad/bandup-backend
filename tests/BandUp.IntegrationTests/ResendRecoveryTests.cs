@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using BandUp.Infrastructure.Email;
+using BandUp.Application.Features.Identity.Registration;
 using BandUp.Infrastructure.Persistence;
 using BandUp.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,41 @@ public sealed class ResendRecoveryTests(BandUpTestEnvironment environment)
     private const string OldPassword = "OldPassword123!";
     private const string NewPassword = "NewPassword456!";
 
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task AUTH_17_Registration_Uses_Resend_After_Commit_Without_An_Account_On_Delivery_Failure(bool deliveryFails)
+    {
+        using ProviderHandler provider = new() { Status = deliveryFails ? HttpStatusCode.Forbidden : HttpStatusCode.OK };
+        TestLogSink logs = new();
+        await using BandUpApiFactory factory = Factory(provider, logs);
+        using HttpClient client = factory.CreateClient();
+        string email = $"registration-resend-{Guid.NewGuid():N}@example.com";
+        using var start = await client.PostAsJsonAsync("/api/auth/register", new
+        { email, password = OldPassword, displayName = "Resend signup", captchaToken = "fake-captcha-token" });
+        start.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        var challenge = (await start.Content.ReadFromJsonAsync<RegistrationChallengeDto>())!;
+        SentEmail sent = await provider.WaitForAsync(1);
+        sent.Recipient.ShouldBe(email); sent.Subject.ShouldBe("Verify your BandUp registration");
+        sent.Text.ShouldNotContain(OldPassword);
+        string code = Regex.Match(sent.Text, "[0-9]{6}").Value;
+        await using (var db = CreateContext())
+        {
+            (await db.PendingRegistrations.SingleAsync(x => x.VerificationId == challenge.VerificationId)).ConsumedAt.ShouldBeNull();
+            (await db.Users.AnyAsync(x => x.Email == email)).ShouldBeFalse();
+        }
+        if (deliveryFails)
+        { await logs.WaitForAsync(x => x.RenderMessage().Contains("Email delivery failed")); }
+        else
+        {
+            using var verify = await client.PostAsJsonAsync("/api/auth/register/email/verify", new { challenge.VerificationId, code });
+            verify.StatusCode.ShouldBe(HttpStatusCode.OK);
+            verify.Headers.GetValues("Set-Cookie").Count().ShouldBe(2);
+        }
+        string rendered = Render(logs);
+        rendered.ShouldNotContain(code); rendered.ShouldNotContain(email);
+        rendered.ShouldNotContain(Key); rendered.ShouldNotContain("private-provider-response");
+    }
+
     [Fact]
     public async Task AUTH_15_Resend_Selection_Completes_The_Public_Recovery_Flow_With_An_Offline_Http_Transport()
     {
@@ -29,7 +65,7 @@ public sealed class ResendRecoveryTests(BandUpTestEnvironment environment)
         await using BandUpApiFactory factory = Factory(provider, logs);
         using HttpClient client = factory.CreateClient();
         client.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
-        string email = await RegisterAsync(client);
+        string email = await RegisterAsync(factory);
         using HttpResponseMessage forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
         forgot.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         SentEmail first = await provider.WaitForAsync(1);
@@ -71,7 +107,7 @@ public sealed class ResendRecoveryTests(BandUpTestEnvironment environment)
         TestLogSink logs = new();
         await using BandUpApiFactory factory = Factory(provider, logs);
         using HttpClient client = factory.CreateClient();
-        string email = await RegisterAsync(client);
+        string email = await RegisterAsync(factory);
         using HttpResponseMessage forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
         forgot.StatusCode.ShouldBe(HttpStatusCode.Accepted);
         (await logs.WaitForAsync(entry => entry.RenderMessage().Contains("Email delivery failed"))).ShouldNotBeNull();
@@ -118,14 +154,10 @@ public sealed class ResendRecoveryTests(BandUpTestEnvironment environment)
         ["Email:FromEmail"] = "no-reply@bandup.example", ["Email:FromName"] = "BandUp tests",
     };
 
-    private static async Task<string> RegisterAsync(HttpClient client)
+    private static async Task<string> RegisterAsync(BandUpApiFactory factory)
     {
         string email = $"resend-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email, password = OldPassword, displayName = "Resend test", captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
+        await RegistrationTestData.SeedExistingUserAsync(factory, email, OldPassword, "Resend test");
         return email;
     }
 
