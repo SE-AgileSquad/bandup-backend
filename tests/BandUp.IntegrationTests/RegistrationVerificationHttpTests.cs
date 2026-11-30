@@ -28,7 +28,12 @@ public sealed class RegistrationVerificationHttpTests(BandUpTestEnvironment envi
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = Client(factory);
         var document = await client.GetFromJsonAsync<JsonElement>("/swagger/v1/swagger.json");
-        foreach (string path in new[] { Root, Root + "/email/send", Root + "/email/verify", Root + "/email/resend" })
+        var paths = document.GetProperty("paths");
+        paths.TryGetProperty(Root + "/email/send", out _).ShouldBeFalse();
+        using var removedRoute = await client.PostAsJsonAsync(Root + "/email/send",
+            new { email = Email(), password = Password, displayName = "Registration tester", captchaToken = "fake-captcha-token" });
+        removedRoute.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        foreach (string path in new[] { Root, Root + "/email/verify", Root + "/email/resend" })
         {
             var responses = document.GetProperty("paths").GetProperty(path).GetProperty("post").GetProperty("responses");
             foreach (string status in new[] { "400", "415", "422", "429", "500", path.EndsWith("verify") ? "200" : "202" })
@@ -54,17 +59,15 @@ public sealed class RegistrationVerificationHttpTests(BandUpTestEnvironment envi
         await transaction.RollbackAsync();
     }
 
-    [Theory]
-    [InlineData("/api/auth/register")]
-    [InlineData("/api/auth/register/email/send")]
-    public async Task AUTH_17_Start_Only_Stores_Pending_Details_And_Verify_Creates_A_Complete_Session(string route)
+    [Fact]
+    public async Task AUTH_17_Start_Only_Stores_Pending_Details_And_Verify_Creates_A_Complete_Session()
     {
         TestLogSink logs = new();
         await using BandUpApiFactory factory = new(environment, logSink: logs);
         using HttpClient browser = factory.CreateClient();
         browser.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         string email = Email();
-        using var start = await StartAsync(browser, email, route);
+        using var start = await StartAsync(browser, email);
         var challenge = await ChallengeAsync(start);
         challenge.CodeLength.ShouldBe(6);
         challenge.MaskedEmail.ShouldBe("r***@example.test");
@@ -294,7 +297,6 @@ public sealed class RegistrationVerificationHttpTests(BandUpTestEnvironment envi
 
     [Theory]
     [InlineData("/api/auth/register")]
-    [InlineData("/api/auth/register/email/send")]
     [InlineData("/api/auth/register/email/verify")]
     [InlineData("/api/auth/register/email/resend")]
     public async Task AUTH_17_Input_Json_And_Csrf_Are_Required_Without_Cookie_Changes(string route)
@@ -381,7 +383,7 @@ public sealed class RegistrationVerificationHttpTests(BandUpTestEnvironment envi
     private BandUpDbContext Context() => BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
     private static string Email() => $"registration-{Guid.NewGuid():N}@example.test";
     private static HttpClient Client(BandUpApiFactory factory) => factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
-    private static Task<HttpResponseMessage> StartAsync(HttpClient client, string email, string route = Root) => client.PostAsJsonAsync(route,
+    private static Task<HttpResponseMessage> StartAsync(HttpClient client, string email) => client.PostAsJsonAsync(Root,
         new { email, password = Password, displayName = "Registration tester", captchaToken = "fake-captcha-token" });
     private static Task<HttpResponseMessage> VerifyAsync(HttpClient client, Guid verificationId, string code) => client.PostAsJsonAsync(Root + "/email/verify", new { verificationId, code });
     private static Task<HttpResponseMessage> ResendAsync(HttpClient client, Guid verificationId) => client.PostAsJsonAsync(Root + "/email/resend", new { verificationId, captchaToken = "fake-captcha-token" });

@@ -39,12 +39,6 @@ public sealed class AuthEndpoints(AuthCookieService cookieService) : IEndpointGr
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(429)
             .Produces(415).ProducesProblem(500);
 
-        endpoints.MapPost("/register/email/send", RegisterAsync).WithName("Auth_SendRegistrationCode")
-            .AllowAnonymous()
-            .Accepts<RegisterRequest>("application/json")
-            .WithDescription("Alternative entry point to /api/auth/register. Send all registration fields and a fresh captchaToken. Call one start endpoint, not both.")
-            .Produces<RegistrationChallengeDto>(202).ProducesProblem(400).ProducesProblem(409).ProducesProblem(422).ProducesProblem(429)
-            .Produces(415).ProducesProblem(500);
         endpoints.MapPost("/register/email/verify", VerifyRegistrationAsync).WithName("Auth_VerifyRegistration")
             .AllowAnonymous()
             .Accepts<VerifyRegistrationRequest>("application/json")

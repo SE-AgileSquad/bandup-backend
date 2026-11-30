@@ -14,8 +14,8 @@ and must not be accepted as registration credentials.
 ## Decision
 
 `POST /api/auth/register` now returns `202` with a pending-registration challenge instead of
-creating a user and returning `201`. `/api/auth/register/email/send` is an alternative entry
-point to the same handler with the same full registration body. Clients call one start route.
+creating a user and returning `201`. It is the only registration start route, accepts the
+full registration body and sends the verification email after the pending signup commits.
 There is no email-only send endpoint that bypasses password validation or CAPTCHA.
 
 Pending signup details are immutable: email, display name and BCrypt password hash. The
@@ -55,9 +55,10 @@ no cookies. Email is staged through the existing post-commit queue.
 ## Consequences
 
 This changes the signup response and requires coordinated frontend deployment. The frontend
-uses six digits, keeps the returned ticket in memory and calls the `/api/auth/register/email/*`
-routes. It does not first create an account and then request another code. Signup verification
-automatically signs in; code errors do not trigger refresh. Existing users continue to work
+uses six digits, keeps the returned ticket in memory and calls `/api/auth/register/email/verify`
+or `/api/auth/register/email/resend` as needed. It does not first create an account and then
+request another code. Signup verification automatically signs in; code errors do not trigger
+refresh. Existing users continue to work
 without forced verification. Their nullable `EmailVerifiedAt` is not backfilled with invented
 proof. Trusted administrative account creation remains a separate workflow.
 

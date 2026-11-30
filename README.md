@@ -238,7 +238,6 @@ available port if it is occupied or reserved.
 | `/api/system/time` | Reference slice — server time, environment and version. Diagnostics only. |
 | `/api/system/ping` | Reference slice — publishes a job the Worker consumes. Diagnostics only. |
 | `POST /api/auth/register` | Start a pending signup with CAPTCHA; returns `202`, without creating a user. |
-| `POST /api/auth/register/email/send` | Alternative signup start with the same full body; call one start route. |
 | `POST /api/auth/register/email/verify` | Verify ticket + six-digit code; create user and signup credits once, then set session cookies. |
 | `POST /api/auth/register/email/resend` | Rotate the registration code using the ticket and fresh CAPTCHA. |
 | `POST /api/auth/login` | Authenticate with CAPTCHA and set HttpOnly access/refresh cookies. |

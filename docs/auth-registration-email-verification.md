@@ -43,7 +43,8 @@ Resend sender/domain authorization remains provider configuration; there is no n
 
 ### 1. Start registration
 
-Call **one** of `POST /api/auth/register` or `POST /api/auth/register/email/send`:
+Call `POST /api/auth/register`. This is the only registration start endpoint and sends the
+verification email as part of starting the pending signup:
 
 ```json
 {
@@ -150,12 +151,15 @@ Development Swagger supplies the header automatically. The normal SameSite, HTTP
 and configured CORS rules still apply. Start/resend/failure responses do not alter cookies.
 Do not automatically call refresh for registration `400`/`409`/`422`/`429` errors.
 
-**Frontend handoff:** replace the old create-account-then-email sequence with one start call
-containing all signup fields; keep the ticket in memory; show six code boxes/digits; call
+**Frontend handoff:** replace the old create-account-then-email sequence with one call to
+`POST /api/auth/register` containing all signup fields; keep the ticket in memory; show six
+code boxes/digits; call
 `/api/auth/register/email/verify` and read `response.user`; use `/email/resend` with the same
 ticket and fresh CAPTCHA. The path `/auth/register/verify` and five-digit codes are not this
-contract. This backend change does not edit the separate frontend repository. Deploy the
-frontend and the changed registration contract together.
+contract. The redundant `/api/auth/register/email/send` route has been removed and returns
+`404`; clients must use `/api/auth/register` to start signup. This backend change does not
+edit the separate frontend repository. Deploy the frontend and the changed registration
+contract together.
 
 The migration preserves existing users and does not fabricate verification dates. Completed
 and superseded pending tickets clear their password hash and code MAC; other expired tickets

@@ -191,16 +191,25 @@ for the current contract. The former combined email/code/password reset request 
 
 ## Registration email verification acceptance
 
-Verified on 2026-11-30: `dotnet build -c Release --no-restore` passed with zero warnings/errors.
+Initial verification on 2026-11-30, before the later writing merge and removal of the redundant
+registration start alias: `dotnet build -c Release --no-restore` passed with zero warnings/errors.
 The complete `dotnet test -c Release --no-build --no-restore --max-parallel-test-modules 1`
 run passed **1,085 tests**, zero failed/skipped, in 9 minutes 55 seconds. Architecture,
 integration and unit modules all passed. The EF pending-model check reported no changes.
 The HTTP endpoint hit report recorded **80 of 80 endpoints** exercised; this measures route
 coverage, not code/branch coverage.
 
+Single-start contract update on 2026-11-30: the redundant send alias was removed. The Release
+build passed with zero warnings/errors and all **19 registration HTTP integration tests**
+passed, zero failed/skipped, in 1 minute 13 seconds. The focused run used
+`dotnet test --project tests/BandUp.IntegrationTests/BandUp.IntegrationTests.csproj -c Release --no-build --no-restore -- --filter-class '*RegistrationVerificationHttpTests'`.
+It verifies the removed route returns HTTP 404 and is absent from OpenAPI, together with the
+remaining start/verify/resend flow, sessions, quotas, concurrency and rollback. The earlier
+full-suite figures above are historical; this route-only update did not rerun the full suite.
+
 | Behavior | Evidence |
 |---|---|
-| Both start routes return a pending challenge, with no user or cookies | `RegistrationVerificationHttpTests`; both routes use the same application handler |
+| The single start route returns a pending challenge, with no user or cookies | `RegistrationVerificationHttpTests`; Swagger exposes `/api/auth/register` and the removed alias returns HTTP 404 |
 | Verification creates the user, verified-email timestamp, three credits, one ledger line and normal session | HTTP verification, `/me`, refresh, logout and password-login acceptance |
 | Pending signup cannot use password login, OTP login or recovery to bypass verification | Registration HTTP tests reject those attempts before completion |
 | Code expiry, cooldown, rotation, total five-guess budget and immutable signup details | Domain/unit tests and clock-controlled HTTP tests; invalid guesses persist before HTTP 422 |
