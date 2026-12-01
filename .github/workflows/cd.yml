@@ -97,6 +97,9 @@ jobs:
           CAPTCHA_PROVIDER: Turnstile
           CAPTCHA_SITE_KEY: ${{ vars.CAPTCHA_SITE_KEY }}
           CAPTCHA_SECRET_KEY: ${{ secrets.CAPTCHA_SECRET_KEY }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          EMAIL_FROM_EMAIL: ${{ vars.EMAIL_FROM_EMAIL }}
+          EMAIL_RESEND_API_KEY: ${{ secrets.EMAIL_RESEND_API_KEY }}
         run: |
           set -eu
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
