@@ -4,6 +4,7 @@ using BandUp.Application.Features.Content.Admin;
 using BandUp.Application.Features.Learning.Admin;
 using BandUp.Application.Features.Billing;
 using BandUp.Application.Features.Dashboard.Admin;
+using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Exams;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
@@ -212,6 +213,8 @@ public static class DependencyInjection
                 "The queue timeout must be at least one PostgreSQL microsecond.").ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<WritingAcceptanceSettings>>().Value);
         services.AddScoped<IAdminDashboardQueries, AdminDashboardQueries>();
+        services.AddScoped(provider => new DashboardFeatures(
+            provider.GetRequiredService<IConfiguration>().GetValue<bool>("Features:WritingSubmissionEnabled")));
         services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
         services.AddScoped<IPasswordResetChallengeStore, EfPasswordResetChallengeStore>();
         services.AddScoped<IPasswordResetTokenStore, EfPasswordResetTokenStore>();

@@ -9,6 +9,22 @@ namespace BandUp.Infrastructure.Persistence;
 
 public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStore
 {
+    public async Task<VocabularyDashboardActivityDto> GetDashboardActivityAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var cards = context.VocabCards.AsNoTracking().Where(card => card.UserId == userId && card.CreatedAt <= now);
+        bool hasCards = await cards.AnyAsync(cancellationToken);
+        // Keep the action consistent with the existing save/list/complete UTC calendar until phase 4.
+        DateOnly today = DateOnly.FromDateTime(now.UtcDateTime);
+        bool hasDue = await (
+            from review in context.ReviewItems.AsNoTracking()
+            join card in cards on new { review.UserId, Id = review.VocabCardId }
+                equals new { card.UserId, Id = (Guid?)card.Id }
+            where review.UserId == userId && review.ItemType == ReviewItemType.Vocab && review.DueDate <= today
+            select review.Id).AnyAsync(cancellationToken);
+        return new(hasCards, hasDue);
+    }
+
     public async Task<bool> LockCardCreationAsync(Guid userId, CancellationToken cancellationToken)
     {
         // Serialize duplicate checks for one owner through the command transaction.

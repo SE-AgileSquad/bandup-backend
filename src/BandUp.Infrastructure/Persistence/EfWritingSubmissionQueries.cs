@@ -11,6 +11,9 @@ internal sealed class EfWritingSubmissionQueries(BandUpDbContext context) : IWri
     private IQueryable<WritingSubmission> Owned(Guid owner) =>
         context.WritingSubmissions.AsNoTracking().Where(s => s.UserId == owner);
 
+    public Task<bool> HasSubmissionsAsync(Guid owner, DateTimeOffset now, CancellationToken ct) =>
+        Owned(owner).AnyAsync(submission => submission.SubmittedAt <= now, ct);
+
     public async Task<PagedResult<WritingSubmissionHistoryItemDto>> ListAsync(Guid owner, PageRequest page, CancellationToken ct)
     {
         var owned = Owned(owner);

@@ -13,6 +13,39 @@ namespace BandUp.Infrastructure.Persistence.Queries.Exams;
 /// </summary>
 internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
 {
+    public async Task<AttemptDashboardSummaryDto> GetDashboardSummaryAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        IQueryable<Attempt> owned = context.Attempts.AsNoTracking()
+            .Where(attempt => attempt.UserId == userId && attempt.StartedAt <= now);
+        IQueryable<Attempt> submitted = owned.Where(attempt => attempt.Status == AttemptStatus.Submitted
+            && attempt.SubmittedAt <= now);
+        int completed = await submitted.CountAsync(cancellationToken);
+        bool hasStarted = await owned.AnyAsync(cancellationToken);
+        AttemptDashboardLinkDto? resume = await (
+            from attempt in owned
+            join passage in context.Passages.AsNoTracking() on attempt.PassageId equals passage.Id
+            where attempt.Status == AttemptStatus.InProgress && attempt.ExpiresAt > now
+            orderby attempt.StartedAt descending, attempt.Id descending
+            select new AttemptDashboardLinkDto(attempt.Id, passage.Title))
+            .FirstOrDefaultAsync(cancellationToken);
+        // Recommend the latest result only, rather than resurfacing an older mistake after a perfect result.
+        var latest = await submitted.OrderByDescending(attempt => attempt.SubmittedAt)
+            .ThenByDescending(attempt => attempt.Id)
+            .Select(attempt => new { attempt.Id, attempt.PassageId, attempt.RawScore, attempt.TotalQuestions })
+            .FirstOrDefaultAsync(cancellationToken);
+        AttemptDashboardLinkDto? review = null;
+        if (latest is { RawScore: { } score, TotalQuestions: { } total } && score < total)
+        {
+            string? title = await GetPassageTitleAsync(latest.PassageId, cancellationToken);
+            if (title is not null)
+            {
+                review = new(latest.Id, title);
+            }
+        }
+        return new(completed, hasStarted, resume, review);
+    }
+
     public Task<string?> GetPassageTitleAsync(Guid passageId, CancellationToken cancellationToken) =>
         context.Passages
             .AsNoTracking()

@@ -18,6 +18,7 @@ public sealed class EndpointCoverageTests(BandUpTestEnvironment environment)
     /// </summary>
     [Theory]
     [InlineData("GET", "/api/auth/me")]
+    [InlineData("GET", "/api/dashboard/summary")]
     [InlineData("GET", "/api/reading/passages")]
     [InlineData("GET", "/api/reading/passages/00000000-0000-0000-0000-000000000001")]
     [InlineData("GET", "/api/lessons")]

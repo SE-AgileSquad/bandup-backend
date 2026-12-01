@@ -8,6 +8,10 @@ namespace BandUp.Infrastructure.Persistence.Queries.Learning;
 
 internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
 {
+    public Task<bool> HasRecordedProgressAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        context.LessonProgressEntries.AsNoTracking()
+            .AnyAsync(progress => progress.UserId == userId && progress.CompletedAt <= now, cancellationToken);
+
     public async Task<PagedResult<LessonSummaryDto>> ListPublishedLessonsAsync(
         QuestionType? questionType,
         PageRequest page,

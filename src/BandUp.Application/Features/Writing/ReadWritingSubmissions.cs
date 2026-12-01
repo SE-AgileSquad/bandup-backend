@@ -11,6 +11,8 @@ public sealed record GetWritingResultQuery(Guid Id) : IQuery<WritingEvaluationRe
 
 public interface IWritingSubmissionQueries
 {
+    Task<bool> HasSubmissionsAsync(Guid owner, DateTimeOffset now, CancellationToken ct);
+
     Task<PagedResult<WritingSubmissionHistoryItemDto>> ListAsync(Guid owner, PageRequest page, CancellationToken ct);
     Task<WritingEvaluationStatusDto?> FindStatusAsync(Guid owner, Guid id, CancellationToken ct);
     Task<WritingSubmissionDetailDto?> FindDetailAsync(Guid owner, Guid id, CancellationToken ct);

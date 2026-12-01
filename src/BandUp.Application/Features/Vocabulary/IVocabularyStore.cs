@@ -6,6 +6,9 @@ namespace BandUp.Application.Features.Vocabulary;
 
 public interface IVocabularyStore
 {
+    Task<VocabularyDashboardActivityDto> GetDashboardActivityAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
     Task<bool> LockCardCreationAsync(Guid userId, CancellationToken cancellationToken);
     Task<bool> WordExistsAsync(Guid userId, string word, CancellationToken cancellationToken);
     Task<bool> PublishedQuestionExistsAsync(Guid questionId, CancellationToken cancellationToken);

@@ -3,8 +3,9 @@
 ## Delivery status and scope
 
 Phase 1 defines Application DTOs, executable calendar/accuracy rules and checked JSON examples.
-It does **not** register HTTP endpoints, handlers, persistence queries or OpenAPI operations.
-The routes below are reserved for later phases; calling them now does not return these examples.
+Phase 2 implements GET /api/dashboard/summary with its handler, module-owned database reads,
+OpenAPI operation and HTTP/PostgreSQL tests. The other Dashboard routes remain planned;
+calling them now does not return these examples.
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
@@ -15,7 +16,7 @@ Existing sources are authenticated Identity, Billing credit accounts, submitted 
 attempts, published Lessons, Vocabulary review state and persisted Writing submissions/results.
 There is no new Dashboard entity/table. The Admin dashboard remains separate.
 
-## HTTP boundary planned for phases 2–5
+## HTTP boundary and widget delivery
 
 All new routes are owner-only authenticated GETs using the existing cookie session. Never accept
 a target user ID. Return `Cache-Control: no-store`; errors use the existing ProblemDetails
@@ -23,18 +24,21 @@ format with `code`, `traceId` and the response `X-Request-Id`. Authentication fa
 not an empty dashboard. Invalid parameters are 400 VALIDATION_ERROR. Unexpected failures are
 500 INTERNAL_ERROR, not fabricated zeros. GETs have no body.
 
-| Planned route | Application response | Implementation phase |
+| Route | Application response | Implementation status |
 |---|---|---|
-| GET /api/dashboard/summary | DashboardSummaryDto | 2 |
-| GET /api/dashboard/reading-trend | DashboardReadingTrendResponse | 3 |
-| GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | 3 |
-| GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | 3 |
-| GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | 4 |
+| GET /api/dashboard/summary | DashboardSummaryDto | Implemented in phase 2 |
+| GET /api/dashboard/reading-trend | DashboardReadingTrendResponse | Planned, phase 3 |
+| GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | Planned, phase 3 |
+| GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | Planned, phase 3 |
+| GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | Planned, phase 4 |
 
 Each accepts optional `timeZone`, for example `?timeZone=Asia%2FTehran`. The browser obtains its
 IANA ID from `Intl.DateTimeFormat().resolvedOptions().timeZone`. Supply the same zone to all
 dashboard requests. MVP periods are fixed: 30 accuracy days and eight trend weeks; there are
 no `days`, `weeks`, arbitrary date-range or user-ID inputs in v1.
+The summary rejects duplicate timeZone values and unknown query parameters, including userId,
+before executing deadline finalization. Authorization runs first. No-store also covers 400,
+401 and 500 responses. Its GET needs neither a JSON body nor a CSRF header.
 
 Reuse GET /api/vocabulary/reviews/due for its paginated total and preview. It currently uses UTC;
 phase 4 must align save/list/complete review date handling before advertising learner-local
@@ -87,6 +91,15 @@ lesson and passage. StartLesson/StartReading/ResumeReading/ReviewReadingResult r
 ReviewVocabulary opens the due queue without an ID. Frontend maps the action kind to its own
 route; titles are content titles or safe display copy, not executable URLs. Omit a recommendation
 when its content is unavailable. Active attempts must still be within their usable deadline.
+The resume choice is newest by startedAt then attempt ID descending, with expiresAt strictly
+after generatedAt; submission grace does not advertise additional study time. ReviewReadingResult
+refers to the latest submitted result only when that result has mistakes; an older failure is
+not resurfaced after a newer perfect result. Archived passages remain accessible for existing
+attempts/results, while StartReading selects currently published content only.
+
+In phase 2 the vocabulary action deliberately uses the existing UTC due calendar, matching
+the review endpoint. It supplies no learner-local due count. Phase 4 must change both this
+read and save/list/complete scheduling together to use the learner's calendar.
 
 Capabilities describe actual implemented workflows; never infer them from the presence of a
 database table. lessonProgressTracking, reviewHistory, studyTimeTracking and paraphraseReviews
@@ -192,8 +205,8 @@ its owning query adapter. Do not use HTTP calls to this API or page through all 
 calculate totals. Do not run concurrent operations on one scoped DbContext. Evaluate existing
 indexes before adding migrations. Start without a Dashboard table or Redis result cache.
 
-Phase 2 implements summary queries/handler/endpoint and server-clock integration. Phase 3
-adds Reading aggregates and finalization orchestration. Phase 4 aligns Vocabulary calendar
+Phase 2 implements summary queries/handler/endpoint, deadline finalization and server-clock integration. Phase 3
+adds Reading aggregates using the same finalization orchestration. Phase 4 aligns Vocabulary calendar
 behavior and adds Writing preview/privacy protection. Phase 5 verifies HTTP auth, ownership,
 OpenAPI, no-store, boundaries, independent retry and the frontend handoff. Examples become
 HTTP acceptance fixtures then; phase 1 only checks their wire shape and pure rules offline.
@@ -203,3 +216,24 @@ applicable. Phase 7 adds durable review events, retry-safe completion and paraph
 old total review counts cannot be reconstructed. Phase 8 adds bounded active study-time
 tracking. No phase-1 configuration, API key, migration, Docker service or frontend change is
 required. Calendar/metric defaults here are versioned product rules, not new environment secrets.
+
+## Try the implemented summary in Swagger
+
+Run the API normally with the existing secrets/dependencies and an up-to-date database.
+Phase 2 adds no configuration key or migration. Sign in through an existing authentication
+endpoint so the same browser has its access cookie, then execute GET /api/dashboard/summary.
+Leave timeZone unset for UTC, or enter Asia/Tehran (not a numeric offset). There is no request body.
+The response contains the real balance, lifetime submitted count, onboarding state, capability
+flags and at most three available actions; fixtures are not injected into the response.
+
+A fresh learner has zero completed attempts and NewLearner state. Start an existing published
+Reading passage through POST /api/attempts, then read the summary again: it becomes Active and
+offers ResumeReading while usable time remains. Submit an attempt and read again: the count
+increases and an imperfect latest result can offer ReviewReadingResult. Saving vocabulary or
+submitting Writing also establishes activity. Opening a lesson does not establish completion.
+
+For source review, start with DashboardEndpoints, GetDashboardSummaryQuery and its handler.
+The handler composes Identity/Billing/Exams/Learning/Reading/Vocabulary/Writing Application
+interfaces sequentially. Infrastructure adds only bounded projections to the owning adapters;
+it does not fetch essay text, add tables, update the credit ledger or create tracking events.
+The separately dispatched existing Exams command is the only write performed before the read.

@@ -10,6 +10,9 @@ namespace BandUp.Application.Features.Exams;
 /// </summary>
 public interface IAttemptQueries
 {
+    Task<AttemptDashboardSummaryDto> GetDashboardSummaryAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>
     /// The title of the passage whatever its status, so the result of an old attempt still names
     /// a passage that has since been archived. Null when the passage does not exist.

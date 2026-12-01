@@ -8,6 +8,8 @@ namespace BandUp.Application.Features.Learning;
 /// </summary>
 public interface ILessonQueries
 {
+    Task<bool> HasRecordedProgressAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
     Task<PagedResult<LessonSummaryDto>> ListPublishedLessonsAsync(
         QuestionType? questionType,
         PageRequest page,
