@@ -8,6 +8,7 @@ using BandUp.Application.Features.Identity.Login;
 using BandUp.Application.Features.Identity.Logout;
 using BandUp.Application.Features.Identity.Refresh;
 using BandUp.Application.Features.Identity.Register;
+using BandUp.Application.Features.Identity.Registration;
 using BandUp.Application.Features.Identity.ResetPassword;
 using BandUp.Application.Features.Identity.VerifyResetCode;
 using BandUp.Application.Features.Identity.RequestOtpLogin;
@@ -29,10 +30,27 @@ public sealed class AuthEndpoints(AuthCookieService cookieService) : IEndpointGr
     {
         endpoints.MapPost("/register", RegisterAsync)
             .WithName("Auth_Register")
-            .Produces<UserDto>(StatusCodes.Status201Created)
+            .AllowAnonymous()
+            .Accepts<RegisterRequest>("application/json")
+            .WithSummary("Start registration; the account and credits are created only after email verification.")
+            .Produces<RegistrationChallengeDto>(StatusCodes.Status202Accepted)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict)
-            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(429)
+            .Produces(415).ProducesProblem(500);
+
+        endpoints.MapPost("/register/email/verify", VerifyRegistrationAsync).WithName("Auth_VerifyRegistration")
+            .AllowAnonymous()
+            .Accepts<VerifyRegistrationRequest>("application/json")
+            .WithDescription("Send verificationId and a six-digit code. Creates the account, grants signup credits once and sets session cookies after commit. Invalid/expired/consumed/exhausted codes share INVALID_REGISTRATION_CODE.")
+            .Produces<VerifyRegistrationResponse>(200).ProducesProblem(400).ProducesProblem(422).ProducesProblem(429)
+            .Produces(415).ProducesProblem(500);
+        endpoints.MapPost("/register/email/resend", ResendRegistrationAsync).WithName("Auth_ResendRegistrationCode")
+            .AllowAnonymous()
+            .Accepts<ResendRegistrationRequest>("application/json")
+            .WithDescription("Send verificationId and a fresh captchaToken. Rotates the code after the 60-second cooldown without changing signup details or resetting failed guesses.")
+            .Produces<RegistrationChallengeDto>(202).ProducesProblem(400).ProducesProblem(422).ProducesProblem(429)
+            .Produces(415).ProducesProblem(500);
 
         endpoints.MapPost("/login", LoginAsync)
             .WithName("Auth_Login")
@@ -148,15 +166,39 @@ public sealed class AuthEndpoints(AuthCookieService cookieService) : IEndpointGr
             request.CaptchaToken,
             httpContext.Connection.RemoteIpAddress?.ToString());
 
-        Result<Guid> result = await dispatcher.SendAsync<RegisterCommand, Guid>(command, cancellationToken);
+        httpContext.Response.Headers.CacheControl = "no-store";
+        Result<RegistrationChallengeDto> result = await dispatcher.SendAsync<RegisterCommand, RegistrationChallengeDto>(command, cancellationToken);
 
         if (result.IsFailure)
         {
             return result.ToProblem(httpContext);
         }
 
-        UserDto dto = new(result.Value, request.Email, request.DisplayName, "User", 3);
-        return TypedResults.Created((string?)null, dto);
+        return TypedResults.Accepted((string?)null, result.Value);
+    }
+
+    private async Task<IResult> VerifyRegistrationAsync(VerifyRegistrationRequest request, IDispatcher dispatcher,
+        HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        httpContext.Response.Headers.CacheControl = "no-store";
+        var result = await dispatcher.SendAsync<VerifyRegistrationCommand, VerifyRegistrationOutcome>(
+            new(request.VerificationId, request.Code, httpContext.Connection.RemoteIpAddress?.ToString(),
+                httpContext.Request.Headers.UserAgent.ToString()), cancellationToken);
+        if (result.IsFailure) { return result.ToProblem(httpContext); }
+        if (result.Value is not VerifyRegistrationOutcome.Completed completed)
+        { return RegistrationErrors.InvalidCode().ToProblem(httpContext); }
+        var login = completed.Login;
+        cookieService.SetSessionCookies(httpContext.Response.Cookies, login.AccessToken, login.RefreshToken, login.RefreshTokenExpiresAt);
+        return TypedResults.Ok(new VerifyRegistrationResponse(new(login.UserId, login.Email, login.DisplayName, login.Role, completed.CreditBalance)));
+    }
+
+    private static async Task<IResult> ResendRegistrationAsync(ResendRegistrationRequest request, IDispatcher dispatcher,
+        HttpContext httpContext, CancellationToken cancellationToken)
+    {
+        httpContext.Response.Headers.CacheControl = "no-store";
+        var result = await dispatcher.SendAsync<ResendRegistrationCommand, RegistrationChallengeDto>(
+            new(request.VerificationId, request.CaptchaToken, httpContext.Connection.RemoteIpAddress?.ToString()), cancellationToken);
+        return result.IsSuccess ? TypedResults.Accepted((string?)null, result.Value) : result.ToProblem(httpContext);
     }
 
     private async Task<IResult> LoginAsync(
@@ -352,6 +394,9 @@ public sealed class AuthEndpoints(AuthCookieService cookieService) : IEndpointGr
     }
 
     public sealed record RegisterRequest(string Email, string Password, string DisplayName, string CaptchaToken);
+    public sealed record VerifyRegistrationRequest(Guid VerificationId, string Code);
+    public sealed record ResendRegistrationRequest(Guid VerificationId, string? CaptchaToken);
+    public sealed record VerifyRegistrationResponse(UserDto User);
     public sealed record LoginRequest(string Email, string Password, string CaptchaToken);
     public sealed record RequestOtpLoginRequest(string Email, string? CaptchaToken);
     public sealed record VerifyOtpLoginRequest(string Email, string Code);

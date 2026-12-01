@@ -27,7 +27,7 @@ public sealed partial class WritingEndpointTests
         var logs = new TestLogSink();
         await using var factory = ConflictFactory(probe, logs);
         using var client = ContentTestData.CreateClient(factory);
-        var user = await ContentTestData.RegisterAndLoginAsync(client, "writing-recovery");
+        var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-recovery");
         var prompt = await SeedPrompt(factory, user.Id);
         var key = probe.Key.ToString();
         using var accepted = await Post(client, user, Payload(prompt), key);
@@ -85,7 +85,7 @@ public sealed partial class WritingEndpointTests
         var logs = new TestLogSink();
         await using var factory = ConflictFactory(probe, logs);
         using var client = ContentTestData.CreateClient(factory);
-        var user = await ContentTestData.RegisterAndLoginAsync(client, "writing-recovery-missing");
+        var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-recovery-missing");
         var prompt = await SeedPrompt(factory, user.Id);
         probe.Armed = true;
 
@@ -105,7 +105,7 @@ public sealed partial class WritingEndpointTests
         var logs = new TestLogSink();
         await using var factory = ConflictFactory(probe, logs);
         using var client = ContentTestData.CreateClient(factory);
-        var user = await ContentTestData.RegisterAndLoginAsync(client, "writing-recovery-unrelated");
+        var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-recovery-unrelated");
         var prompt = await SeedPrompt(factory, user.Id);
         probe.Armed = true;
 

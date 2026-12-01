@@ -188,3 +188,46 @@ frontend acceptance remain manual. The temporary API instance was stopped after 
 
 See [ADR 0019](adr/0019-separate-reset-code-verification.md) and the updated local setup guide
 for the current contract. The former combined email/code/password reset request is rejected.
+
+## Registration email verification acceptance
+
+Initial verification on 2026-11-30, before the later writing merge and removal of the redundant
+registration start alias: `dotnet build -c Release --no-restore` passed with zero warnings/errors.
+The complete `dotnet test -c Release --no-build --no-restore --max-parallel-test-modules 1`
+run passed **1,085 tests**, zero failed/skipped, in 9 minutes 55 seconds. Architecture,
+integration and unit modules all passed. The EF pending-model check reported no changes.
+The HTTP endpoint hit report recorded **80 of 80 endpoints** exercised; this measures route
+coverage, not code/branch coverage.
+
+Single-start contract update on 2026-11-30: the redundant send alias was removed. The Release
+build passed with zero warnings/errors and all **19 registration HTTP integration tests**
+passed, zero failed/skipped, in 1 minute 13 seconds. The focused run used
+`dotnet test --project tests/BandUp.IntegrationTests/BandUp.IntegrationTests.csproj -c Release --no-build --no-restore -- --filter-class '*RegistrationVerificationHttpTests'`.
+It verifies the removed route returns HTTP 404 and is absent from OpenAPI, together with the
+remaining start/verify/resend flow, sessions, quotas, concurrency and rollback. The earlier
+full-suite figures above are historical; this route-only update did not rerun the full suite.
+
+| Behavior | Evidence |
+|---|---|
+| The single start route returns a pending challenge, with no user or cookies | `RegistrationVerificationHttpTests`; Swagger exposes `/api/auth/register` and the removed alias returns HTTP 404 |
+| Verification creates the user, verified-email timestamp, three credits, one ledger line and normal session | HTTP verification, `/me`, refresh, logout and password-login acceptance |
+| Pending signup cannot use password login, OTP login or recovery to bypass verification | Registration HTTP tests reject those attempts before completion |
+| Code expiry, cooldown, rotation, total five-guess budget and immutable signup details | Domain/unit tests and clock-controlled HTTP tests; invalid guesses persist before HTTP 422 |
+| Parallel verification issues one account, bonus and session | PostgreSQL tests for one ticket and separate case-insensitive email tickets |
+| Failed save/commit leaves no partial account/session/consumption or email | Failure-injected command transactions and successful retry; no cookie changes |
+| Codes and quotas remain separate from login/recovery | Purpose/ticket/version MAC tests, InMemory limits and Redis-backed public request concurrency |
+| Store writes require a transaction and refresh stale xmin state | PostgreSQL store tests; first-session support also rejects missing owners and missing transactions |
+| Resend delivery uses the existing adapter after commit | `ResendRecoveryTests` with an intercepted HTTP transport; delivery rejection retains a pending signup and creates no user |
+| JSON, validation, CSRF, generic errors, no-store responses and OpenAPI match the contract | Registration HTTP/Swagger tests and the existing auth suite |
+
+An initial full run exposed a browser-fixture CSRF assumption after signup began issuing
+cookies; the helpers now send the existing required header on their authentication requests.
+One existing Turnstile transport test timed out under concurrent module load. Its isolated
+seven-case rerun and the final complete run above both passed; no Turnstile behavior or
+timeout was changed. Test modules were serialized for the final run.
+
+Testcontainers applied the migration to disposable PostgreSQL databases. No developer
+database migration, user-secret change, live Resend delivery or frontend edit was performed.
+Production inbox and frontend acceptance remain manual. See the
+[registration walkthrough](auth-registration-email-verification.md) for migration commands,
+request bodies, frontend changes and the current delivery/retention limits.

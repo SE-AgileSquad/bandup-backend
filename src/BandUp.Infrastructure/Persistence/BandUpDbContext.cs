@@ -23,6 +23,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public const string MigrationsHistorySchema = "public";
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<PendingRegistration> PendingRegistrations => Set<PendingRegistration>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 

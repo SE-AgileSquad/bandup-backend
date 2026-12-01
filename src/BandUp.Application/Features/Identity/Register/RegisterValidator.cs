@@ -24,5 +24,7 @@ public sealed class RegisterValidator : AbstractValidator<RegisterCommand>
         RuleFor(command => command.DisplayName)
             .NotEmpty()
             .MaximumLength(MaxDisplayNameLength);
+
+        RuleFor(command => command.CaptchaToken).NotEmpty().MaximumLength(2048).OverridePropertyName("captchaToken");
     }
 }

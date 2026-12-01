@@ -53,6 +53,7 @@ public static class DependencyInjection
         services.AddCaching(configuration);
         services.AddMessaging(configuration, initializeBrokerOnStartup);
         services.AddSecurity(configuration);
+        services.AddRegistrationVerification();
         services.AddEmailDelivery();
         services.AddBilling();
 
