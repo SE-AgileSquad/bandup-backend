@@ -1,0 +1,39 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "period": { "startDate": "2026-10-12", "endDateExclusive": "2026-12-07" },
+  "readingTrend": {
+    "state": "Ready",
+    "data": {
+      "latestAttemptId": "018fa525-5529-7770-8df2-b455acbf0ce4",
+      "latestSubmittedAt": "2026-12-01T09:00:00+00:00",
+      "latestEstimatedBand": 6.5,
+      "points": [
+        { "weekStart": "2026-10-12", "estimatedBand": null, "attemptId": null },
+        { "weekStart": "2026-10-19", "estimatedBand": null, "attemptId": null },
+        { "weekStart": "2026-10-26", "estimatedBand": null, "attemptId": null },
+        { "weekStart": "2026-11-02", "estimatedBand": null, "attemptId": null },
+        { "weekStart": "2026-11-09", "estimatedBand": null, "attemptId": null },
+        {
+          "weekStart": "2026-11-16",
+          "estimatedBand": 5.5,
+          "attemptId": "018fa525-5529-7770-8df2-b455acbf0ce5"
+        },
+        {
+          "weekStart": "2026-11-23",
+          "estimatedBand": 6,
+          "attemptId": "018fa525-5529-7770-8df2-b455acbf0ce6"
+        },
+        {
+          "weekStart": "2026-11-30",
+          "estimatedBand": 6.5,
+          "attemptId": "018fa525-5529-7770-8df2-b455acbf0ce4"
+        }
+      ],
+      "scoreLabel": "estimated"
+    }
+  }
+}

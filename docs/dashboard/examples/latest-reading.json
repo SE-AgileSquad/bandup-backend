@@ -1,0 +1,58 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "latestReading": {
+    "state": "Ready",
+    "data": {
+      "attemptId": "018fa525-5529-7770-8df2-b455acbf0ce4",
+      "passageId": "018fa525-5529-7770-8df2-b455acbf0ce3",
+      "passageTitle": "A practice passage",
+      "submittedAt": "2026-12-01T09:00:00+00:00",
+      "rawScore": 7,
+      "totalQuestions": 10,
+      "estimatedBand": 6.5,
+      "mistakes": [
+        {
+          "questionId": "018fa525-5529-7770-8df2-b455acbf0ce7",
+          "type": "TrueFalseNotGiven",
+          "prompt": "The researchers repeated the experiment in winter.",
+          "sortOrder": 1,
+          "isCorrect": false,
+          "correctAnswer": "NotGiven",
+          "explanation": "The passage does not identify the season of the repeat experiment.",
+          "unspecifiedPart": "in winter",
+          "relatedLessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
+          "paraphrasePairs": []
+        },
+        {
+          "questionId": "018fa525-5529-7770-8df2-b455acbf0ceb",
+          "type": "SentenceCompletion",
+          "prompt": "The committee postponed its decision until ____.",
+          "sortOrder": 2,
+          "selectedAnswer": "immediately",
+          "isCorrect": false,
+          "correctAnswer": "the following spring",
+          "explanation": "The passage states when the committee would decide.",
+          "evidenceSentence": "The committee postponed its decision until the following spring.",
+          "paraphrasePairs": []
+        },
+        {
+          "questionId": "018fa525-5529-7770-8df2-b455acbf0cec",
+          "type": "SentenceCompletion",
+          "prompt": "The samples were stored in a ____ room.",
+          "sortOrder": 3,
+          "selectedAnswer": "warm",
+          "isCorrect": false,
+          "correctAnswer": "cool",
+          "explanation": "The storage temperature is stated explicitly.",
+          "evidenceSentence": "The samples were stored in a cool room.",
+          "paraphrasePairs": []
+        }
+      ],
+      "scoreLabel": "estimated"
+    }
+  }
+}
