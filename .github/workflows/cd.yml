@@ -1,16 +1,12 @@
 name: CD
 
-# Builds and pushes the api/worker images, then deploys to the VPS over SSH. Only runs
-# after CI's build-and-test job has passed on main, so a red build never reaches the
-# server. On deploy failure the server is left on whatever images it last pulled
-# successfully — "rollback" here means re-running this workflow for a previous green
-# commit, which redeploys the last working images; see infra/README.md.
-
 on:
-  workflow_run:
-    workflows: [CI]
+  push:
     branches: [main, development]
-    types: [completed]
+
+concurrency:
+  group: backend-deploy-${{ github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -18,26 +14,38 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  API_IMAGE: ghcr.io/${{ github.repository }}-api
-  WORKER_IMAGE: ghcr.io/${{ github.repository }}-worker
+  API_IMAGE: ghcr.io/se-agilesquad/bandup-backend-api
+  WORKER_IMAGE: ghcr.io/se-agilesquad/bandup-backend-worker
 
 jobs:
-  build-and-push:
-    if: github.event.workflow_run.conclusion == 'success'
+  quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - run: dotnet test --no-build -c Release
+
+  build-and-push:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     outputs:
       api-image: ${{ steps.tags.outputs.api }}
       worker-image: ${{ steps.tags.outputs.worker }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha }}
 
       - id: tags
         run: |
-          sha="${{ github.event.workflow_run.head_sha }}"
-          echo "api=${{ env.API_IMAGE }}:$sha" >> "$GITHUB_OUTPUT"
-          echo "worker=${{ env.WORKER_IMAGE }}:$sha" >> "$GITHUB_OUTPUT"
+          echo "api=${{ env.API_IMAGE }}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          echo "worker=${{ env.WORKER_IMAGE }}:${{ github.sha }}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/login-action@v3
         with:
@@ -55,7 +63,9 @@ jobs:
           push: true
           tags: |
             ${{ steps.tags.outputs.api }}
-            ${{ env.API_IMAGE }}:latest
+            ${{ env.API_IMAGE }}:${{ github.ref_name }}
+          cache-from: type=gha,scope=backend-api
+          cache-to: type=gha,mode=max,scope=backend-api
 
       - name: Build and push worker
         uses: docker/build-push-action@v6
@@ -65,25 +75,30 @@ jobs:
           push: true
           tags: |
             ${{ steps.tags.outputs.worker }}
-            ${{ env.WORKER_IMAGE }}:latest
+            ${{ env.WORKER_IMAGE }}:${{ github.ref_name }}
+          cache-from: type=gha,scope=backend-worker
+          cache-to: type=gha,mode=max,scope=backend-worker
 
   deploy:
+    if: github.ref_name == 'development'
     needs: build-and-push
-    runs-on: ubuntu-latest
-    environment: ${{ github.event.workflow_run.head_branch == 'main' && 'production' || 'staging' }}
+    runs-on: [self-hosted, linux, x64, bandup-staging, backend]
+    timeout-minutes: 15
+    environment: staging
     steps:
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script: |
-            set -e
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            cd ${{ secrets.DEPLOY_PATH }}
-            git fetch origin ${{ github.event.workflow_run.head_branch }}
-            git checkout origin/${{ github.event.workflow_run.head_branch }}
-            export API_IMAGE=${{ needs.build-and-push.outputs.api-image }}
-            export WORKER_IMAGE=${{ needs.build-and-push.outputs.worker-image }}
-            ./infra/scripts/deploy.sh
+      - uses: actions/checkout@v4
+
+      - name: Deploy backend containers
+        env:
+          API_IMAGE: ${{ needs.build-and-push.outputs.api-image }}
+          WORKER_IMAGE: ${{ needs.build-and-push.outputs.worker-image }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CAPTCHA_PROVIDER: Turnstile
+          CAPTCHA_SITE_KEY: ${{ vars.CAPTCHA_SITE_KEY }}
+          CAPTCHA_SECRET_KEY: ${{ secrets.CAPTCHA_SECRET_KEY }}
+        run: |
+          set -eu
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          ./infra/scripts/deploy-staging.sh

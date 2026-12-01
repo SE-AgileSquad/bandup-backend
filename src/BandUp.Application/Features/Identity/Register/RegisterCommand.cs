@@ -1,4 +1,5 @@
 using BandUp.Application.Abstractions;
+using BandUp.Application.Features.Identity.Registration;
 
 namespace BandUp.Application.Features.Identity.Register;
 
@@ -11,4 +12,4 @@ public sealed record RegisterCommand(
     string Password,
     string DisplayName,
     string? CaptchaToken,
-    string? ClientIp) : ICommand<Guid>;
+    string? ClientIp) : ICommand<RegistrationChallengeDto>;

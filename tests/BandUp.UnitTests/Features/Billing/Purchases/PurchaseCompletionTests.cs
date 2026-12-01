@@ -45,7 +45,7 @@ public sealed class PurchaseCompletionTests
         _grant!.Reason.ShouldBe(CreditLedgerEntry.PurchaseGrantReason);
         _grant.ReferenceId.ShouldBe(_order.Id);
         _order.CreditLedgerEntryId.ShouldBe(_grant.Id);
-        _account.RecordTransaction(2, CreditDelta.Charge, CreditLedgerEntry.WritingChargeReason, Now);
+        _account.RecordTransaction(2, CreditDelta.Charge, CreditLedgerEntry.AdminAdjustReason, Now);
         _clock.Advance(TimeSpan.FromHours(1));
         var replay = await processor.ApplyAsync(_order, Evidence(), CancellationToken.None);
         replay.Value.ShouldBe(result.Value);
@@ -138,6 +138,37 @@ public sealed class PurchaseCompletionTests
         _grant.ShouldBeNull();
         _order.IsFulfilled.ShouldBeFalse();
         // The command transaction rolls back the staged payment transition (covered against PostgreSQL).
+    }
+
+    [Theory]
+    [InlineData(9, false)]
+    [InlineData(10, true)]
+    public async Task BILL_05_Purchase_Grants_Preserve_Pending_Writing_Refund_Capacity(int headroom, bool succeeds)
+    {
+        CreditAccount account = CreditAccount.Open(_order.UserId, int.MaxValue - headroom, Now);
+        _accounts.FindByUserIdForUpdateAsync(_order.UserId, Arg.Any<CancellationToken>()).Returns(account);
+        _accounts.LockAsync(_order.UserId, Arg.Any<CancellationToken>()).Returns(account);
+        CreditService writingCredits = new(_accounts, Substitute.For<ICreditLedgerRepository>(), _clock);
+        (await writingCredits.ChargeWritingAsync(_order.UserId, Guid.NewGuid(), CancellationToken.None))
+            .IsSuccess.ShouldBeTrue();
+        int balanceBeforePurchase = account.Balance;
+
+        var result = await Processor().ApplyAsync(_order, Evidence(), CancellationToken.None);
+
+        account.ReservedRefundCapacity.ShouldBe(1);
+        if (succeeds)
+        {
+            result.Value.IsFulfilled.ShouldBeTrue();
+            account.Balance.ShouldBe(int.MaxValue - 1);
+        }
+        else
+        {
+            result.Error!.Code.ShouldBe("CREDIT_BALANCE_LIMIT");
+            account.Balance.ShouldBe(balanceBeforePurchase);
+            _grant.ShouldBeNull();
+            _order.IsFulfilled.ShouldBeFalse();
+            await _ledger.DidNotReceive().AddAsync(Arg.Any<CreditLedgerEntry>(), Arg.Any<CancellationToken>());
+        }
     }
 
     [Fact]

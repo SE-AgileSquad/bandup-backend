@@ -49,11 +49,7 @@ public sealed class PasswordRecoveryHttpTests(BandUpTestEnvironment environment)
         });
         browser.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         string email = $"recovery-http-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await browser.PostAsJsonAsync("/api/auth/register", new
-        {
-            email, password = OldPassword, displayName = "Recovery", captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
+        Guid registeredUserId = await RegistrationTestData.SeedExistingUserAsync(factory, email, OldPassword, "Recovery");
         using HttpResponseMessage login = await LoginAsync(browser, email, OldPassword);
         login.StatusCode.ShouldBe(HttpStatusCode.OK);
         AuthSettings settings = factory.Services.GetRequiredService<IOptions<AuthSettings>>().Value;
@@ -121,11 +117,7 @@ public sealed class PasswordRecoveryHttpTests(BandUpTestEnvironment environment)
         using HttpClient client = ManualClient(factory);
         using HttpClient inboxClient = new() { BaseAddress = new Uri(baseUrl) };
         string email = $"mailpit-http-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email, password = OldPassword, displayName = "Local inbox", captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
+        Guid registeredUserId = await RegistrationTestData.SeedExistingUserAsync(factory, email, OldPassword, "Local inbox");
         using HttpResponseMessage forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
         await AssertAcknowledgementAsync(forgot);
         string code = Regex.Match(await WaitForMailpitAsync(inboxClient, "reset"), "[0-9]{6}").Value;
@@ -374,7 +366,8 @@ public sealed class PasswordRecoveryHttpTests(BandUpTestEnvironment environment)
     [Fact]
     public async Task AUTH_15_Worker_Starts_Without_The_Api_Recovery_Protection_Key()
     {
-        Dictionary<string, string?> settings = environment.SettingsFor(environment.MigratedConnectionString);
+        string database = await environment.CreateIsolatedMigratedDatabaseAsync(CancellationToken.None);
+        Dictionary<string, string?> settings = environment.SettingsFor(database);
         settings["PasswordReset:CodeProtectionKey"] = string.Empty;
         settings["OtpLogin:CodeProtectionKey"] = string.Empty;
         using IHost host = WorkerHost.Build([], configure: builder => builder.Configuration.AddInMemoryCollection(settings));

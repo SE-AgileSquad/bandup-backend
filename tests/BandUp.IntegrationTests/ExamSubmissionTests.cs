@@ -241,7 +241,7 @@ public sealed class ExamSubmissionTests(BandUpTestEnvironment environment)
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
         (ContentTestData.TestUser user, _, Guid attemptId) = await StartNewAsync(client, factory, "ex21a");
-        ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(client, "ex21b");
+        ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex21b");
 
         using HttpRequestMessage early = ContentTestData.Get($"{AttemptsUrl}/{attemptId}/result", user);
         HttpResponseMessage earlyResponse = await client.SendAsync(early);
@@ -377,7 +377,7 @@ public sealed class ExamSubmissionTests(BandUpTestEnvironment environment)
     private static async Task<(ContentTestData.TestUser User, ContentTestData.SeededPassage Passage, Guid AttemptId)>
         StartNewAsync(HttpClient client, BandUpApiFactory factory, string prefix)
     {
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, prefix);
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, prefix);
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, $"{prefix} passage");
         Guid attemptId = (await StartAsync(client, user, passage.PassageId)).GetProperty("id").GetGuid();

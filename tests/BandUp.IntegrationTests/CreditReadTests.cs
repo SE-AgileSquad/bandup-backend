@@ -192,7 +192,7 @@ public sealed partial class CreditPurchaseTests
         await using (var db = Context())
         {
             var account = await db.CreditAccounts.SingleAsync(account => account.UserId == zero.Id);
-            db.CreditLedger.Add(account.RecordTransaction(3, CreditDelta.Charge, CreditLedgerEntry.WritingChargeReason, account.CreatedAt));
+            db.CreditLedger.Add(account.RecordTransaction(3, CreditDelta.Charge, CreditLedgerEntry.AdminAdjustReason, account.CreatedAt));
             await db.SaveChangesAsync();
         }
         (await BalanceAsync(client)).Balance.ShouldBe(0);
