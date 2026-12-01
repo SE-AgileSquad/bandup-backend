@@ -13,6 +13,31 @@ self-hosted GitHub Actions runners. The public endpoints are:
 Do not store production or staging credentials in this repository. Runtime values belong in
 the GitHub `staging` Environment or the host's protected `infra/env/prod.env` file.
 
+## Host baseline
+
+The host firewall permits only SSH and the two ports consumed by the external edge proxy:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+sudo ufw allow 22/tcp comment SSH
+sudo ufw allow 3000/tcp comment BandUp-frontend
+sudo ufw allow 8000/tcp comment BandUp-API
+sudo ufw enable
+```
+
+Install the SSH drop-in and validate it before reloading the daemon:
+
+```bash
+sudo install -m 0644 infra/ssh/99-bandup-hardening.conf /etc/ssh/sshd_config.d/
+sudo sshd -t
+sudo systemctl reload ssh
+```
+
+Password authentication intentionally remains enabled until all team members have working SSH
+keys. After that migration, add `PasswordAuthentication no` and verify a second key-based
+session before closing the original session. Keep `infra/env/prod.env` mode `0600`.
+
 ## Email delivery
 
 The backend CD workflow reads these values from the GitHub `staging` Environment:
