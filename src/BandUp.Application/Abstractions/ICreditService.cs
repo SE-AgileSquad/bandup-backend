@@ -1,5 +1,6 @@
 using BandUp.Application.Common;
 using BandUp.Application.Features.Billing.Admin;
+using BandUp.Domain.Billing;
 
 namespace BandUp.Application.Abstractions;
 
@@ -28,4 +29,7 @@ public interface ICreditService
     /// <summary>Called within an admin command transaction, after the current super-admin role is checked under its lock.</summary>
     Task<Result<CreditAdjustmentResult>> AdjustAsync(Guid userId, int delta, Guid actorId,
         Guid requestId, string? note, CancellationToken cancellationToken);
+
+    /// <summary>Fulfills a verified successful purchase within its command transaction and account/order locks.</summary>
+    Task<Result> FulfillPurchaseAsync(PurchaseOrder order, CancellationToken cancellationToken);
 }
