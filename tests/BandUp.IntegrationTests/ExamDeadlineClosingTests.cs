@@ -1,8 +1,14 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.Json;
+using BandUp.Domain.Exams;
+using BandUp.Infrastructure.Persistence;
 using BandUp.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
 using Shouldly;
 
 namespace BandUp.IntegrationTests;
@@ -18,11 +24,15 @@ public sealed class ExamDeadlineClosingTests(BandUpTestEnvironment environment)
 {
     private const string AttemptsUrl = "/api/attempts";
 
-    private BandUpApiFactory CreateFactory(TestClock clock) =>
+    private BandUpApiFactory CreateFactory(TestClock clock, SubmissionCommitGate? gate = null) =>
         new(environment, configureServices: services =>
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(clock);
+            if (gate is not null)
+            {
+                services.ConfigureDbContext<BandUpDbContext>(options => options.AddInterceptors(gate));
+            }
         });
 
     [Fact]
@@ -184,6 +194,105 @@ public sealed class ExamDeadlineClosingTests(BandUpTestEnvironment environment)
             .GetProperty("rawScore").GetInt32().ShouldBe(1);
     }
 
+    [Fact]
+    public async Task EX_39_Starting_Again_After_Grace_Preserves_A_Submission_Already_Committing()
+    {
+        TestClock clock = new();
+        SubmissionCommitGate gate = new();
+        await using BandUpApiFactory factory = CreateFactory(clock, gate);
+        using HttpClient client = ContentTestData.CreateClient(factory);
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex39");
+        ContentTestData.SeededPassage passage =
+            await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-39 passage");
+        Guid attemptId = (await StartAsync(client, user, passage.PassageId)).GetProperty("id").GetGuid();
+        await SaveAsync(client, user, attemptId, passage.TrueFalseQuestionId, "False");
+        gate.AttemptId = attemptId;
+
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+        clock.Advance(TimeSpan.FromMinutes(19));
+        Task<HttpResponseMessage> submit = SubmitAsync(
+            client, user, attemptId,
+            new[] { new { questionId = passage.TrueFalseQuestionId, selectedAnswer = "True" } },
+            timeout.Token);
+
+        using HttpRequestMessage restartRequest = ContentTestData.Send(
+            HttpMethod.Post, AttemptsUrl, user, new { passageId = passage.PassageId });
+        Task<HttpResponseMessage> restart;
+        try
+        {
+            int submitProcessId = await gate.Committing.Task.WaitAsync(timeout.Token);
+            // PostgreSQL still exposes the old in-progress row to other transactions.
+            clock.Advance(TimeSpan.FromMinutes(2));
+            restart = client.SendAsync(restartRequest, timeout.Token);
+            await WaitForRestartToBlockAsync(submitProcessId, restart, timeout.Token);
+        }
+        finally
+        {
+            gate.Release.TrySetResult();
+        }
+
+        HttpResponseMessage[] responses = await Task.WhenAll(submit, restart).WaitAsync(timeout.Token);
+        using HttpResponseMessage submitted = responses[0];
+        using HttpResponseMessage restarted = responses[1];
+        submitted.StatusCode.ShouldBe(HttpStatusCode.OK);
+        restarted.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await ReadJsonAsync(restarted)).GetProperty("id").GetGuid().ShouldNotBe(attemptId);
+
+        JsonElement committed = await ReadJsonAsync(submitted);
+        committed.GetProperty("rawScore").GetInt32().ShouldBe(1);
+        JsonElement persisted = await GetJsonAsync(client, user, $"{AttemptsUrl}/{attemptId}/result");
+        JsonElement.DeepEquals(committed, persisted).ShouldBeTrue();
+    }
+
+    private async Task WaitForRestartToBlockAsync(
+        int submitProcessId, Task<HttpResponseMessage> restart, CancellationToken cancellationToken)
+    {
+        await using NpgsqlConnection observer = new(environment.MigratedConnectionString);
+        await observer.OpenAsync(cancellationToken);
+        await using NpgsqlCommand command = observer.CreateCommand();
+        command.CommandText = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock'
+                    AND $1 = ANY(pg_blocking_pids(pid))
+            )
+            """;
+        command.Parameters.AddWithValue(submitProcessId);
+
+        while (!(bool)(await command.ExecuteScalarAsync(cancellationToken))!)
+        {
+            restart.IsCompleted.ShouldBeFalse("Renewing the attempt must wait for the pending submission.");
+            await Task.Delay(25, cancellationToken);
+        }
+    }
+
+    private sealed class SubmissionCommitGate : DbTransactionInterceptor
+    {
+        public Guid AttemptId { get; set; }
+        public TaskCompletionSource<int> Committing { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default)
+        {
+            if (AttemptId != Guid.Empty
+                && eventData.Context is { } context
+                && context.ChangeTracker.Entries<Attempt>().Any(entry =>
+                    entry.Entity.Id == AttemptId && entry.Entity.Status == AttemptStatus.Submitted)
+                && transaction.Connection is NpgsqlConnection connection
+                && Committing.TrySetResult(connection.ProcessID))
+            {
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+    }
+
     private static async Task<JsonElement> StartAsync(
         HttpClient client,
         ContentTestData.TestUser user,
@@ -217,7 +326,8 @@ public sealed class ExamDeadlineClosingTests(BandUpTestEnvironment environment)
         HttpClient client,
         ContentTestData.TestUser user,
         Guid attemptId,
-        object? answers = null)
+        object? answers = null,
+        CancellationToken cancellationToken = default)
     {
         using HttpRequestMessage request = ContentTestData.Send(
             HttpMethod.Post,
@@ -226,7 +336,7 @@ public sealed class ExamDeadlineClosingTests(BandUpTestEnvironment environment)
             new { answers = answers ?? Array.Empty<object>() });
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
 
-        return await client.SendAsync(request);
+        return await client.SendAsync(request, cancellationToken);
     }
 
     private static async Task<JsonElement> GetJsonAsync(

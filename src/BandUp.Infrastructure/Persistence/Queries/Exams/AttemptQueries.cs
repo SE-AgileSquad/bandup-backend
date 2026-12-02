@@ -13,12 +13,12 @@ namespace BandUp.Infrastructure.Persistence.Queries.Exams;
 /// </summary>
 internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
 {
-    public Task<string?> GetPassageTitleAsync(Guid passageId, CancellationToken cancellationToken) =>
+    public Task<AttemptResultPassage> GetResultPassageAsync(Guid passageId, CancellationToken cancellationToken) =>
         context.Passages
             .AsNoTracking()
             .Where(passage => passage.Id == passageId)
-            .Select(passage => (string?)passage.Title)
-            .SingleOrDefaultAsync(cancellationToken);
+            .Select(passage => new AttemptResultPassage(passage.Title, passage.Body, passage.Version))
+            .SingleAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>>> GetApprovedParaphrasePairsAsync(
         IReadOnlyCollection<Guid> questionIds,
