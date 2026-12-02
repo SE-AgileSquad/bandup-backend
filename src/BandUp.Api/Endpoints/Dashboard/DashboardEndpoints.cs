@@ -1,4 +1,5 @@
 using BandUp.Api.Errors;
+using BandUp.Api.Endpoints.Writing;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Dashboard.User;
@@ -25,6 +26,9 @@ public sealed class DashboardEndpoints : IEndpointGroup
             "Dashboard_GetLatestReading", "Read the latest submitted result with up to three mistakes.")
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+        Describe<DashboardLatestWritingResponse>(endpoints.MapGet("/latest-writing", LatestWritingAsync),
+            "Dashboard_GetLatestWriting", "Read the latest Writing submission and latest successful scores.")
+            .WithMetadata(new PrivateWritingResponse());
     }
 
     private static RouteHandlerBuilder Describe<T>(RouteHandlerBuilder endpoint, string name, string summary) =>
@@ -56,13 +60,19 @@ public sealed class DashboardEndpoints : IEndpointGroup
         ReadAsync<GetDashboardLatestReadingQuery, DashboardLatestReadingResponse>(timeZone, dispatcher, clock, http,
             calendar => new(calendar), ct);
 
+    private static Task<IResult> LatestWritingAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        ReadAsync<GetDashboardLatestWritingQuery, DashboardLatestWritingResponse>(timeZone, dispatcher, clock, http,
+            calendar => new(calendar), ct, closeDueAttempts: false);
+
     private static async Task<IResult> ReadAsync<TQuery, TResponse>(
         [FromQuery] string? timeZone,
         IDispatcher dispatcher,
         TimeProvider clock,
         HttpContext http,
         Func<DashboardCalendar, TQuery> query,
-        CancellationToken cancellationToken) where TQuery : IQuery<TResponse>
+        CancellationToken cancellationToken,
+        bool closeDueAttempts = true) where TQuery : IQuery<TResponse>
     {
         string? unknown = http.Request.Query.Keys.FirstOrDefault(
             key => !string.Equals(key, "timeZone", StringComparison.OrdinalIgnoreCase));
@@ -70,26 +80,24 @@ public sealed class DashboardEndpoints : IEndpointGroup
         {
             return Invalid(unknown, "Only the optional timeZone parameter is supported.", http);
         }
-        if (http.Request.Query.TryGetValue("timeZone", out var zones))
+        Result<string?> zone = TimeZoneQueryParameter.Read(http.Request, timeZone);
+        if (zone.IsFailure)
         {
-            if (zones.Count != 1)
-            {
-                return Invalid("timeZone", "Send one IANA timezone value.", http);
-            }
-            // Preserve an explicitly empty value instead of treating it as an omitted parameter.
-            timeZone = zones[0] ?? string.Empty;
+            return zone.ToProblem(http);
         }
-        Result<DashboardCalendar> calendar = DashboardCalendar.Create(timeZone, clock.GetUtcNow());
+        Result<DashboardCalendar> calendar = DashboardCalendar.Create(zone.Value, clock.GetUtcNow());
         if (calendar.IsFailure)
         {
             return calendar.ToProblem(http);
         }
 
-        Result<int> closing = await dispatcher.SendAsync<CloseDueAttemptsCommand, int>(
-            new(), cancellationToken);
-        if (closing.IsFailure)
+        if (closeDueAttempts)
         {
-            return closing.ToProblem(http);
+            Result<int> closing = await dispatcher.SendAsync<CloseDueAttemptsCommand, int>(new(), cancellationToken);
+            if (closing.IsFailure)
+            {
+                return closing.ToProblem(http);
+            }
         }
 
         Result<TResponse> result = await dispatcher.QueryAsync<TQuery, TResponse>(query(calendar.Value), cancellationToken);

@@ -38,6 +38,7 @@ public sealed record DashboardWidgetDto<T> where T : class
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public T? Data { get; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ReasonCode { get; }
 
     public static DashboardWidgetDto<T> Ready(T data) => new(DashboardWidgetState.Ready, data);
@@ -132,7 +133,7 @@ public sealed record DashboardWritingSubmissionDto(
     string Title,
     WritingEvaluationStatus Status,
     DateTimeOffset SubmittedAt,
-    DateTimeOffset? CompletedAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? CompletedAt = null);
 
 public sealed record DashboardLatestWritingDto(
     DashboardWritingSubmissionDto LatestSubmission,

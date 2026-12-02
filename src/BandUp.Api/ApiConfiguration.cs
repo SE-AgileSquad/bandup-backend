@@ -184,7 +184,7 @@ public static class ApiConfiguration
         app.Use(async (context, next) =>
         {
             if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateWritingResponse>() is null &&
-                !context.Request.Path.StartsWithSegments("/api/writing"))
+                !WritingTelemetryBoundary.IsWritingUrl(context.Request.Path.Value))
             {
                 await next(context);
                 return;

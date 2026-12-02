@@ -6,7 +6,7 @@ Phase 1 defines Application DTOs, executable calendar/accuracy rules and checked
 Phase 2 implements GET /api/dashboard/summary with its handler, module-owned database reads,
 OpenAPI operation and HTTP/PostgreSQL tests. Phase 3 implements Reading trend, accuracy and
 latest-result previews using the same authentication, calendar and deadline orchestration.
-The latest-writing route remains planned; calling it now does not return these examples.
+Phase 4 implements the latest Writing widget and learner-local Vocabulary review dates.
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
@@ -31,19 +31,18 @@ not an empty dashboard. Invalid parameters are 400 VALIDATION_ERROR. Unexpected 
 | GET /api/dashboard/reading-trend | DashboardReadingTrendResponse | Implemented in phase 3 |
 | GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | Implemented in phase 3 |
 | GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | Implemented in phase 3 |
-| GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | Planned, phase 4 |
+| GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | Implemented in phase 4 |
 
 Each accepts optional `timeZone`, for example `?timeZone=Asia%2FTehran`. The browser obtains its
 IANA ID from `Intl.DateTimeFormat().resolvedOptions().timeZone`. Supply the same zone to all
 dashboard requests. MVP periods are fixed: 30 accuracy days and eight trend weeks; there are
 no `days`, `weeks`, arbitrary date-range or user-ID inputs in v1.
-All implemented Dashboard routes reject duplicate timeZone values and unknown query parameters, including userId,
-before executing deadline finalization. Authorization runs first. No-store also covers 400,
-401 and 500 responses. Its GET needs neither a JSON body nor a CSRF header.
+All Dashboard routes reject duplicate timeZone values and unknown query parameters, including userId.
+Authorization and parameter validation run before any deadline finalization. No-store also covers
+400, 401 and 500 responses. Dashboard GETs require neither a JSON body nor a CSRF header.
 
-Reuse GET /api/vocabulary/reviews/due for its paginated total and preview. It currently uses UTC;
-phase 4 must align save/list/complete review date handling before advertising learner-local
-due counts. Do not duplicate its responsibility with a new dashboard due-list endpoint.
+Use GET /api/vocabulary/reviews/due for its paginated total and preview. Pass the same timeZone
+as the dashboard summary, so the count and ReviewVocabulary action agree.
 Existing Reading result and Writing status/result routes remain the full-detail destinations.
 
 ## Common context and calendar
@@ -98,9 +97,9 @@ refers to the latest submitted result only when that result has mistakes; an old
 not resurfaced after a newer perfect result. Archived passages remain accessible for existing
 attempts/results, while StartReading selects currently published content only.
 
-In phase 2 the vocabulary action deliberately uses the existing UTC due calendar, matching
-the review endpoint. It supplies no learner-local due count. Phase 4 must change both this
-read and save/list/complete scheduling together to use the learner's calendar.
+The vocabulary action and due-list share the same owner, date and due-item selection rules.
+The summary offers a ReviewVocabulary action when at least one card is due. Read the total from
+the due-list endpoint.
 
 Capabilities describe actual implemented workflows; never infer them from the presence of a
 database table. lessonProgressTracking, reviewHistory, studyTimeTracking and paraphraseReviews
@@ -175,15 +174,17 @@ paraphrase/default-lesson lookups, not a new immutable review snapshot.
 See [accuracy](examples/reading-accuracy.json), [trend](examples/reading-trend.json),
 [empty trend](examples/reading-trend-empty.json) and [Reading preview](examples/latest-reading.json).
 
-## Writing integration after the latest merge
+## Writing preview
 
 Reuse the current submission/feedback storage and WritingEvaluationStatus enum: Queued,
 Processing, Succeeded, Failed. Read historical titles from the immutable submission-time prompt
 snapshot. latestSubmission is newest by submittedAt then ID descending. latestSuccessfulFeedback
 is independently the newest Succeeded submission by submittedAt then ID descending, with stored
 feedback; it need not be the latestSubmission. All selections are owner-scoped and cutoff-bound.
-Include only results terminal by generatedAt. A Succeeded row without complete feedback is an
-integrity failure, never Empty. Use persisted overall and criterion scores with “estimated”.
+Include only results terminal by generatedAt. If the latest submission transitioned later,
+show Processing when it had started by that instant and Queued otherwise. A Succeeded row
+without complete feedback is an integrity failure. Use persisted overall and criterion scores
+with “estimated”. Pending submissions omit completedAt.
 
 No submissions means Empty. A first Queued/Processing/Failed submission means Ready with its
 status and latestSuccessfulFeedback=null. A new pending/failed submission must not hide an older
@@ -197,10 +198,10 @@ Worker registers publication and expiration services; the real evaluator/consume
 separate work documented in [Writing operations](../writing/operations.md). Keep acceptance
 disabled until that integration is ready. Turning it off does not erase existing submissions.
 
-The future latest-writing endpoint must carry the same private telemetry boundary as Writing
-routes, including exception/log/Sentry protections: the /api/dashboard path alone will not
-activate /api/writing path filtering. Retain safe metadata through error handling, and cover
-late Sentry capture in tests. No response bodies or private writing data in logs/shared caches.
+The latest-writing endpoint shares the Writing privacy metadata for exceptions, logs and Sentry.
+The telemetry path filter also recognizes this route after the private scope ends. The read
+selects both submissions and the numeric scores together in one PostgreSQL statement.
+It performs no Reading attempt finalization or Writing settlement.
 
 See [older success with new pending submission](examples/latest-writing.json),
 [first submission pending](examples/latest-writing-pending.json) and [no submissions](examples/latest-writing-empty.json).
@@ -216,7 +217,7 @@ indexes before adding migrations. Start without a Dashboard table or Redis resul
 
 Phase 2 implements summary queries/handler/endpoint, deadline finalization and server-clock integration. Phase 3
 adds Reading aggregates using the same finalization orchestration. Phase 4 aligns Vocabulary calendar
-behavior and adds Writing preview/privacy protection. Phase 5 verifies HTTP auth, ownership,
+behavior and adds the Writing preview and its privacy protection. Phase 5 verifies HTTP auth, ownership,
 OpenAPI, no-store, boundaries, independent retry and the frontend handoff. Examples become
 HTTP acceptance fixtures then; phase 1 only checks their wire shape and pure rules offline.
 
@@ -245,7 +246,7 @@ For source review, start with DashboardEndpoints, GetDashboardSummaryQuery and i
 The handler composes Identity/Billing/Exams/Learning/Reading/Vocabulary/Writing Application
 interfaces sequentially. Infrastructure adds only bounded projections to the owning adapters;
 it does not fetch essay text, add tables, update the credit ledger or create tracking events.
-The separately dispatched existing Exams command is the only write performed before the read.
+The summary and Reading widgets can finalize overdue attempts through the existing Exams command.
 
 ## Try the implemented Reading widgets in Swagger
 
@@ -285,3 +286,28 @@ Application handlers own calendar windows, metric rounding and preview selection
 adapter selects submitted owner-scoped data and performs the aggregates; the existing result
 handler retains authority over revealing question review. No new domain entity, grading rule,
 answer storage, study-time tracking or cache is introduced by this phase.
+
+## Try the Vocabulary and Writing widgets in Swagger
+
+Sign in and use the same IANA timeZone on Vocabulary requests and the dashboard summary.
+Phase 4 uses the existing configuration and schema.
+
+| Method and route | Input and result |
+|---|---|
+| POST /api/vocabulary/cards | Optional query timeZone. JSON body such as `{"word":"nest","contextSentence":"Birds build nests."}`. Saves a card and returns its reviewId and dueDate. |
+| GET /api/vocabulary/reviews/due | Optional timeZone, page and pageSize. Use page=1 and pageSize=4 for a four-item preview. totalCount counts all due cards, including overdue ones. |
+| POST /api/vocabulary/reviews/{reviewId}/complete | Optional query timeZone. JSON body `{"isCorrect":true}`. An early review returns 409. |
+| GET /api/dashboard/summary | Optional timeZone. Check nextActions for ReviewVocabulary when a card is due and the action fits the existing priority. |
+| GET /api/dashboard/latest-writing | Optional timeZone. No body. Check latestSubmission and latestSuccessfulFeedback independently. |
+
+Omitting timeZone uses UTC. Blank, repeated or invalid values return 400 VALIDATION_ERROR.
+Saving starts review on the next local date. Completing a review calculates the next due date
+from the local completion date and stores lastReviewedAt in UTC. Existing dueDate values stay
+as stored calendar dates and are compared to today in the requested zone. Around midnight a
+legacy card can become available earlier or later than under UTC. Keep the client's timezone
+consistent across requests and devices for predictable results.
+
+A fresh learner gets an Empty Writing widget. Learners with submissions see their latest
+status and any saved scores, even when Writing acceptance is disabled. A Queued, Processing or
+Failed submission can appear with an older successful result. To open details, use the
+submission ID from the relevant block with the existing Writing detail or result endpoint.

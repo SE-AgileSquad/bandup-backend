@@ -39,7 +39,8 @@ public sealed class GetDashboardSummaryHandler(
             ?? throw new InvalidOperationException("An active dashboard learner is missing a credit account.");
         DateTimeOffset now = query.Calendar.Context.GeneratedAt;
         AttemptDashboardSummaryDto exams = await attempts.GetDashboardSummaryAsync(userId, now, cancellationToken);
-        VocabularyDashboardActivityDto cards = await vocabulary.GetDashboardActivityAsync(userId, now, cancellationToken);
+        VocabularyDashboardActivityDto cards = await vocabulary.GetDashboardActivityAsync(
+            userId, query.Calendar.Context.Today, now, cancellationToken);
         bool hasWriting = await writing.HasSubmissionsAsync(userId, now, cancellationToken);
         bool hasProgress = await lessons.HasRecordedProgressAsync(userId, now, cancellationToken);
         bool hasActivity = exams.HasStartedAttempts || cards.HasCards || hasWriting || hasProgress;

@@ -34,7 +34,7 @@ public sealed class GetDashboardSummaryTests
         _credits.GetBalanceAsync(_learner.Id, Arg.Any<CancellationToken>()).Returns(3);
         _attempts.GetDashboardSummaryAsync(_learner.Id, Now, Arg.Any<CancellationToken>())
             .Returns(new AttemptDashboardSummaryDto(0, false, null, null));
-        _vocabulary.GetDashboardActivityAsync(_learner.Id, Now, Arg.Any<CancellationToken>())
+        _vocabulary.GetDashboardActivityAsync(_learner.Id, new DateOnly(2026, 12, 2), Now, Arg.Any<CancellationToken>())
             .Returns(new VocabularyDashboardActivityDto(false, false));
         _lessons.ListPublishedLessonsAsync(null, Arg.Any<PageRequest>(), Arg.Any<CancellationToken>())
             .Returns(PagedResult<LessonSummaryDto>.Create([], new PageRequest(1, 1), 0));
@@ -85,7 +85,7 @@ public sealed class GetDashboardSummaryTests
         }
         if (source == "vocabulary")
         {
-            _vocabulary.GetDashboardActivityAsync(_learner.Id, Now, Arg.Any<CancellationToken>())
+            _vocabulary.GetDashboardActivityAsync(_learner.Id, new DateOnly(2026, 12, 2), Now, Arg.Any<CancellationToken>())
                 .Returns(new VocabularyDashboardActivityDto(true, false));
         }
         _writing.HasSubmissionsAsync(_learner.Id, Now, Arg.Any<CancellationToken>()).Returns(source == "writing");
@@ -120,7 +120,7 @@ public sealed class GetDashboardSummaryTests
         Guid finished = Guid.NewGuid();
         _attempts.GetDashboardSummaryAsync(_learner.Id, Now, Arg.Any<CancellationToken>())
             .Returns(new AttemptDashboardSummaryDto(7, true, new(running, "Running"), new(finished, "Finished")));
-        _vocabulary.GetDashboardActivityAsync(_learner.Id, Now, Arg.Any<CancellationToken>())
+        _vocabulary.GetDashboardActivityAsync(_learner.Id, new DateOnly(2026, 12, 2), Now, Arg.Any<CancellationToken>())
             .Returns(new VocabularyDashboardActivityDto(true, true));
         DashboardSummaryDto result = (await HandleAsync()).Value;
         Assert.Equal(7, result.CompletedReadingAttempts);

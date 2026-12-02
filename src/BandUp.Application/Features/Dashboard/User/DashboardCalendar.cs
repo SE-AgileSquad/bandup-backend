@@ -10,8 +10,7 @@ public sealed class DashboardCalendar
     private DashboardCalendar(TimeZoneInfo zone, DateTimeOffset now)
     {
         _zone = zone;
-        Context = new(now.ToUniversalTime(), zone.Id,
-            DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime));
+        Context = new(now.ToUniversalTime(), zone.Id, LearnerTimeZone.DateAt(now, zone));
     }
 
     public DashboardContextDto Context { get; }
@@ -31,19 +30,9 @@ public sealed class DashboardCalendar
 
     public static Result<DashboardCalendar> Create(string? timeZone, DateTimeOffset now)
     {
-        string id = timeZone ?? "UTC";
-        if (id.Length is 0 or > 100 ||
-            (id != "UTC" && !TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out _)) ||
-            !TimeZoneInfo.TryFindSystemTimeZoneById(id, out TimeZoneInfo? zone))
-        {
-            return Result<DashboardCalendar>.Failure(Error.Validation(
-                new Dictionary<string, string[]>(StringComparer.Ordinal)
-                {
-                    ["timeZone"] = ["Send a valid IANA timezone, or omit timeZone to use UTC."],
-                }));
-        }
-
-        return Result<DashboardCalendar>.Success(new(zone, now));
+        Result<TimeZoneInfo> zone = LearnerTimeZone.Resolve(timeZone);
+        return zone.IsSuccess ? Result<DashboardCalendar>.Success(new(zone.Value, now))
+            : Result<DashboardCalendar>.Failure(zone.Error!);
     }
 
     public (DateTimeOffset StartInclusive, DateTimeOffset EndExclusive) UtcBounds(DashboardDateRangeDto range)
