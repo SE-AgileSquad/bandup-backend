@@ -23,7 +23,7 @@ internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IW
         SettleAsync(command.SubmissionId, Outcome.Failure, command.LeaseId, null, ct);
 
     public Task<Result<bool>> HandleAsync(RetryWriting command, CancellationToken ct) =>
-        SettleAsync(command.SubmissionId, Outcome.Retry, command.LeaseId, null, ct);
+        SettleAsync(command.SubmissionId, Outcome.Retry, command.LeaseId, null, ct, command.ProviderDelay);
 
     public Task<Result<bool>> HandleAsync(RecoverWriting command, CancellationToken ct) =>
         SettleAsync(command.SubmissionId, Outcome.Recovery, null, null, ct);
@@ -34,7 +34,7 @@ internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IW
     private enum Outcome { Success, Failure, Expiry, Retry, Recovery }
 
     private async Task<Result<bool>> SettleAsync(Guid id, Outcome outcome, Guid? leaseId, WritingFeedback? feedback,
-        CancellationToken ct)
+        CancellationToken ct, TimeSpan? providerDelay = null)
     {
         if (leaseId == Guid.Empty)
         {
@@ -88,8 +88,13 @@ internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IW
         }
         else if (outcome == Outcome.Recovery)
         {
-            if (!submission.NeedsProcessingFailure(now, settings.RequestTimeout, settings.MaxAttempts))
+            if (!submission.NeedsProcessingFailure(now, settings.RequiredAttemptBudget, settings.MaxAttempts))
             {
+                if (submission.CanReclaimProcessing(now, settings.RequiredAttemptBudget, settings.MaxAttempts))
+                {
+                    return Result<bool>.Failure(new Error(WritingExecutionErrors.RecoveryAttemptAvailable,
+                        "Submission is eligible for another attempt.", ErrorType.Conflict));
+                }
                 return Conflict("The submission is not eligible for recovery settlement.");
             }
         }
@@ -100,11 +105,19 @@ internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IW
 
         if (outcome == Outcome.Retry)
         {
-            var nextAttempt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond)).Add(settings.RetryDelay);
-            if (submission.TryScheduleProcessingRetry(nextAttempt, settings.RequestTimeout, settings.MaxAttempts))
+            var delay = providerDelay is { } requested && requested > settings.RetryDelay ? requested : settings.RetryDelay;
+            var requiredBudget = settings.RequiredAttemptBudget;
+            var remaining = submission.ProcessingDeadline!.Value - now;
+            // Compare durations before adding Retry-After to a timestamp. Provider delays can be arbitrarily large.
+            if (delay <= remaining - requiredBudget)
             {
-                mutationWriter.AuthorizeLifecycleChange(submission);
-                return Result<bool>.Success(true);
+                var next = now.Add(delay);
+                var nextAttempt = next.AddTicks(-(next.Ticks % TimeSpan.TicksPerMicrosecond));
+                if (submission.TryScheduleProcessingRetry(nextAttempt, requiredBudget, settings.MaxAttempts))
+                {
+                    mutationWriter.AuthorizeLifecycleChange(submission);
+                    return Result<bool>.Success(true);
+                }
             }
         }
 

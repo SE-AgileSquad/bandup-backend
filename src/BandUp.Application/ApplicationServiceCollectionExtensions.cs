@@ -6,6 +6,7 @@ using BandUp.Application.Features.Identity.ResetPassword;
 using BandUp.Application.Features.Identity.VerifyResetCode;
 using BandUp.Application.Features.Identity.RequestOtpLogin;
 using BandUp.Application.Features.Identity.VerifyOtpLogin;
+using BandUp.Application.Features.Writing.Evaluation;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -13,6 +14,9 @@ namespace BandUp.Application;
 
 public static class ApplicationServiceCollectionExtensions
 {
+    public static IServiceCollection AddWritingEvaluation(this IServiceCollection services) =>
+        services.AddSingleton<IWritingEvaluation, WritingEvaluation>();
+
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         Assembly assembly = typeof(ApplicationServiceCollectionExtensions).Assembly;

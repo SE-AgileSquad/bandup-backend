@@ -293,6 +293,24 @@ public sealed class WritingFinalizationTests(BandUpTestEnvironment environment) 
         await CheckSettlement(factory, owner, id, WritingEvaluationStatus.Failed, 1, 0);
     }
 
+    [Fact]
+    public async Task RecoveryRefundsWhenOnlyTheRequestTimeoutFits()
+    {
+        var clock = NewClock();
+        await using var factory = Factory(clock);
+        var (owner, id, _) = await Accepted(factory);
+        var first = (await Claim(factory, owner, id)).Value;
+        // The default request timeout is 45 seconds. With 48 seconds left, the lease
+        // has expired and the request fits, but the full 50-second attempt does not.
+        clock.Advance(first.Deadline.AddSeconds(-48) - clock.GetUtcNow());
+        clock.GetUtcNow().ShouldBeGreaterThan(first.LeaseExpiresAt);
+
+        (await Claim(factory, owner, id)).IsFailure.ShouldBeTrue();
+        (await Dispatch(factory, owner, new RecoverWriting(id))).Value.ShouldBeTrue();
+        (await Dispatch(factory, owner, new RecoverWriting(id))).Value.ShouldBeFalse();
+        await CheckSettlement(factory, owner, id, WritingEvaluationStatus.Failed, 1, 0);
+    }
+
     private static async Task CheckFenced(BandUpApiFactory factory, Guid owner, Guid id, Guid staleLease)
     {
         (await Dispatch(factory, owner, new CompleteWriting(id, staleLease, Review(id)))).IsFailure.ShouldBeTrue();

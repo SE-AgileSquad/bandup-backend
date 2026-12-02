@@ -1,5 +1,6 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
+using BandUp.Domain.Writing;
 
 namespace BandUp.Application.Features.Writing.Finalization;
 
@@ -17,9 +18,18 @@ internal sealed class ClaimWritingHandler(IWritingSubmissionStore store, IWritin
         var now = clock.GetUtcNow();
         var persistedNow = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
         if (!submission.TryStartProcessing(persistedNow, settings.TotalDeadline, settings.LeaseDuration,
-                settings.RequestTimeout, settings.MaxAttempts))
+                settings.RequiredAttemptBudget, settings.MaxAttempts))
         {
-            return Result<WritingProcessingClaim>.Failure(Error.Conflict("Submission is not claimable."));
+            // These codes describe the row read under lock and can guide the delivery disposition.
+            var error = submission.Status switch
+            {
+                WritingEvaluationStatus.Processing or WritingEvaluationStatus.Succeeded or WritingEvaluationStatus.Failed =>
+                    new Error(WritingExecutionErrors.AlreadyDurable, "Submission is already recoverable or terminal.", ErrorType.Conflict),
+                WritingEvaluationStatus.Queued when now >= submission.QueueDeadline =>
+                    new Error(WritingExecutionErrors.QueueDeadlineElapsed, "Submission queue deadline elapsed.", ErrorType.Conflict),
+                _ => Error.Conflict("Submission is not claimable.")
+            };
+            return Result<WritingProcessingClaim>.Failure(error);
         }
         mutationWriter.AuthorizeLifecycleChange(submission);
         return Result<WritingProcessingClaim>.Success(new(submission));

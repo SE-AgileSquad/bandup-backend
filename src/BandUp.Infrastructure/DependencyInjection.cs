@@ -213,7 +213,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<WritingProcessingOptions>>().Value);
         services.AddOptions<AvalAiSettings>().BindConfiguration(AvalAiSettings.SectionName);
-        services.AddHttpClient<ILanguageModelClient, AvalAiLanguageModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+        services.AddHttpClient<AvalAiLanguageModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 // Skip the HTTP diagnostic handler, which can publish raw request and response objects.
@@ -223,6 +223,7 @@ public static class DependencyInjection
                 MaxResponseDrainSize = 0
             })
             .RemoveAllLoggers();
+        services.TryAddTransient<ILanguageModelClient>(provider => provider.GetRequiredService<AvalAiLanguageModelClient>());
         services.AddOptions<WritingPublishingOptions>().BindConfiguration(WritingPublishingOptions.SectionName)
             .Validate(options => options.IsValid(),
                 "Writing publishing intervals, batching and retry settings must be within bounds, with PublishTimeout below LeaseDuration.")

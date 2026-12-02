@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BandUp.Application.Abstractions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -12,13 +13,13 @@ namespace BandUp.Infrastructure.Messaging;
 /// Consumes a single queue with manual acknowledgements. A handler that keeps failing is
 /// retried in-process with backoff, then handed to the final-failure hook and acknowledged.
 /// The Redis check/handle/mark sequence suppresses recorded redeliveries, but a crash between
-/// handling and marking can repeat effects across processes. Card 3 must enforce database-backed
-/// SubmissionId idempotency and processing fencing.
+/// handling and marking can repeat effects across processes. Consumers with authoritative durable
+/// state can use the same channel lifecycle without cache deduplication or in-memory retries.
 /// </summary>
 public abstract class RabbitMqConsumerBase<TMessage>(
     RabbitMqConnectionProvider connections,
     RabbitMqTopology topology,
-    ICacheService cache,
+    ICacheService? cache,
     ILogger logger) : BackgroundService
     where TMessage : class
 {
@@ -32,6 +33,13 @@ public abstract class RabbitMqConsumerBase<TMessage>(
     private static readonly TimeSpan DedupeWindow = TimeSpan.FromDays(7);
 
     private static readonly TimeSpan[] RetryDelays = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10)];
+    private static readonly JsonSerializerOptions DurableJson = new(JsonSerialization.Options)
+    {
+        AllowDuplicateProperties = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
+
+    protected enum DeliveryDisposition { Acknowledge, Reject, Reconnect }
 
     protected abstract string QueueName { get; }
 
@@ -93,7 +101,8 @@ public abstract class RabbitMqConsumerBase<TMessage>(
             return Task.CompletedTask;
         };
         var generationToken = generation.Token;
-        consumer.ReceivedAsync += (_, args) => OnReceivedAsync(channel, args, delivery, generationToken);
+        consumer.ReceivedAsync += (_, args) =>
+            OnReceivedAsync(channel, args, delivery, () => disconnected.TrySetResult(null), generationToken);
 
         try
         {
@@ -125,7 +134,11 @@ public abstract class RabbitMqConsumerBase<TMessage>(
         }
     }
 
-    protected abstract Task HandleAsync(TMessage message, CancellationToken cancellationToken);
+    protected virtual Task HandleAsync(TMessage message, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("A cached consumer must handle its message.");
+
+    protected virtual Task<DeliveryDisposition> HandleDurableAsync(TMessage message, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("A durable consumer must decide its delivery disposition.");
 
     /// <summary>
     /// Called when every attempt failed, before the message is acknowledged. Override to record
@@ -149,6 +162,7 @@ public abstract class RabbitMqConsumerBase<TMessage>(
         IChannel channel,
         BasicDeliverEventArgs args,
         SemaphoreSlim delivery,
+        Action reconnect,
         CancellationToken cancellationToken)
     {
         try
@@ -157,7 +171,7 @@ public abstract class RabbitMqConsumerBase<TMessage>(
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await ProcessAsync(channel, args, cancellationToken);
+                await ProcessAsync(channel, args, reconnect, cancellationToken);
             }
             finally
             {
@@ -172,14 +186,19 @@ public abstract class RabbitMqConsumerBase<TMessage>(
                 args.DeliveryTag,
                 QueueName);
         }
+        catch (Exception exception) when (cache is null && RabbitMqConnectionProvider.IsTransientFailure(exception))
+        {
+            reconnect();
+        }
     }
 
     private async Task ProcessAsync(
         IChannel channel,
         BasicDeliverEventArgs args,
+        Action reconnect,
         CancellationToken cancellationToken)
     {
-        TMessage? message = Deserialize(args);
+        TMessage? message = Deserialize(args, cache is null ? DurableJson : JsonSerialization.Options);
 
         if (message is null)
         {
@@ -189,6 +208,26 @@ public abstract class RabbitMqConsumerBase<TMessage>(
                 args.DeliveryTag);
 
             await channel.BasicNackAsync(args.DeliveryTag, multiple: false, requeue: false, cancellationToken);
+            return;
+        }
+
+        if (cache is null)
+        {
+            var disposition = await HandleDurableAsync(message, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (disposition)
+            {
+                case DeliveryDisposition.Acknowledge:
+                    await channel.BasicAckAsync(args.DeliveryTag, multiple: false, cancellationToken);
+                    break;
+                case DeliveryDisposition.Reject:
+                    await channel.BasicNackAsync(args.DeliveryTag, multiple: false, requeue: false, cancellationToken);
+                    break;
+                case DeliveryDisposition.Reconnect:
+                    // Closing this generation requeues the outstanding delivery. The outer loop backs off.
+                    reconnect();
+                    break;
+            }
             return;
         }
 
@@ -224,11 +263,11 @@ public abstract class RabbitMqConsumerBase<TMessage>(
         await channel.BasicAckAsync(args.DeliveryTag, multiple: false, cancellationToken);
     }
 
-    private static TMessage? Deserialize(BasicDeliverEventArgs args)
+    private static TMessage? Deserialize(BasicDeliverEventArgs args, JsonSerializerOptions options)
     {
         try
         {
-            return JsonSerializer.Deserialize<TMessage>(args.Body.Span, JsonSerialization.Options);
+            return JsonSerializer.Deserialize<TMessage>(args.Body.Span, options);
         }
         catch (JsonException)
         {
@@ -237,10 +276,10 @@ public abstract class RabbitMqConsumerBase<TMessage>(
     }
 
     private Task<bool> WasHandledAsync(string messageId, CancellationToken cancellationToken) =>
-        cache.GetAsync<bool>(DedupeKey(messageId), cancellationToken);
+        cache!.GetAsync<bool>(DedupeKey(messageId), cancellationToken);
 
     private Task MarkHandledAsync(string messageId, CancellationToken cancellationToken) =>
-        cache.SetAsync(DedupeKey(messageId), true, DedupeWindow, cancellationToken);
+        cache!.SetAsync(DedupeKey(messageId), true, DedupeWindow, cancellationToken);
 
     private string DedupeKey(string messageId) => $"consumed:{QueueName}:{messageId}";
 

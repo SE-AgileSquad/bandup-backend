@@ -8,8 +8,10 @@ using BandUp.Application.Features.Writing;
 using BandUp.Application.Features.Writing.Evaluation;
 using BandUp.Application.Features.Writing.Finalization;
 using BandUp.Application.Features.Writing.Publishing;
+using BandUp.Contracts.Messages;
 using BandUp.Infrastructure.AI;
 using BandUp.Infrastructure.Configuration;
+using BandUp.Infrastructure.Messaging;
 using BandUp.IntegrationTests.Infrastructure;
 using BandUp.Worker;
 using Microsoft.AspNetCore.Builder;
@@ -40,6 +42,7 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
     private const string EvaluationEssay = "synthetic_private_essay";
     private const string EvaluationResponse = "synthetic_private_provider_response";
     private const string EvaluationKey = "synthetic-private-provider-key";
+    private const string ExecutionFeedback = "synthetic_private_execution_feedback";
 
     [Fact]
     public async Task ApiTransportDropsPrivateFailuresMalformedRequestsAndBoundaryCaptures()
@@ -96,11 +99,12 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
         // Seed through acceptance with Sentry disabled before initializing the Worker hub.
         await using (var setup = Factory(clock))
         {
-            var (owner, command) = await Seed(setup);
+            var (owner, command) = await Seed(setup, balance: 2);
             using var scope = Scope(setup, owner);
             var accepted = (await Send(scope, command)).Value;
             probes.Submission = accepted.SubmissionId;
             clock.Advance(TimeSpan.FromMinutes(5));
+            probes.EvaluationSubmission = (await Send(scope, command with { IdempotencyKey = Guid.NewGuid() })).Value.SubmissionId;
         }
 
         var transport = new OfflineTransport();
@@ -115,9 +119,11 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
             builder.Configuration.AddInMemoryCollection(settings);
             builder.Services.AddSingleton<TimeProvider>(clock);
             builder.Services.AddSingleton(probes);
+            builder.Services.AddSingleton<ILanguageModelClient, PrivateExecutionModel>();
             builder.Services.PostConfigure<SentryLoggingOptions>(options => OfflineOptions(options, transport));
             builder.Services.AddScoped<IPipelineBehavior<ReserveWritingPublication, WritingPublishReservation?>, PublicationProbe>();
             builder.Services.AddScoped<IPipelineBehavior<ExpireWriting, bool>, ExpirationProbe>();
+            builder.Services.AddScoped<IPipelineBehavior<CompleteWriting, bool>, PrivateCompletionProbe>();
         });
         await worker.StartAsync(limit.Token);
         try
@@ -134,6 +140,11 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
                 TimeSpan.FromSeconds(5), limit.Token);
             Assert.Equal(LanguageModelFailure.InvalidFeedback, evaluation.Failure);
             Assert.Null(evaluation.Json);
+            await worker.Services.GetRequiredService<IDirectMessagePublisher>()
+                .PublishAsync(new WritingEvaluationRequestedV1(probes.EvaluationSubmission), limit.Token);
+            await probes.EvaluationCompleted.Task.WaitAsync(limit.Token);
+            worker.Services.GetRequiredService<ILoggerFactory>().CreateLogger("WritingPrivacyTest")
+                .LogInformation("Allowed Worker log after evaluation");
             CaptureAllowed("worker");
         }
         finally
@@ -143,9 +154,10 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
         }
         Assert.False(SentrySdk.IsEnabled);
         AssertExport(transport, "worker", Publication, Expiration,
-            EvaluationQuestion, EvaluationEssay, EvaluationResponse, EvaluationKey);
+            EvaluationQuestion, EvaluationEssay, EvaluationResponse, EvaluationKey, ExecutionFeedback);
         var rendered = string.Join("\n", logs.Events.Select(entry => entry.RenderMessage()));
-        foreach (var marker in new[] { EvaluationQuestion, EvaluationEssay, EvaluationResponse, EvaluationKey })
+        Assert.Contains("Allowed Worker log after evaluation", rendered, StringComparison.Ordinal);
+        foreach (var marker in new[] { EvaluationQuestion, EvaluationEssay, EvaluationResponse, EvaluationKey, ExecutionFeedback })
         {
             Assert.DoesNotContain(marker, rendered, StringComparison.Ordinal);
         }
@@ -272,8 +284,47 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
     private sealed class WorkerProbes
     {
         public Guid Submission { get; set; }
+        public Guid EvaluationSubmission { get; set; }
         public TaskCompletionSource PublicationSeen { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource ExpirationSeen { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource EvaluationCompleted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
+    private sealed class PrivateExecutionModel(ILogger<PrivateExecutionModel> logger) : ILanguageModelClient
+    {
+        public Task<LanguageModelResult> GenerateAsync(LanguageModelRequest request, TimeSpan budget, CancellationToken ct)
+        {
+            CapturePrivate(ExecutionFeedback);
+            logger.LogError("{SyntheticPrivatePayload}", ExecutionFeedback);
+            var criterion = new
+            {
+                score = 6, explanation = "Specific explanation", strengths = Array.Empty<string>(),
+                areasForImprovement = Array.Empty<string>(), recommendations = new[] { "Add a concrete example." }
+            };
+            return Task.FromResult(LanguageModelResult.Success(JsonSerializer.Serialize(new
+            {
+                summary = ExecutionFeedback, criteria = new { tr = criterion, cc = criterion, lr = criterion, gra = criterion }
+            })));
+        }
+    }
+
+    private sealed class PrivateCompletionProbe(WorkerProbes probes, ILogger<PrivateCompletionProbe> logger)
+        : IPipelineBehavior<CompleteWriting, bool>
+    {
+        public async Task<Result<bool>> HandleAsync(CompleteWriting command, CancellationToken ct, RequestHandlerDelegate<bool> next)
+        {
+            if (command.SubmissionId == probes.EvaluationSubmission)
+            {
+                CapturePrivate(command.Feedback.Summary);
+                logger.LogError("{SyntheticPrivatePayload}", command.Feedback.Summary);
+            }
+            var result = await next();
+            if (command.SubmissionId == probes.EvaluationSubmission && result.IsSuccess)
+            {
+                probes.EvaluationCompleted.TrySetResult();
+            }
+            return result;
+        }
     }
 
     private sealed class PublicationProbe(WorkerProbes probes) : IPipelineBehavior<ReserveWritingPublication, WritingPublishReservation?>

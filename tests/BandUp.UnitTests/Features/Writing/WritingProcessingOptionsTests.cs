@@ -33,4 +33,19 @@ public sealed class WritingProcessingOptionsTests
         ];
         Assert.All(invalid, options => Assert.False(options.IsValid()));
     }
+
+    [Theory]
+    [InlineData(49, 70, false)]
+    [InlineData(50, 70, true)]
+    [InlineData(50, 71, false)]
+    public void LeaseAndRetryDelayMustLeaveRoomForTheSettlementMargin(int leaseSeconds, int retrySeconds, bool valid)
+    {
+        var options = new WritingProcessingOptions
+        {
+            LeaseDuration = TimeSpan.FromSeconds(leaseSeconds),
+            RetryDelay = TimeSpan.FromSeconds(retrySeconds)
+        };
+
+        Assert.Equal(valid, options.IsValid());
+    }
 }

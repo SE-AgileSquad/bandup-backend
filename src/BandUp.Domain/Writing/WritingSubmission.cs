@@ -81,7 +81,7 @@ public sealed class WritingSubmission : Entity
             StartedAt = now;
             ProcessingDeadline = now.Add(totalDuration);
         }
-        else if (!IsDueForProcessingRecovery(now) || !HasProcessingBudget(now, requestTimeout, maxAttempts))
+        else if (!CanReclaimProcessing(now, requestTimeout, maxAttempts))
         {
             return false;
         }
@@ -113,6 +113,9 @@ public sealed class WritingSubmission : Entity
 
     internal bool NeedsProcessingFailure(DateTimeOffset now, TimeSpan requestTimeout, int maxAttempts) =>
         IsDueForProcessingRecovery(now) && !HasProcessingBudget(now, requestTimeout, maxAttempts);
+
+    internal bool CanReclaimProcessing(DateTimeOffset now, TimeSpan requestTimeout, int maxAttempts) =>
+        IsDueForProcessingRecovery(now) && HasProcessingBudget(now, requestTimeout, maxAttempts);
 
     private bool IsDueForProcessingRecovery(DateTimeOffset now) =>
         Status == WritingEvaluationStatus.Processing && now >= StartedAt &&

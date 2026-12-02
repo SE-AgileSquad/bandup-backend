@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using System.Threading.Channels;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
@@ -53,10 +52,14 @@ public sealed class WritingExpirationWorkerTests(BandUpTestEnvironment environme
         settings["Writing:Publishing:PollInterval"] = "00:00:00.100";
         settings["Writing:Publishing:ExpirationPollInterval"] = "00:00:00.100";
         var logs = new TestLogSink();
+        var model = Substitute.For<ILanguageModelClient>();
+        model.GenerateAsync(Arg.Any<LanguageModelRequest>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>())
+            .Returns(LanguageModelResult.Failed(LanguageModelFailure.Terminal));
         using var worker = WorkerHost.Build([], logs, builder =>
         {
             builder.Configuration.AddInMemoryCollection(settings);
             builder.Services.AddSingleton<TimeProvider>(clock);
+            builder.Services.AddSingleton(model);
         });
 
         using var startupLimit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -71,24 +74,21 @@ public sealed class WritingExpirationWorkerTests(BandUpTestEnvironment environme
                 entry.RenderMessage().Contains("waiting for RabbitMQ", StringComparison.Ordinal))));
 
             relay.Open();
-            await Eventually(ct, async () => (await Read(connectionString, eligible, ct)).PublishedAt is not null);
+            await Eventually(ct, async () => (await Read(connectionString, eligible, ct)).PublishAttempts > 0);
             await AssertPingAndSingleConsumer(worker, logs, ct);
             var provider = worker.Services.GetRequiredService<RabbitMqConnectionProvider>();
             var originalConnection = await provider.GetConnectionAsync(ct);
-            await using (var channel = await originalConnection.CreateChannelAsync(cancellationToken: ct))
-            {
-                var delivery = await channel.BasicGetAsync(MessageRoutes.WritingEvaluationQueue, autoAck: true, cancellationToken: ct);
-                Assert.NotNull(delivery);
-                using var body = JsonDocument.Parse(delivery.Body);
-                Assert.Equal(eligible, body.RootElement.GetProperty("submissionId").GetGuid());
-            }
+            await Eventually(ct, async () => (await Read(connectionString, eligible, ct)).Status == WritingEvaluationStatus.Failed);
+            await AssertRefunded(connectionString, eligibleOwner, eligible, ct);
 
             await relay.CloseAsync();
             await Eventually(ct, () => Task.FromResult(!originalConnection.IsOpen));
-            var nextDeadline = (await Read(connectionString, eligible, ct)).QueueDeadline;
+            var (offlineOwner, offline) = await Accept(setup);
+            var nextDeadline = (await Read(connectionString, offline, ct)).QueueDeadline;
             clock.Advance(nextDeadline - clock.GetUtcNow());
-            await Eventually(ct, async () => (await Read(connectionString, eligible, ct)).Status == WritingEvaluationStatus.Failed);
-            await AssertRefunded(connectionString, eligibleOwner, eligible, ct);
+            await Eventually(ct, async () => (await Read(connectionString, offline, ct)).Status == WritingEvaluationStatus.Failed);
+            Assert.Equal(0, (await Read(connectionString, offline, ct)).ProcessingAttempts);
+            await AssertRefunded(connectionString, offlineOwner, offline, ct);
 
             relay.Open();
             await Eventually(ct, async () =>
