@@ -30,8 +30,10 @@ public sealed class WritingFeedback : Entity
     public decimal EstimatedOverallBand { get; private set; }
 
     /// <summary>Evidence quotes refer to the original essay, including its exact Unicode representation.</summary>
-    public bool HasEvidenceIn(string essay) =>
-        new[] { Tr, Cc, Lr, Gra }.All(c => c.Evidence is null ||
+    public bool HasEvidenceIn(string essay) => HasEvidenceIn(essay, Tr, Cc, Lr, Gra);
+
+    internal static bool HasEvidenceIn(string essay, params CriterionFeedback[] criteria) =>
+        criteria.All(c => c.Evidence is null ||
             c.Evidence.All(e => essay.Contains(e.Excerpt, StringComparison.Ordinal)));
 
     /// <summary>Compare the immutable feedback document, including the order of its lists, on terminal replay.</summary>
