@@ -26,7 +26,7 @@ public sealed class VocabularyEndpoints : IEndpointGroup
 
         vocabulary.MapGet("/reviews/due", ListDueAsync)
             .WithName("Vocabulary_ListDueReviews").Produces<PagedResult<DueVocabularyReviewDto>>()
-            .WithMetadata(new DashboardReadResponse())
+            .WithMetadata(new PrivateLearnerResponse())
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status500InternalServerError);
 

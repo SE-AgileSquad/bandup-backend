@@ -49,11 +49,15 @@ public sealed record DashboardWidgetDto<T> where T : class
 
 public enum DashboardExperienceState { NewLearner, Active }
 public enum DashboardActionKind { StartLesson, StartReading, ResumeReading, ReviewReadingResult, ReviewVocabulary }
+public enum DashboardLessonReason { Starter, ReadingMistakes }
 
 public sealed record DashboardLearnerDto(Guid Id, string DisplayName);
 public sealed record DashboardCreditsDto(int Balance);
 public sealed record DashboardNextActionDto(DashboardActionKind Kind, string Title,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null);
+
+public sealed record DashboardSuggestedLessonDto(Guid LessonId, string Title, DashboardLessonReason Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionType? QuestionType = null);
 
 public sealed record DashboardCapabilitiesDto(
     bool LessonProgressTracking,
@@ -67,9 +71,11 @@ public sealed record DashboardSummaryDto(
     DashboardLearnerDto Learner,
     DashboardCreditsDto WritingCredits,
     int CompletedReadingAttempts,
+    int CompletedLessons,
     DashboardExperienceState ExperienceState,
     DashboardCapabilitiesDto Capabilities,
-    IReadOnlyList<DashboardNextActionDto> NextActions);
+    IReadOnlyList<DashboardNextActionDto> NextActions,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DashboardSuggestedLessonDto? SuggestedLesson);
 
 public sealed record DashboardReadingTrendResponse(
     DashboardContextDto Context,

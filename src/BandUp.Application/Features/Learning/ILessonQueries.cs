@@ -8,14 +8,19 @@ namespace BandUp.Application.Features.Learning;
 /// </summary>
 public interface ILessonQueries
 {
-    Task<bool> HasRecordedProgressAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<LessonDashboardProgressDto> GetDashboardProgressAsync(
+        Guid userId,
+        DateTimeOffset cutoff,
+        IReadOnlyCollection<QuestionType> mistakeTypes,
+        CancellationToken cancellationToken);
 
     Task<PagedResult<LessonSummaryDto>> ListPublishedLessonsAsync(
         QuestionType? questionType,
         PageRequest page,
         CancellationToken cancellationToken);
 
-    Task<LessonDto?> GetPublishedLessonAsync(Guid lessonId, CancellationToken cancellationToken);
+    Task<LessonDto?> GetPublishedLessonAsync(
+        Guid userId, Guid lessonId, DateTimeOffset cutoff, CancellationToken cancellationToken);
 
     /// <summary>
     /// For each given question type, the published lesson its default mapping (the mapping

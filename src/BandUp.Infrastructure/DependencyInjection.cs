@@ -231,6 +231,7 @@ public static class DependencyInjection
         services.AddScoped<IExamDashboardQueries, ExamDashboardQueries>();
         services.AddScoped<IReadingQueries, ReadingQueries>();
         services.AddScoped<ILessonQueries, LessonQueries>();
+        services.AddScoped<ILessonProgressStore, EfLessonProgressStore>();
 
         return services;
     }

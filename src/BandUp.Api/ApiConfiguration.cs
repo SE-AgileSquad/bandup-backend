@@ -171,7 +171,7 @@ public static class ApiConfiguration
 
         app.Use(async (context, next) =>
         {
-            if (context.GetEndpoint()?.Metadata.GetMetadata<DashboardReadResponse>() is not null ||
+            if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateLearnerResponse>() is not null ||
                 context.Request.Path.StartsWithSegments("/api/dashboard"))
             {
                 // Run before authorization so challenges and exception responses are private too.

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BandUp.Application.Features.Dashboard.User;
+using BandUp.Application.Features.Learning;
+using BandUp.Application.Features.Learning.CompleteLesson;
 using BandUp.Infrastructure;
 
 namespace BandUp.UnitTests.Features.Dashboard;
@@ -10,6 +12,8 @@ public sealed class UserDashboardContractTests
     [Theory]
     [InlineData("summary-new", typeof(DashboardSummaryDto))]
     [InlineData("summary-active", typeof(DashboardSummaryDto))]
+    [InlineData("lesson-incomplete", typeof(LessonDto))]
+    [InlineData("lesson-completion", typeof(LessonCompletionDto))]
     [InlineData("reading-trend", typeof(DashboardReadingTrendResponse))]
     [InlineData("reading-trend-empty", typeof(DashboardReadingTrendResponse))]
     [InlineData("reading-accuracy", typeof(DashboardReadingAccuracyResponse))]
@@ -67,9 +71,10 @@ public sealed class UserDashboardContractTests
     {
         var response = Read<DashboardSummaryDto>("summary-new");
         Assert.Equal(0, response.CompletedReadingAttempts);
+        Assert.Equal(0, response.CompletedLessons);
         Assert.Equal(3, response.WritingCredits.Balance);
         Assert.Equal(DashboardExperienceState.NewLearner, response.ExperienceState);
-        Assert.False(response.Capabilities.LessonProgressTracking);
+        Assert.True(response.Capabilities.LessonProgressTracking);
         Assert.False(response.Capabilities.ReviewHistory);
         Assert.False(response.Capabilities.StudyTimeTracking);
         Assert.False(response.Capabilities.ParaphraseReviews);

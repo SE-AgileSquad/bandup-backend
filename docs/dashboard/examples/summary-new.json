@@ -10,9 +10,10 @@
   },
   "writingCredits": { "balance": 3 },
   "completedReadingAttempts": 0,
+  "completedLessons": 0,
   "experienceState": "NewLearner",
   "capabilities": {
-    "lessonProgressTracking": false,
+    "lessonProgressTracking": true,
     "reviewHistory": false,
     "studyTimeTracking": false,
     "paraphraseReviews": false,
@@ -29,5 +30,10 @@
       "title": "A practice passage",
       "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce3"
     }
-  ]
+  ],
+  "suggestedLesson": {
+    "lessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
+    "title": "True, False and Not Given",
+    "reason": "Starter"
+  }
 }

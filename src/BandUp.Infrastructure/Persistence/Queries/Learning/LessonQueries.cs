@@ -8,18 +8,36 @@ namespace BandUp.Infrastructure.Persistence.Queries.Learning;
 
 internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
 {
-    public Task<bool> HasRecordedProgressAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        context.LessonProgressEntries.AsNoTracking()
-            .AnyAsync(progress => progress.UserId == userId && progress.CompletedAt <= now, cancellationToken);
+    public Task<LessonDashboardProgressDto> GetDashboardProgressAsync(
+        Guid userId,
+        DateTimeOffset cutoff,
+        IReadOnlyCollection<QuestionType> mistakeTypes,
+        CancellationToken cancellationToken)
+    {
+        IQueryable<LessonProgress> completed = CompletedBy(userId, cutoff);
+        IQueryable<Lesson> eligible = PublishedLessons()
+            .Where(lesson => !completed.Any(progress => progress.LessonId == lesson.Id));
+        IQueryable<LessonSummaryDto> starters = InCatalogOrder(eligible)
+            .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder));
+        QuestionType[] types = [.. mistakeTypes];
+        var mappings = from map in context.LessonMaps.AsNoTracking()
+                       join lesson in eligible on map.LessonId equals lesson.Id
+                       where map.ErrorPattern == null && types.Contains(map.QuestionType)
+                       select new LessonDashboardMappingDto(map.QuestionType, lesson.Id, lesson.Title);
+
+        // Read the count and candidates in one statement so concurrent completions cannot split them.
+        return context.Users.AsNoTracking()
+            .Where(user => user.Id == userId)
+            .Select(_ => new LessonDashboardProgressDto(completed.Count(), starters.FirstOrDefault(), mappings.ToList()))
+            .SingleAsync(cancellationToken);
+    }
 
     public async Task<PagedResult<LessonSummaryDto>> ListPublishedLessonsAsync(
         QuestionType? questionType,
         PageRequest page,
         CancellationToken cancellationToken)
     {
-        IQueryable<Lesson> lessons = context.Lessons
-            .AsNoTracking()
-            .Where(lesson => lesson.Status == LessonStatus.Published);
+        IQueryable<Lesson> lessons = PublishedLessons();
 
         if (questionType is { } type)
         {
@@ -28,10 +46,7 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
 
         int totalCount = await lessons.CountAsync(cancellationToken);
 
-        List<LessonSummaryDto> items = await lessons
-            .OrderBy(lesson => lesson.SortOrder)
-            .ThenBy(lesson => lesson.Title)
-            .ThenBy(lesson => lesson.Id)
+        List<LessonSummaryDto> items = await InCatalogOrder(lessons)
             .Skip(page.Skip)
             .Take(page.PageSize)
             .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder))
@@ -40,11 +55,12 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
         return PagedResult<LessonSummaryDto>.Create(items, page, totalCount);
     }
 
-    public async Task<LessonDto?> GetPublishedLessonAsync(Guid lessonId, CancellationToken cancellationToken)
+    public async Task<LessonDto?> GetPublishedLessonAsync(
+        Guid userId, Guid lessonId, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
-        var header = await context.Lessons
-            .AsNoTracking()
-            .Where(lesson => lesson.Id == lessonId && lesson.Status == LessonStatus.Published)
+        IQueryable<LessonProgress> completed = CompletedBy(userId, cutoff);
+        var header = await PublishedLessons()
+            .Where(lesson => lesson.Id == lessonId)
             .Select(lesson => new
             {
                 lesson.Id,
@@ -52,6 +68,9 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
                 lesson.Body,
                 lesson.QuestionType,
                 lesson.SortOrder,
+                CompletedAt = completed.Where(progress => progress.LessonId == lesson.Id)
+                    .Select(progress => (DateTimeOffset?)progress.CompletedAt)
+                    .SingleOrDefault(),
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -74,7 +93,8 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
             header.Body,
             header.QuestionType,
             header.SortOrder,
-            examples);
+            examples,
+            header.CompletedAt);
     }
 
     public async Task<IReadOnlyDictionary<QuestionType, Guid>> GetDefaultLessonIdsAsync(
@@ -92,11 +112,20 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
         // type has at most one default mapping.
         return await (
                 from map in context.LessonMaps.AsNoTracking()
-                join lesson in context.Lessons.AsNoTracking() on map.LessonId equals lesson.Id
+                join lesson in PublishedLessons() on map.LessonId equals lesson.Id
                 where map.ErrorPattern == null
                     && types.Contains(map.QuestionType)
-                    && lesson.Status == LessonStatus.Published
                 select new { map.QuestionType, map.LessonId })
             .ToDictionaryAsync(row => row.QuestionType, row => row.LessonId, cancellationToken);
     }
+
+    private IQueryable<LessonProgress> CompletedBy(Guid userId, DateTimeOffset cutoff) =>
+        context.LessonProgressEntries.AsNoTracking()
+            .Where(progress => progress.UserId == userId && progress.CompletedAt <= cutoff);
+
+    private IQueryable<Lesson> PublishedLessons() =>
+        context.Lessons.AsNoTracking().Where(lesson => lesson.Status == LessonStatus.Published);
+
+    private static IOrderedQueryable<Lesson> InCatalogOrder(IQueryable<Lesson> lessons) =>
+        lessons.OrderBy(lesson => lesson.SortOrder).ThenBy(lesson => lesson.Title).ThenBy(lesson => lesson.Id);
 }

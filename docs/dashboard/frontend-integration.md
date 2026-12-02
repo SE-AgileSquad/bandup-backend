@@ -14,7 +14,7 @@ previous learner's personalized dashboard and due queue from client state.
 
 | Request | UI fields |
 |---|---|
-| `GET /api/dashboard/summary` | `learner.displayName`, `writingCredits.balance`, `completedReadingAttempts`, `experienceState`, `capabilities` and `nextActions`. |
+| `GET /api/dashboard/summary` | `learner.displayName`, `writingCredits.balance`, `completedReadingAttempts`, `completedLessons`, `suggestedLesson`, `experienceState`, `capabilities` and `nextActions`. |
 | `GET /api/dashboard/reading-trend` | `latestEstimatedBand` and eight `points` ordered by `weekStart`. |
 | `GET /api/dashboard/reading-accuracy` | `accuracyPercent` and `byQuestionType` for the supplied `period`. |
 | `GET /api/dashboard/latest-reading` | Latest attempt, its score and up to three mistakes. |
@@ -38,7 +38,7 @@ are instants that can be formatted for the learner.
 | `NewLearner` summary | Show onboarding actions and real zero counts. |
 | `Ready` widget | Render its data. A real 0% or zero balance is valid. |
 | `Empty` widget | Show a prompt for the next learning action. The response has `data: null`. |
-| `Unavailable` widget or false capability | Hide or explain the unavailable feature. Lesson progress, review history, paraphrase review and study time wait for later phases. The Writing acceptance flag controls new submissions. |
+| `Unavailable` widget or false capability | Hide or explain the unavailable feature. Review history, paraphrase review and study time wait for later phases. The Writing acceptance flag controls new submissions. |
 | Failed widget request | Keep the other cards visible. Show a Retry action for that request with its `traceId` when available. |
 | HTTP 401 | Use the existing session-refresh flow. If the session cannot be restored, show sign-in and clear personalized data. |
 
@@ -74,11 +74,28 @@ opens their essay. Use the successful feedback's ID with
 Refresh the following reads after successful mutations.
 
 - Reading start refreshes the summary. Submit refreshes the summary and all three Reading widgets.
+- Lesson completion refreshes the lesson detail and summary.
 - Card save or review completion refreshes the due queue and summary. Use the same timezone
   for the POST and subsequent GET.
 - Writing acceptance or terminal settlement refreshes latest Writing and the credit balance.
   Refresh the summary if the dashboard is the balance source. Use the existing Writing status
   resource to poll a pending submission when needed.
+
+## Suggested Lesson and the lesson page
+
+Render the card from `suggestedLesson`. Use the title and open the lesson by `lessonId`.
+For `ReadingMistakes`, use the question type to explain the suggestion, such as “Suggested
+because of your mistakes on True / False / Not Given.” For `Starter`, present it as a place to
+start. An explicit `null` means there is no lesson to suggest. `StartLesson` uses that same
+lesson when it appears in the action list.
+
+On the lesson page, load `GET /api/lessons/{lessonId}`. Show **Mark as complete** when
+`isCompleted` is false and **Completed** when true. On click, send
+`PUT /api/lessons/{lessonId}/completion` with body `{}`, content type `application/json`,
+and `X-Requested-With: bandup` through the cookie-aware client. A successful response gives
+the timestamp, including after a retry. Refresh the detail and summary to show the new
+completion state, the lifetime count and the next suggestion. Clear the personalized lesson
+detail along with the dashboard when the learner changes or signs out.
 
 ## First-release acceptance
 

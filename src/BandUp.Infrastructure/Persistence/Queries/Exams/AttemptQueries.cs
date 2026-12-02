@@ -36,12 +36,21 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
             from attempt in submitted
             join passage in context.Passages.AsNoTracking() on attempt.PassageId equals passage.Id
             orderby attempt.SubmittedAt descending, attempt.Id descending
-            select new { attempt.Id, passage.Title, attempt.RawScore, attempt.TotalQuestions })
+            select new { attempt.Id, attempt.PassageId, passage.Title, attempt.RawScore, attempt.TotalQuestions })
             .FirstOrDefaultAsync(cancellationToken);
-        AttemptDashboardLinkDto? review = latest is { RawScore: { } score, TotalQuestions: { } total } && score < total
-            ? new(latest.Id, latest.Title)
-            : null;
-        return new(completed, hasStarted, resume, review);
+        if (latest is not { RawScore: { } score, TotalQuestions: { } total } || score >= total)
+        {
+            return new(completed, hasStarted, resume, null);
+        }
+
+        List<AttemptDashboardMistakesDto> mistakes = await context.Questions.AsNoTracking()
+            .Where(question => question.PassageId == latest.PassageId && question.Status == QuestionStatus.Published
+                && !context.AttemptAnswers.Any(answer => answer.AttemptId == latest.Id
+                    && answer.QuestionId == question.Id && answer.IsCorrect == true))
+            .GroupBy(question => question.Type)
+            .Select(group => new AttemptDashboardMistakesDto(group.Key, group.Count()))
+            .ToListAsync(cancellationToken);
+        return new(completed, hasStarted, resume, new(latest.Id, latest.Title)) { LatestMistakesByType = mistakes };
     }
 
     public Task<AttemptResultPassage> GetResultPassageAsync(Guid passageId, CancellationToken cancellationToken) =>

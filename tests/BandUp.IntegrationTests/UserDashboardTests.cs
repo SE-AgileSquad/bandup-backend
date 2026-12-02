@@ -56,7 +56,7 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
         Assert.Equal("Asia/Tehran", result.Context.TimeZone);
         Assert.Equal(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(_now, "Asia/Tehran").DateTime),
             result.Context.Today);
-        Assert.Equal(new(false, false, false, false, false), result.Capabilities);
+        Assert.Equal(new(true, false, false, false, false), result.Capabilities);
         Assert.Collection(result.NextActions,
             action => Assert.Equal(new(DashboardActionKind.StartLesson, lesson.Title, lesson.Id), action),
             action => Assert.Equal(new(DashboardActionKind.StartReading, passage.Title, passage.Id), action));
@@ -318,9 +318,9 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
         return passage;
     }
 
-    private static Lesson PublishedLesson(string title, int order)
+    private static Lesson PublishedLesson(string title, int order, QuestionType type = QuestionType.SentenceCompletion)
     {
-        Lesson lesson = Lesson.CreateDraft(title, "Body", QuestionType.SentenceCompletion, order);
+        Lesson lesson = Lesson.CreateDraft(title, "Body", type, order);
         lesson.AddExample("Evidence", "Paraphrase", 1);
         lesson.Publish();
         return lesson;

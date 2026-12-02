@@ -10,9 +10,10 @@
   },
   "writingCredits": { "balance": 2 },
   "completedReadingAttempts": 3,
+  "completedLessons": 0,
   "experienceState": "Active",
   "capabilities": {
-    "lessonProgressTracking": false,
+    "lessonProgressTracking": true,
     "reviewHistory": false,
     "studyTimeTracking": false,
     "paraphraseReviews": false,
@@ -25,5 +26,6 @@
       "title": "Review your latest reading result",
       "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce4"
     }
-  ]
+  ],
+  "suggestedLesson": null
 }

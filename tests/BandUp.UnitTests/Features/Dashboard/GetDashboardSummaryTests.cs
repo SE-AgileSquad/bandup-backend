@@ -8,6 +8,7 @@ using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Writing;
+using BandUp.Domain.Content;
 using NSubstitute;
 using UserEntity = BandUp.Domain.Identity.User;
 
@@ -36,8 +37,7 @@ public sealed class GetDashboardSummaryTests
             .Returns(new AttemptDashboardSummaryDto(0, false, null, null));
         _vocabulary.GetDashboardActivityAsync(_learner.Id, new DateOnly(2026, 12, 2), Now, Arg.Any<CancellationToken>())
             .Returns(new VocabularyDashboardActivityDto(false, false));
-        _lessons.ListPublishedLessonsAsync(null, Arg.Any<PageRequest>(), Arg.Any<CancellationToken>())
-            .Returns(PagedResult<LessonSummaryDto>.Create([], new PageRequest(1, 1), 0));
+        SetLessonProgress(new(0, null, []));
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public sealed class GetDashboardSummaryTests
                 .Returns(new VocabularyDashboardActivityDto(true, false));
         }
         _writing.HasSubmissionsAsync(_learner.Id, Now, Arg.Any<CancellationToken>()).Returns(source == "writing");
-        _lessons.HasRecordedProgressAsync(_learner.Id, Now, Arg.Any<CancellationToken>()).Returns(source == "lesson");
+        SetLessonProgress(new(source == "lesson" ? 1 : 0, null, []));
         Assert.Equal(DashboardExperienceState.Active, (await HandleAsync()).Value.ExperienceState);
     }
 
@@ -98,16 +98,16 @@ public sealed class GetDashboardSummaryTests
     {
         Guid lessonId = Guid.NewGuid();
         Guid passageId = Guid.NewGuid();
-        _lessons.ListPublishedLessonsAsync(null, Arg.Any<PageRequest>(), Arg.Any<CancellationToken>())
-            .Returns(PagedResult<LessonSummaryDto>.Create(
-                [new(lessonId, "Lesson", Domain.Content.QuestionType.TrueFalseNotGiven, 1)], new PageRequest(1, 1), 1));
+        SetLessonProgress(new(0, new(lessonId, "Lesson", QuestionType.TrueFalseNotGiven, 1), []));
         _reading.FindRecommendedPassageAsync(Now, Arg.Any<CancellationToken>())
             .Returns(new PassageSummaryDto(passageId, "Passage", 1, Now.AddDays(-1), 1));
         DashboardSummaryDto result = (await HandleAsync(true)).Value;
         Assert.Equal(DashboardExperienceState.NewLearner, result.ExperienceState);
         Assert.Equal(_learner.Id, result.Learner.Id);
         Assert.Equal(new DateOnly(2026, 12, 2), result.Context.Today);
-        Assert.Equal(new DashboardCapabilitiesDto(false, false, false, false, true), result.Capabilities);
+        Assert.Equal(new DashboardCapabilitiesDto(true, false, false, false, true), result.Capabilities);
+        Assert.Equal(0, result.CompletedLessons);
+        Assert.Equal(new(lessonId, "Lesson", DashboardLessonReason.Starter), result.SuggestedLesson);
         Assert.Collection(result.NextActions,
             action => Assert.Equal(new(DashboardActionKind.StartLesson, "Lesson", lessonId), action),
             action => Assert.Equal(new(DashboardActionKind.StartReading, "Passage", passageId), action));
@@ -118,17 +118,19 @@ public sealed class GetDashboardSummaryTests
     {
         Guid running = Guid.NewGuid();
         Guid finished = Guid.NewGuid();
+        Guid lesson = Guid.NewGuid();
         _attempts.GetDashboardSummaryAsync(_learner.Id, Now, Arg.Any<CancellationToken>())
             .Returns(new AttemptDashboardSummaryDto(7, true, new(running, "Running"), new(finished, "Finished")));
         _vocabulary.GetDashboardActivityAsync(_learner.Id, new DateOnly(2026, 12, 2), Now, Arg.Any<CancellationToken>())
             .Returns(new VocabularyDashboardActivityDto(true, true));
+        SetLessonProgress(new(1, new(lesson, "Lesson", QuestionType.TrueFalseNotGiven, 1), []));
         DashboardSummaryDto result = (await HandleAsync()).Value;
         Assert.Equal(7, result.CompletedReadingAttempts);
         Assert.Collection(result.NextActions,
             action => Assert.Equal(new(DashboardActionKind.ResumeReading, "Running", running), action),
             action => Assert.Equal(new(DashboardActionKind.ReviewVocabulary, "Review due vocabulary"), action),
             action => Assert.Equal(new(DashboardActionKind.ReviewReadingResult, "Finished", finished), action));
-        await _lessons.DidNotReceiveWithAnyArgs().ListPublishedLessonsAsync(default, default!, default);
+        Assert.Equal(lesson, result.SuggestedLesson!.LessonId);
         await _reading.DidNotReceiveWithAnyArgs().FindRecommendedPassageAsync(default, default);
     }
 
@@ -137,9 +139,14 @@ public sealed class GetDashboardSummaryTests
     {
         DashboardSummaryDto result = (await HandleAsync()).Value;
         Assert.Empty(result.NextActions);
+        Assert.Null(result.SuggestedLesson);
         Assert.Equal(DashboardExperienceState.NewLearner, result.ExperienceState);
         Assert.False(result.Capabilities.WritingSubmissionEnabled);
     }
+
+    private void SetLessonProgress(LessonDashboardProgressDto progress) =>
+        _lessons.GetDashboardProgressAsync(_learner.Id, Now, Arg.Any<IReadOnlyCollection<QuestionType>>(),
+            Arg.Any<CancellationToken>()).Returns(progress);
 
     private Task<Result<DashboardSummaryDto>> HandleAsync(bool writingEnabled = false) =>
         new GetDashboardSummaryHandler(_caller, _users, _credits, _attempts, _lessons,

@@ -9,11 +9,13 @@ latest-result previews using the same authentication, calendar and deadline orch
 Phase 4 implements the latest Writing widget and learner-local Vocabulary review dates.
 Phase 5 verifies the published examples against HTTP responses, documents the authenticated
 reads in OpenAPI and provides the [frontend handoff](frontend-integration.md).
+Phase 6 records lesson completion and adds a Suggested Lesson to the summary.
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
-learner's IANA timezone with UTC fallback. First release is phases 1–5. Lesson activity,
-review history/paraphrase workflows and active study time follow in phases 6–8.
+learner's IANA timezone with UTC fallback. The first release is phases 1–5. Phase 6 adds lesson
+completion and recommendations. Review history and vocabulary cards with optional paraphrases
+follow in phase 7. Active study time is planned for phase 8.
 
 Existing sources are authenticated Identity, Billing credit accounts, submitted Reading
 attempts, published Lessons, Vocabulary review state and persisted Writing submissions/results.
@@ -21,7 +23,7 @@ There is no new Dashboard entity/table. The Admin dashboard remains separate.
 
 ## HTTP boundary and widget delivery
 
-All new routes are owner-only authenticated GETs using the existing cookie session. Never accept
+Dashboard widget routes are owner-only authenticated GETs using the existing cookie session. Never accept
 a target user ID. Return `Cache-Control: no-store`; errors use the existing ProblemDetails
 format with `code`, `traceId` and the response `X-Request-Id`. Authentication failure is a 401,
 not an empty dashboard. Invalid parameters are 400 VALIDATION_ERROR. Unexpected failures are
@@ -87,7 +89,7 @@ reading result yet. Login, signup credits and opening the dashboard do not estab
 activity. Lack of lesson telemetry is not evidence that a lesson was completed.
 
 Return at most three nextActions, without duplicates, in this priority: an eligible active
-Reading attempt; due vocabulary; latest Reading result with mistakes; a published lesson;
+Reading attempt; due vocabulary; latest Reading result with mistakes; the suggested lesson;
 a published Reading passage. Resource IDs refer respectively to attempt, no ID, attempt,
 lesson and passage. StartLesson/StartReading/ResumeReading/ReviewReadingResult require an ID;
 ReviewVocabulary opens the due queue without an ID. Frontend maps the action kind to its own
@@ -104,13 +106,40 @@ The vocabulary action and due-list share the same owner, date and due-item selec
 The summary offers a ReviewVocabulary action when at least one card is due. Read the total from
 the due-list endpoint.
 
-Capabilities describe actual implemented workflows; never infer them from the presence of a
-database table. lessonProgressTracking, reviewHistory, studyTimeTracking and paraphraseReviews
-remain false in the first release. Hide unsupported metrics, rather than reporting false zeros.
+Capabilities describe actual implemented workflows. Phase 6 sets `lessonProgressTracking` to
+true. The review history, study time and paraphrase review capabilities remain false. Hide
+unsupported metrics.
 writingSubmissionEnabled reflects Features:WritingSubmissionEnabled only: it is not proof the
 evaluation consumer is operational, and does not disable reading historical feedback.
 
 See [new learner](examples/summary-new.json) and [active learner](examples/summary-active.json).
+
+## Lesson completion and Suggested Lesson
+
+| Route | Request | Success |
+|---|---|---|
+| `GET /api/lessons/{lessonId}` | Signed-in learner, lesson ID in the path. | The published lesson with `isCompleted` and nullable `completedAt` for that learner. |
+| `PUT /api/lessons/{lessonId}/completion` | Signed-in learner, lesson ID in the path, `X-Requested-With: bandup` and `{}` as `application/json`. | `200` with `lessonId` and the original `completedAt`, including on a repeat call. |
+
+Both routes return `Cache-Control: no-store`. Missing, draft and archived lessons return
+`404`. A GET of an incomplete lesson returns `isCompleted: false` and `completedAt: null`.
+Completion is an explicit action. The server records one UTC timestamp per learner and lesson.
+The [lesson detail](examples/lesson-incomplete.json) and [completion receipt](examples/lesson-completion.json)
+examples show the response shapes.
+
+`completedLessons` counts lifetime completions with `completedAt <= context.generatedAt`,
+including lessons later archived by an admin. If the same lesson becomes published again, its
+completion still applies. The current admin lifecycle treats archival as terminal.
+
+`suggestedLesson` contains `lessonId`, `title`, and `reason` (`ReadingMistakes` or `Starter`).
+A `ReadingMistakes` suggestion also includes `questionType`. Selection considers the latest
+submitted Reading attempt as of `generatedAt`, including deadline-finalized results. Incorrect
+and unanswered questions both count as misses. Try the default lesson mapping for each missed
+type in descending miss count, breaking ties in question type order (`TrueFalseNotGiven`,
+then `SentenceCompletion`). Consider only currently published lessons with no completion at
+the cutoff. When no eligible mapping exists, pick the first eligible lesson by sort order,
+title and ID with reason `Starter`. Return an explicit `suggestedLesson: null` when no eligible
+lesson exists. If `StartLesson` fits into the action list, it uses that same lesson ID.
 
 ## Widget states and independent failure
 
@@ -225,11 +254,9 @@ OpenAPI, no-store, boundaries, independent retry and the frontend handoff. The e
 as HTTP response-shape fixtures. Scenario tests check results against the seeded learners and
 activity, so dynamic IDs, timestamps and metric values can vary from the examples.
 
-Phase 6 wires explicit lesson completion/resume tracking using existing LessonProgress where
-applicable. Phase 7 adds durable review events, retry-safe completion and paraphrase workflows;
-old total review counts cannot be reconstructed. Phase 8 adds bounded active study-time
-tracking. No phase-1 configuration, API key, migration, Docker service or frontend change is
-required. Calendar/metric defaults here are versioned product rules, not new environment secrets.
+Phase 6 uses the existing LessonProgress table and uniqueness rule. It adds no migration or
+configuration key. Phase 7 adds durable review events, retry-safe completion and optional
+paraphrases on vocabulary cards. Phase 8 adds bounded active study-time tracking.
 
 ## Try the implemented summary in Swagger
 
@@ -248,9 +275,18 @@ submitting Writing also establishes activity. Opening a lesson does not establis
 
 For source review, start with DashboardEndpoints, GetDashboardSummaryQuery and its handler.
 The handler composes Identity/Billing/Exams/Learning/Reading/Vocabulary/Writing Application
-interfaces sequentially. Infrastructure adds only bounded projections to the owning adapters;
-it does not fetch essay text, add tables, update the credit ledger or create tracking events.
+interfaces sequentially. Summary reads use bounded projections in the owning adapters.
 The summary and Reading widgets can finalize overdue attempts through the existing Exams command.
+
+## Try lesson completion in Swagger
+
+1. Sign in, then use `GET /api/dashboard/summary` to find a suggested lesson. If there is no
+   suggestion, use a learner with an unfinished published lesson.
+2. Execute `GET /api/lessons/{lessonId}` with that ID. Verify `isCompleted: false` and `completedAt: null`.
+3. Execute `PUT /api/lessons/{lessonId}/completion` with body `{}` and `X-Requested-With: bandup`.
+   Repeat it and check that both responses show the same `completedAt`.
+4. Reload the lesson detail and summary. The lesson now shows as completed, the count increases
+   once, and the dashboard advances to the next eligible lesson or returns `suggestedLesson: null`.
 
 ## Try the implemented Reading widgets in Swagger
 

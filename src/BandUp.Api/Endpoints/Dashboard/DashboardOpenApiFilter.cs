@@ -4,13 +4,13 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace BandUp.Api.Endpoints.Dashboard;
 
-internal sealed class DashboardReadResponse;
+internal sealed class PrivateLearnerResponse;
 
 internal sealed class DashboardOpenApiFilter : IOperationFilter
 {
     public void Apply(OpenApiOperation operation, OperationFilterContext context)
     {
-        if (!context.ApiDescription.ActionDescriptor.EndpointMetadata.OfType<DashboardReadResponse>().Any())
+        if (!context.ApiDescription.ActionDescriptor.EndpointMetadata.OfType<PrivateLearnerResponse>().Any())
         {
             return;
         }
@@ -27,6 +27,28 @@ internal sealed class DashboardOpenApiFilter : IOperationFilter
         if (operation.Parameters?.FirstOrDefault(parameter => parameter.Name == "timeZone") is OpenApiParameter timeZone)
         {
             timeZone.Description = "Learner's IANA timezone, for example Asia/Tehran. Omit it for UTC.";
+        }
+
+        if (context.ApiDescription.HttpMethod == HttpMethods.Put && operation.RequestBody is null)
+        {
+            operation.Parameters ??= [];
+            operation.Parameters.Add(new OpenApiParameter
+            {
+                In = ParameterLocation.Header, Name = "X-Requested-With", Required = true,
+                Description = "Send bandup to satisfy the cookie-session CSRF check.",
+                Schema = new OpenApiSchema { Type = JsonSchemaType.String },
+            });
+            operation.RequestBody = new OpenApiRequestBody
+            {
+                Required = true,
+                Content = new Dictionary<string, OpenApiMediaType>
+                {
+                    ["application/json"] = new()
+                    {
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.Object },
+                    },
+                },
+            };
         }
 
         foreach (OpenApiResponse response in operation.Responses?.Values.OfType<OpenApiResponse>() ?? [])
