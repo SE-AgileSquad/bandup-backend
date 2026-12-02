@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using BandUp.Domain.Content;
 using BandUp.Domain.Vocabulary;
 using BandUp.Infrastructure.Persistence;
 using BandUp.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shouldly;
@@ -32,7 +34,7 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         TestClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex28");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex28");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-28 passage");
         Guid attemptId = await StartAsync(client, user, passage.PassageId);
@@ -72,7 +74,7 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         TestClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex29");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex29");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-29 passage");
         Guid attemptId = await StartAsync(client, user, passage.PassageId);
@@ -93,7 +95,7 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         TestClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex30");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex30");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-30 passage");
         await SeedParaphrasePairsAsync(factory.Services, user.Id, passage.TrueFalseQuestionId);
@@ -121,8 +123,8 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         TestClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex31");
-        ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(client, "ex31other");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex31");
+        ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex31other");
         ContentTestData.SeededPassage first =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-31 first");
         ContentTestData.SeededPassage second =
@@ -172,7 +174,7 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         TestClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex32");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex32");
         ContentTestData.SeededPassage untouched =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-32 untouched");
         ContentTestData.SeededPassage ranOut =
@@ -225,6 +227,100 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
             summary => summary.GetProperty("passageId").GetGuid() == finished.PassageId);
         again.GetProperty("state").GetString().ShouldBe("InProgress");
         again.GetProperty("attemptId").GetGuid().ShouldBe(secondAttemptId);
+    }
+
+    [Fact]
+    public async Task EX_38_Review_Keeps_The_Submitted_Passage_And_Evidence_After_A_Revision_Is_Published()
+    {
+        const string originalBody = "Birds build nests in spring.\n\nThe nests are woven from dry grass.";
+        const string newBody = "This edition adds an introductory sentence.\n\n" + originalBody;
+        const string evidence = "Birds build nests in spring.";
+        const string unspecifiedPart = "The season in which the birds migrate.";
+        const string notGivenExplanation = "The passage describes nesting and does not state when the birds migrate.";
+
+        TestClock clock = new();
+        await using BandUpApiFactory factory = CreateFactory(clock);
+        using HttpClient client = ContentTestData.CreateClient(factory);
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex38");
+        Passage passage = Passage.CreateDraft("EX-38 original", originalBody, "Test source", "Test fixture", user.Id);
+        Question supported = passage.AddQuestion(QuestionType.TrueFalseNotGiven, evidence, 1);
+        supported.SetAnswerKey("True");
+        supported.SetExplanation("The passage states this directly.", evidence);
+        Question notGiven = passage.AddQuestion(QuestionType.TrueFalseNotGiven, "The birds migrate in autumn.", 2);
+        notGiven.SetAnswerKey("Not Given");
+        notGiven.SetExplanation(notGivenExplanation, unspecifiedPart: unspecifiedPart);
+        Question completion = passage.AddQuestion(QuestionType.SentenceCompletion, "The nests are woven from ___.", 3);
+        completion.SetAnswerKey("dry grass");
+        completion.SetExplanation("The passage names the material.", "The nests are woven from dry grass.");
+        foreach (Question question in passage.Questions)
+        {
+            question.VerifyAnswerKey(user.Id, clock.GetUtcNow());
+        }
+
+        passage.Publish(clock.GetUtcNow());
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            BandUpDbContext context = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
+            context.Passages.Add(passage);
+            await context.SaveChangesAsync();
+        }
+
+        Guid attemptId = await StartAsync(client, user, passage.Id);
+        using HttpResponseMessage response = await SubmitAsync(client, user, attemptId, new[]
+        {
+            new { questionId = supported.Id, selectedAnswer = "True" },
+            new { questionId = notGiven.Id, selectedAnswer = "False" },
+        });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonElement submitted = await ReadJsonAsync(response);
+
+        Guid revisionId;
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            BandUpDbContext context = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
+            Passage original = await context.Passages.Include(item => item.Questions)
+                .ThenInclude(question => question.AnswerKey).SingleAsync(item => item.Id == passage.Id);
+            Passage revision = original.CreateRevision(user.Id);
+            revision.EditDraft("EX-38 revised", newBody, original.SourceNote, original.UsageBasis);
+            foreach (Question question in revision.Questions)
+            {
+                question.VerifyAnswerKey(user.Id, clock.GetUtcNow());
+            }
+
+            revision.Publish(clock.GetUtcNow());
+            original.Archive();
+            context.Passages.Add(revision);
+            await context.SaveChangesAsync();
+            revisionId = revision.Id;
+        }
+
+        using HttpRequestMessage archivedRequest = ContentTestData.Get($"/api/reading/passages/{passage.Id}", user);
+        using HttpResponseMessage archived = await client.SendAsync(archivedRequest);
+        archived.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        JsonElement published = await GetJsonAsync(client, user, $"/api/reading/passages/{revisionId}");
+        published.GetProperty("version").GetInt32().ShouldBe(2);
+        published.GetProperty("body").GetString().ShouldBe(newBody);
+
+        JsonElement review = await GetJsonAsync(client, user, $"{AttemptsUrl}/{attemptId}/result");
+        JsonElement.DeepEquals(submitted, review).ShouldBeTrue();
+        review.GetProperty("passageId").GetGuid().ShouldBe(passage.Id);
+        review.GetProperty("passageTitle").GetString().ShouldBe("EX-38 original");
+        review.GetProperty("passageVersion").GetInt32().ShouldBe(1);
+        review.GetProperty("passageBody").GetString().ShouldBe(originalBody);
+        review.GetProperty("rawScore").GetInt32().ShouldBe(1);
+        review.GetProperty("totalQuestions").GetInt32().ShouldBe(3);
+
+        JsonElement questions = review.GetProperty("questions");
+        questions[0].GetProperty("isCorrect").GetBoolean().ShouldBeTrue();
+        questions[0].GetProperty("evidenceSentence").GetString().ShouldBe(evidence);
+        questions[1].GetProperty("selectedAnswer").GetString().ShouldBe("False");
+        questions[1].GetProperty("isCorrect").GetBoolean().ShouldBeFalse();
+        questions[1].GetProperty("correctAnswer").GetString().ShouldBe("Not Given");
+        questions[1].GetProperty("explanation").GetString().ShouldBe(notGivenExplanation);
+        questions[1].GetProperty("unspecifiedPart").GetString().ShouldBe(unspecifiedPart);
+        questions[1].GetProperty("evidenceSentence").ValueKind.ShouldBe(JsonValueKind.Null);
+        questions[2].GetProperty("selectedAnswer").ValueKind.ShouldBe(JsonValueKind.Null);
+        questions[2].GetProperty("isCorrect").GetBoolean().ShouldBeFalse();
     }
 
     private static async Task SeedParaphrasePairsAsync(IServiceProvider services, Guid authorId, Guid questionId)

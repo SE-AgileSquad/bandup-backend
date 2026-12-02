@@ -128,7 +128,7 @@ public sealed class DashboardReadingTests
                 false, "Answer", "Explanation", "Evidence", null, null, []))];
         _dispatcher.QueryAsync<GetAttemptResultQuery, AttemptResultDto>(new(id), Ct)
             .Returns(Result<AttemptResultDto>.Success(new(id, Guid.NewGuid(), "Passage", 7, 10, 6.5m,
-                Now.AddDays(-50), 60, 1200, questions)));
+                Now.AddDays(-50), 60, 1200, questions, "Original passage text.", 1)));
         var result = await Handler().HandleAsync(new GetDashboardLatestReadingQuery(Calendar), Ct);
         DashboardLatestReadingDto data = result.Value.LatestReading.Data!;
         Assert.Equal(7, data.RawScore);

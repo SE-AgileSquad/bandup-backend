@@ -30,7 +30,7 @@ public sealed partial class WritingEndpointTests(BandUpTestEnvironment environme
         using var client = ContentTestData.CreateClient(factory);
         using var anonymous = await client.GetAsync(Prompts);
         await AssertProblem(anonymous, HttpStatusCode.Unauthorized, "UNAUTHORIZED");
-        var user = await ContentTestData.RegisterAndLoginAsync(client, "writing-picker");
+        var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-picker");
         var first = await SeedPrompt(factory, user.Id);
         var second = await SeedPrompt(factory, user.Id);
         var draft = await SeedPrompt(factory, user.Id, WritingPromptStatus.Draft);
@@ -69,7 +69,7 @@ public sealed partial class WritingEndpointTests(BandUpTestEnvironment environme
         await using var enabled = EnabledFactory();
         using var defaultClient = ContentTestData.CreateClient(disabled);
         using var enabledClient = ContentTestData.CreateClient(enabled);
-        var user = await ContentTestData.RegisterAndLoginAsync(defaultClient, "writing-security");
+        var user = await ContentTestData.RegisterAndLoginAsync(disabled, defaultClient, "writing-security");
         var prompt = await SeedPrompt(disabled, user.Id);
         var json = Payload(prompt);
         using var gated = await Post(defaultClient, user, json, Guid.NewGuid().ToString());
@@ -87,7 +87,7 @@ public sealed partial class WritingEndpointTests(BandUpTestEnvironment environme
     {
         await using var factory = EnabledFactory();
         using var client = ContentTestData.CreateClient(factory);
-        var user = await ContentTestData.RegisterAndLoginAsync(client, "writing-receipt");
+        var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-receipt");
         var prompt = await SeedPrompt(factory, user.Id);
         var key = Guid.NewGuid().ToString();
         using var accepted = await Post(client, user, Payload(prompt), key);
@@ -128,7 +128,7 @@ public sealed partial class WritingEndpointTests(BandUpTestEnvironment environme
     {
         await using var factory = EnabledFactory();
         using var client = ContentTestData.CreateClient(factory);
-        var user = await ContentTestData.RegisterAndLoginAsync(client, "writing-input");
+        var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-input");
         var prompt = await SeedPrompt(factory, user.Id);
         var key = Guid.NewGuid().ToString();
         var valid = Payload(prompt);
@@ -164,7 +164,7 @@ public sealed partial class WritingEndpointTests(BandUpTestEnvironment environme
     {
         await using var factory = EnabledFactory();
         using var client = ContentTestData.CreateClient(factory);
-        var user = await ContentTestData.RegisterAndLoginAsync(client, "writing-body");
+        var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-body");
         var prompt = await SeedPrompt(factory, user.Id);
         var key = Guid.NewGuid().ToString();
         var json = Payload(prompt);

@@ -32,28 +32,24 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
             select new AttemptDashboardLinkDto(attempt.Id, passage.Title))
             .FirstOrDefaultAsync(cancellationToken);
         // Recommend the latest result only, rather than resurfacing an older mistake after a perfect result.
-        var latest = await submitted.OrderByDescending(attempt => attempt.SubmittedAt)
-            .ThenByDescending(attempt => attempt.Id)
-            .Select(attempt => new { attempt.Id, attempt.PassageId, attempt.RawScore, attempt.TotalQuestions })
+        var latest = await (
+            from attempt in submitted
+            join passage in context.Passages.AsNoTracking() on attempt.PassageId equals passage.Id
+            orderby attempt.SubmittedAt descending, attempt.Id descending
+            select new { attempt.Id, passage.Title, attempt.RawScore, attempt.TotalQuestions })
             .FirstOrDefaultAsync(cancellationToken);
-        AttemptDashboardLinkDto? review = null;
-        if (latest is { RawScore: { } score, TotalQuestions: { } total } && score < total)
-        {
-            string? title = await GetPassageTitleAsync(latest.PassageId, cancellationToken);
-            if (title is not null)
-            {
-                review = new(latest.Id, title);
-            }
-        }
+        AttemptDashboardLinkDto? review = latest is { RawScore: { } score, TotalQuestions: { } total } && score < total
+            ? new(latest.Id, latest.Title)
+            : null;
         return new(completed, hasStarted, resume, review);
     }
 
-    public Task<string?> GetPassageTitleAsync(Guid passageId, CancellationToken cancellationToken) =>
+    public Task<AttemptResultPassage> GetResultPassageAsync(Guid passageId, CancellationToken cancellationToken) =>
         context.Passages
             .AsNoTracking()
             .Where(passage => passage.Id == passageId)
-            .Select(passage => (string?)passage.Title)
-            .SingleOrDefaultAsync(cancellationToken);
+            .Select(passage => new AttemptResultPassage(passage.Title, passage.Body, passage.Version))
+            .SingleAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>>> GetApprovedParaphrasePairsAsync(
         IReadOnlyCollection<Guid> questionIds,

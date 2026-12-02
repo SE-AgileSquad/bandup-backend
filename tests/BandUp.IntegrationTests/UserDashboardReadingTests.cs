@@ -156,6 +156,8 @@ public sealed partial class UserDashboardTests
         using HttpResponseMessage fullResponse = await client.GetAsync($"/api/attempts/{submitted.Id}/result", Ct);
         fullResponse.EnsureSuccessStatusCode();
         var full = (await fullResponse.Content.ReadFromJsonAsync<AttemptResultDto>(JsonSerialization.Options, Ct))!;
+        Assert.Equal(passage.Body, full.PassageBody);
+        Assert.Equal(passage.Version, full.PassageVersion);
         JsonElement expected = JsonSerializer.SerializeToElement(full.Questions.Where(question => !question.IsCorrect)
             .OrderBy(question => question.SortOrder).ThenBy(question => question.QuestionId).Take(3), JsonSerialization.Options);
         Assert.True(JsonElement.DeepEquals(expected, JsonSerializer.SerializeToElement(preview.Mistakes, JsonSerialization.Options)));

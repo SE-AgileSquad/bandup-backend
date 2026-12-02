@@ -32,31 +32,37 @@ public static class ContentTestData
     public static HttpClient CreateClient(BandUpApiFactory factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
-    public static async Task<TestUser> RegisterAndLoginAsync(HttpClient client, string prefix)
+    public static async Task<TestUser> RegisterAndLoginAsync(BandUpApiFactory factory, HttpClient client, string prefix)
     {
         string email = $"{prefix}-{Guid.NewGuid():N}@example.com";
 
-        HttpResponseMessage register = await client.PostAsJsonAsync("/api/auth/register", new
+        using HttpRequestMessage registrationRequest = new(HttpMethod.Post, "/api/auth/register")
         {
-            email,
-            password = Password,
-            displayName = "Test Learner",
-            captchaToken = "fake-captcha-token",
-        });
+            Content = JsonContent.Create(new
+            {
+                email,
+                password = Password,
+                displayName = "Test Learner",
+                captchaToken = "fake-captcha-token",
+            }),
+        };
+        registrationRequest.Headers.Add("X-Requested-With", "bandup");
+        using HttpResponseMessage register = await client.SendAsync(registrationRequest);
         register.EnsureSuccessStatusCode();
 
-        Guid userId = JsonDocument
-            .Parse(await register.Content.ReadAsStringAsync())
-            .RootElement
-            .GetProperty("id")
-            .GetGuid();
+        Guid userId = (await RegistrationTestData.CompleteAsync(factory, client, register)).GetProperty("id").GetGuid();
 
-        HttpResponseMessage login = await client.PostAsJsonAsync("/api/auth/login", new
+        using HttpRequestMessage loginRequest = new(HttpMethod.Post, "/api/auth/login")
         {
-            email,
-            password = Password,
-            captchaToken = "fake-captcha-token",
-        });
+            Content = JsonContent.Create(new
+            {
+                email,
+                password = Password,
+                captchaToken = "fake-captcha-token",
+            }),
+        };
+        loginRequest.Headers.Add("X-Requested-With", "bandup");
+        using HttpResponseMessage login = await client.SendAsync(loginRequest);
         login.EnsureSuccessStatusCode();
 
         string cookie = login.Headers

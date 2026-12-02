@@ -164,6 +164,8 @@ public sealed class CreditServiceTests
 
         public Task<CreditLedgerEntry?> FindAdminAdjustmentAsync(Guid requestId, CancellationToken ct) => Task.FromResult<CreditLedgerEntry?>(null);
 
+        public Task<CreditLedgerEntry?> FindPurchaseGrantAsync(Guid orderId, CancellationToken ct) => Task.FromResult<CreditLedgerEntry?>(null);
+
         public Task<PagedResult<CreditHistoryItem>> ListForUserAsync(Guid userId, PageRequest page, CancellationToken ct) =>
             Task.FromResult(PagedResult<CreditHistoryItem>.Create([], page, 0));
     }

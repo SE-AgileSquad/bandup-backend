@@ -5,8 +5,8 @@ using BandUp.Domain.Exams;
 namespace BandUp.Application.Features.Exams;
 
 /// <summary>
-/// Builds the result of a submitted attempt. The first submission and every replay of it go
-/// through here, which is what makes a retried submit return exactly the same body.
+/// Builds the result for submit, retries and later reads using the attempt's stored scores and
+/// the same immutable passage version. Lesson mappings and approved paraphrases are read live.
 /// </summary>
 internal sealed class AttemptResultBuilder(
     IAnswerKeyQueries answerKeyQueries,
@@ -28,9 +28,9 @@ internal sealed class AttemptResultBuilder(
         IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>> paraphrases =
             await attemptQueries.GetApprovedParaphrasePairsAsync(questionIds, cancellationToken);
 
-        string passageTitle =
-            await attemptQueries.GetPassageTitleAsync(attempt.PassageId, cancellationToken) ?? string.Empty;
+        AttemptResultPassage passage =
+            await attemptQueries.GetResultPassageAsync(attempt.PassageId, cancellationToken);
 
-        return AttemptResultDto.From(attempt, passageTitle, review, lessonsByType, paraphrases);
+        return AttemptResultDto.From(attempt, passage, review, lessonsByType, paraphrases);
     }
 }

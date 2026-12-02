@@ -157,7 +157,7 @@ public sealed class PasswordResetContractTests
 
     private static void AssertPasswordAcceptedByBoth(string password, bool accepted)
     {
-        new RegisterValidator().Validate(new RegisterCommand(Email, password, "Recovery", null, null))
+        new RegisterValidator().Validate(new RegisterCommand(Email, password, "Recovery", "fake-captcha-token", null))
             .IsValid.ShouldBe(accepted);
         new ResetPasswordValidator().Validate(new ResetPasswordCommand(new string('A', 43), password))
             .IsValid.ShouldBe(accepted);

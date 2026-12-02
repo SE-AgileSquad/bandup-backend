@@ -15,6 +15,7 @@ using BandUp.Application.Features.Writing;
 using BandUp.Application.Features.Writing.Publishing;
 using BandUp.Application.Features.Writing.SubmitWritingEssay;
 using BandUp.Infrastructure.Caching;
+using BandUp.Infrastructure.Billing;
 using BandUp.Infrastructure.Email;
 using BandUp.Infrastructure.Configuration;
 using BandUp.Infrastructure.Hosting;
@@ -54,8 +55,10 @@ public static class DependencyInjection
         services.AddCaching(configuration);
         services.AddMessaging(configuration, initializeBrokerOnStartup);
         services.AddSecurity(configuration);
+        services.AddRegistrationVerification();
         services.AddEmailDelivery();
         services.AddBilling();
+        services.AddCreditPurchases();
 
         return services;
     }

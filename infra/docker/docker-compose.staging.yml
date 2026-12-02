@@ -11,6 +11,10 @@ services:
       Captcha__Provider: ${CAPTCHA_PROVIDER}
       Captcha__SiteKey: ${CAPTCHA_SITE_KEY}
       Captcha__SecretKey: ${CAPTCHA_SECRET_KEY}
+      Email__Provider: ${EMAIL_PROVIDER:-InMemory}
+      Email__FromEmail: ${EMAIL_FROM_EMAIL:-no-reply@bandup.local}
+      Email__ResendApiKey: ${EMAIL_RESEND_API_KEY:-}
+      Email__TimeoutSeconds: "30"
 
   worker:
     image: ${WORKER_IMAGE}

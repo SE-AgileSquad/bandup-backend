@@ -3,6 +3,7 @@ using BandUp.Application.Common;
 using BandUp.Domain.Billing;
 using BandUp.Domain.Common;
 using BandUp.Application.Features.Billing.Admin;
+using BandUp.Application.Features.Billing.Purchases;
 
 namespace BandUp.Application.Features.Billing;
 
@@ -126,6 +127,40 @@ public sealed class CreditService(
         CreditAccount? account = await accountRepository.FindByUserIdAsync(userId, cancellationToken);
 
         return account?.Balance;
+    }
+
+    public async Task<Result> FulfillPurchaseAsync(PurchaseOrder order, CancellationToken cancellationToken)
+    {
+        if (order.PaymentStatus != PurchasePaymentStatus.Succeeded)
+        {
+            return Result.Failure(PurchaseErrors.PaymentUnverified());
+        }
+        CreditAccount? account = await accountRepository.FindByUserIdForUpdateAsync(order.UserId, cancellationToken);
+        if (account is null) { return Result.Failure(PurchaseErrors.CreditAccountNotFound()); }
+
+        DateTimeOffset now = PurchaseClock.Read(timeProvider);
+        CreditLedgerEntry? previous = await ledgerRepository.FindPurchaseGrantAsync(order.Id, cancellationToken);
+        if (previous is not null)
+        {
+            // Domain validates the exact owner, quantity, reason, reference and ledger link.
+            // An existing grant is never added to the balance a second time, even after later spending.
+            order.MarkFulfilled(previous, now);
+            return Result.Success();
+        }
+        if (order.IsFulfilled)
+        {
+            throw new InvalidOperationException("A fulfilled purchase has no matching ledger entry.");
+        }
+        if ((long)account.Balance + account.ReservedRefundCapacity + order.Credits > int.MaxValue)
+        {
+            return Result.Failure(PurchaseErrors.CreditBalanceLimit());
+        }
+
+        CreditLedgerEntry entry = account.RecordTransaction(order.Credits, CreditDelta.Grant,
+            CreditLedgerEntry.PurchaseGrantReason, now, order.Id);
+        await ledgerRepository.AddAsync(entry, cancellationToken);
+        order.MarkFulfilled(entry, now);
+        return Result.Success();
     }
 
     public async Task<Result<CreditAdjustmentResult>> AdjustAsync(Guid userId, int delta, Guid actorId,

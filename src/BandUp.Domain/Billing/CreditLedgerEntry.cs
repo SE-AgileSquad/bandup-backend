@@ -14,6 +14,7 @@ public sealed class CreditLedgerEntry : Entity
     public const string WritingRefundReason = "WritingRefund";
     public const string AdminGrantReason = "AdminGrant";
     public const string AdminAdjustReason = "AdminAdjust";
+    public const string PurchaseGrantReason = "PurchaseGrant";
 
     private CreditLedgerEntry() { }
 
@@ -44,7 +45,7 @@ public sealed class CreditLedgerEntry : Entity
 
     public string Reason { get; private set; } = null!;
 
-    /// <summary>The submission ID for writing movements or request ID for an admin adjustment.</summary>
+    /// <summary>The submission ID, admin-adjustment request ID or purchase-order ID for the movement.</summary>
     public Guid? ReferenceId { get; private set; }
 
     public Guid? CreatedByAdminId { get; private set; }

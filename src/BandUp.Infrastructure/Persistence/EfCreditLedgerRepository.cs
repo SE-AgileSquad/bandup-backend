@@ -24,6 +24,10 @@ public sealed class EfCreditLedgerRepository(BandUpDbContext context) : ICreditL
     public Task<CreditLedgerEntry?> FindAdminAdjustmentAsync(Guid requestId, CancellationToken cancellationToken) =>
         FindAsync(CreditLedgerEntry.AdminAdjustReason, requestId, cancellationToken);
 
+    public Task<CreditLedgerEntry?> FindPurchaseGrantAsync(Guid orderId, CancellationToken cancellationToken) =>
+        context.CreditLedger.AsNoTracking().SingleOrDefaultAsync(entry =>
+            entry.Reason == CreditLedgerEntry.PurchaseGrantReason && entry.ReferenceId == orderId, cancellationToken);
+
     public Task<PagedResult<CreditHistoryItem>> ListForUserAsync(Guid userId, PageRequest page, CancellationToken cancellationToken) =>
         EfStoreOperations.ReadPageAsync(context.CreditLedger.AsNoTracking().Where(entry => entry.UserId == userId)
             .OrderByDescending(entry => entry.CreatedAt).ThenByDescending(entry => entry.Id)

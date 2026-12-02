@@ -18,7 +18,7 @@ public sealed partial class WritingEndpointTests
     {
         await using var factory = EnabledFactory();
         using var client = ContentTestData.CreateClient(factory);
-        var owner = await ContentTestData.RegisterAndLoginAsync(client, "writing-wire");
+        var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-wire");
         var prompt = await SeedPrompt(factory, owner.Id);
         var valid = Encoding.UTF8.GetBytes(Payload(prompt));
         var key = Guid.NewGuid().ToString();
@@ -57,7 +57,7 @@ public sealed partial class WritingEndpointTests
             configureServices: services =>
                 services.AddScoped<IPipelineBehavior<SubmitWritingEssayCommand, WritingSubmissionAcceptedDto>, PrivateFailureProbe>());
         using var client = ContentTestData.CreateClient(factory);
-        var owner = await ContentTestData.RegisterAndLoginAsync(client, "writing-private");
+        var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "writing-private");
         var prompt = await SeedPrompt(factory, owner.Id);
         var key = Guid.NewGuid().ToString();
         var essay = Essay + " privateEssayMarker";

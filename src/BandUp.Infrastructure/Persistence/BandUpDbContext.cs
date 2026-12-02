@@ -23,6 +23,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public const string MigrationsHistorySchema = "public";
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<PendingRegistration> PendingRegistrations => Set<PendingRegistration>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
@@ -33,6 +34,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public DbSet<CreditAccount> CreditAccounts => Set<CreditAccount>();
 
     public DbSet<CreditLedgerEntry> CreditLedger => Set<CreditLedgerEntry>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
 
     public DbSet<Passage> Passages => Set<Passage>();
 

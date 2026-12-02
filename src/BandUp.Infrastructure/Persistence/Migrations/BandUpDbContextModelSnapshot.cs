@@ -125,6 +125,134 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Billing.PurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount_minor");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreditLedgerEntryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("credit_ledger_entry_id");
+
+                    b.Property<int>("Credits")
+                        .HasColumnType("integer")
+                        .HasColumnName("credits");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset?>("FulfilledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fulfilled_at");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("package_id");
+
+                    b.Property<string>("PackageName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("package_name");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("payment_reference");
+
+                    b.Property<DateTimeOffset?>("PaymentResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("payment_resolved_at");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("payment_status");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_purchase_orders");
+
+                    b.HasIndex("CreditLedgerEntryId")
+                        .HasDatabaseName("ix_purchase_orders_credit_ledger_entry_id");
+
+                    b.HasIndex("Provider", "PaymentReference")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_order_provider_reference")
+                        .HasFilter("payment_reference IS NOT NULL");
+
+                    b.HasIndex("UserId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_purchase_order_user_request");
+
+                    b.HasIndex("UserId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_purchase_orders_user_id_created_at_id");
+
+                    b.ToTable("purchase_orders", "billing", t =>
+                        {
+                            t.HasCheckConstraint("purchase_order_currency_check", "currency ~ '^[A-Z]{3}$'");
+
+                            t.HasCheckConstraint("purchase_order_expiry_check", "payment_status <> 'Expired' OR payment_resolved_at >= expires_at");
+
+                            t.HasCheckConstraint("purchase_order_fulfillment_check", "(fulfilled_at IS NULL AND credit_ledger_entry_id IS NULL) OR (fulfilled_at IS NOT NULL AND credit_ledger_entry_id IS NOT NULL AND payment_status = 'Succeeded' AND fulfilled_at >= payment_resolved_at AND fulfilled_at <= updated_at)");
+
+                            t.HasCheckConstraint("purchase_order_identity_check", "user_id <> '00000000-0000-0000-0000-000000000000'::uuid AND request_id <> '00000000-0000-0000-0000-000000000000'::uuid AND package_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("purchase_order_payment_check", "payment_status NOT IN ('Succeeded', 'Failed', 'Cancelled') OR (payment_reference IS NOT NULL AND payment_resolved_at < expires_at)");
+
+                            t.HasCheckConstraint("purchase_order_quantity_check", "credits > 0 AND amount_minor > 0");
+
+                            t.HasCheckConstraint("purchase_order_resolution_check", "(payment_status = 'Pending' AND payment_resolved_at IS NULL) OR (payment_status <> 'Pending' AND payment_resolved_at IS NOT NULL AND payment_resolved_at >= created_at AND payment_resolved_at <= updated_at)");
+
+                            t.HasCheckConstraint("purchase_order_status_check", "payment_status IN ('Pending', 'Succeeded', 'Failed', 'Cancelled', 'Expired')");
+
+                            t.HasCheckConstraint("purchase_order_text_check", "length(btrim(package_name)) > 0 AND provider ~ '^[A-Za-z0-9_-]+$' AND (payment_reference IS NULL OR (length(btrim(payment_reference)) > 0 AND payment_reference = btrim(payment_reference) AND payment_reference !~ '[[:cntrl:]]'))");
+
+                            t.HasCheckConstraint("purchase_order_times_check", "expires_at > created_at AND updated_at >= created_at");
+                        });
+                });
+
             modelBuilder.Entity("BandUp.Domain.Content.AnswerKey", b =>
                 {
                     b.Property<Guid>("Id")
@@ -625,6 +753,116 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Identity.PendingRegistration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CodeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("code_expires_at");
+
+                    b.Property<DateTimeOffset>("CodeIssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("code_issued_at");
+
+                    b.Property<string>("CodeMac")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_mac");
+
+                    b.Property<Guid>("CodeVersion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("code_version");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("citext")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_attempts");
+
+                    b.Property<DateTimeOffset?>("InvalidatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("invalidated_at");
+
+                    b.Property<string>("PasswordHash")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("password_hash");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("VerificationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("verification_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_pending_registrations");
+
+                    b.HasIndex("Email")
+                        .HasDatabaseName("ix_pending_registrations_email");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_pending_registrations_user_id");
+
+                    b.HasIndex("VerificationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_pending_registrations_verification_id");
+
+                    b.ToTable("pending_registrations", "identity", t =>
+                        {
+                            t.HasCheckConstraint("registration_attempts_check", "failed_attempts BETWEEN 0 AND 5");
+
+                            t.HasCheckConstraint("registration_identity_check", "verification_id <> '00000000-0000-0000-0000-000000000000'::uuid AND code_version <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("registration_secrets_check", "((consumed_at IS NOT NULL OR invalidated_at IS NOT NULL) AND password_hash IS NULL AND code_mac IS NULL) OR (consumed_at IS NULL AND invalidated_at IS NULL AND password_hash IS NOT NULL AND code_mac IS NOT NULL AND length(password_hash) > 0 AND code_mac ~ '^[0-9a-f]{64}$')");
+
+                            t.HasCheckConstraint("registration_terminal_times_check", "(consumed_at IS NULL OR consumed_at <= updated_at) AND (invalidated_at IS NULL OR (invalidated_at >= created_at AND invalidated_at <= updated_at))");
+
+                            t.HasCheckConstraint("registration_state_check", "(consumed_at IS NULL AND user_id IS NULL) OR (consumed_at IS NOT NULL AND user_id IS NOT NULL AND consumed_at >= code_issued_at AND consumed_at < code_expires_at AND failed_attempts < 5 AND invalidated_at IS NULL)");
+
+                            t.HasCheckConstraint("registration_text_check", "length(btrim(email::text)) > 0 AND email::text = btrim(email::text) AND length(btrim(display_name)) > 0");
+
+                            t.HasCheckConstraint("registration_times_check", "expires_at > created_at AND code_issued_at >= created_at AND code_expires_at > code_issued_at AND code_expires_at <= expires_at AND updated_at >= code_issued_at");
+                        });
+                });
+
             modelBuilder.Entity("BandUp.Domain.Identity.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -698,6 +936,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasMaxLength(320)
                         .HasColumnType("citext")
                         .HasColumnName("email");
+
+                    b.Property<DateTimeOffset?>("EmailVerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("email_verified_at");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -1234,6 +1476,22 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Billing.PurchaseOrder", b =>
+                {
+                    b.HasOne("BandUp.Domain.Billing.CreditLedgerEntry", null)
+                        .WithMany()
+                        .HasForeignKey("CreditLedgerEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_purchase_orders_credit_ledger_credit_ledger_entry_id");
+
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_purchase_orders_users_user_id");
+                });
+
             modelBuilder.Entity("BandUp.Domain.Content.AnswerKey", b =>
                 {
                     b.HasOne("BandUp.Domain.Content.Question", null)
@@ -1345,6 +1603,15 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_password_reset_tokens_users_user_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Identity.PendingRegistration", b =>
+                {
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_pending_registrations_users_user_id");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Identity.RefreshToken", b =>
