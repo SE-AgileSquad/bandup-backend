@@ -4,8 +4,9 @@
 
 Phase 1 defines Application DTOs, executable calendar/accuracy rules and checked JSON examples.
 Phase 2 implements GET /api/dashboard/summary with its handler, module-owned database reads,
-OpenAPI operation and HTTP/PostgreSQL tests. The other Dashboard routes remain planned;
-calling them now does not return these examples.
+OpenAPI operation and HTTP/PostgreSQL tests. Phase 3 implements Reading trend, accuracy and
+latest-result previews using the same authentication, calendar and deadline orchestration.
+The latest-writing route remains planned; calling it now does not return these examples.
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
@@ -27,16 +28,16 @@ not an empty dashboard. Invalid parameters are 400 VALIDATION_ERROR. Unexpected 
 | Route | Application response | Implementation status |
 |---|---|---|
 | GET /api/dashboard/summary | DashboardSummaryDto | Implemented in phase 2 |
-| GET /api/dashboard/reading-trend | DashboardReadingTrendResponse | Planned, phase 3 |
-| GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | Planned, phase 3 |
-| GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | Planned, phase 3 |
+| GET /api/dashboard/reading-trend | DashboardReadingTrendResponse | Implemented in phase 3 |
+| GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | Implemented in phase 3 |
+| GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | Implemented in phase 3 |
 | GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | Planned, phase 4 |
 
 Each accepts optional `timeZone`, for example `?timeZone=Asia%2FTehran`. The browser obtains its
 IANA ID from `Intl.DateTimeFormat().resolvedOptions().timeZone`. Supply the same zone to all
 dashboard requests. MVP periods are fixed: 30 accuracy days and eight trend weeks; there are
 no `days`, `weeks`, arbitrary date-range or user-ID inputs in v1.
-The summary rejects duplicate timeZone values and unknown query parameters, including userId,
+All implemented Dashboard routes reject duplicate timeZone values and unknown query parameters, including userId,
 before executing deadline finalization. Authorization runs first. No-store also covers 400,
 401 and 500 responses. Its GET needs neither a JSON body nor a CSRF header.
 
@@ -154,6 +155,14 @@ not fill with zero or carry the previous value. If no estimated result exists, r
 the client can build an empty chart grid from period. Labels must say “Estimated Reading band.”
 Do not recompute historical bands. Comparative delta badges are deferred in v1.
 
+Phase 3 reads the current band and all weekly points in one PostgreSQL statement, returning
+eight bounded rows through the Exams Application interface. Accuracy's stored totals and
+per-type question counts also share one statement snapshot. Concurrent deadline finalization
+therefore cannot mix two different snapshots within those responses. Requests remain
+independent; there is no shared transaction across the dashboard's HTTP requests. All SQL
+values are bound parameters. Missing stored grades or disagreement between aggregate and
+question totals is an integrity error, not an Empty result or a fabricated percentage.
+
 Latest Reading is the latest Submitted attempt by submittedAt then ID descending, independent
 of the chart/accuracy period. Reuse existing owner/status guards and QuestionResultDto review
 semantics; do not reveal answer keys from in-progress or non-owned attempts. Include at most
@@ -237,3 +246,42 @@ The handler composes Identity/Billing/Exams/Learning/Reading/Vocabulary/Writing 
 interfaces sequentially. Infrastructure adds only bounded projections to the owning adapters;
 it does not fetch essay text, add tables, update the credit ledger or create tracking events.
 The separately dispatched existing Exams command is the only write performed before the read.
+
+## Try the implemented Reading widgets in Swagger
+
+Phase 3 adds no migration, configuration, secret or Worker requirement. Use the same signed-in
+browser session as the summary. All three are GET requests with no body and optional timeZone:
+
+| Endpoint | What to inspect |
+|---|---|
+| /api/dashboard/reading-trend | Latest stored estimated band and eight ordered weekly points |
+| /api/dashboard/reading-accuracy | Thirty-day question totals, percentage and both question types |
+| /api/dashboard/latest-reading | Latest submitted attempt and up to three ordered mistakes |
+
+For example, enter Asia/Tehran in Swagger's timeZone field; omission uses UTC. Repeated, empty,
+unknown and Windows-style values are invalid, as are unsupported query parameters. Periods
+remain fixed by the v1 contract; do not send weeks, days, userId or attemptId.
+
+A learner with no submitted results gets 200 and an Empty widget with data=null. Starting an
+attempt does not expose an answer key. Complete an attempt through the existing Exams endpoints
+and call these widgets again. Compare latest-reading with GET /api/attempts/{attemptId}/result:
+its mistakes reuse the same correct answers, evidence/unspecified part, published lesson mapping
+and approved paraphrase pairs. The canonical TFNG answer string is "Not Given". Archived
+passages retain their historical results. A perfect result has an empty mistakes array.
+
+An all-wrong submitted result has Ready accuracy of 0%, while no questions in the period gives
+Empty. An unpractised question type has null accuracy. A latest result older than eight weeks
+can still supply the current band while every chart point is null; never fill those gaps with
+zeros. Latest-reading is lifetime-based, independent of the thirty-day accuracy window.
+
+All three routes reuse deadline finalization before reading, so saved overdue answers are
+graded once and included; another learner's attempts are untouched. Failed requests use normal
+ProblemDetails. The latest preview also documents 404/409 from the existing result guards if
+the selected result becomes unavailable; these are not Empty responses. A failed trend request
+does not prevent the separately requested summary or accuracy response from succeeding.
+
+Review DashboardEndpoints, ReadDashboardReading and IExamDashboardQueries in that order. The
+Application handlers own calendar windows, metric rounding and preview selection. The Exams
+adapter selects submitted owner-scoped data and performs the aggregates; the existing result
+handler retains authority over revealing question review. No new domain entity, grading rule,
+answer storage, study-time tracking or cache is introduced by this phase.

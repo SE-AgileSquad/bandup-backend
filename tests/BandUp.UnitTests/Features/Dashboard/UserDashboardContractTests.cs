@@ -91,7 +91,7 @@ public sealed class UserDashboardContractTests
     public void DASH_06_Reading_Preview_Reuses_Not_Given_Review_Without_Inventing_Evidence()
     {
         var response = Read<DashboardLatestReadingResponse>("latest-reading");
-        var mistake = Assert.Single(response.LatestReading.Data!.Mistakes, item => item.CorrectAnswer == "NotGiven");
+        var mistake = Assert.Single(response.LatestReading.Data!.Mistakes, item => item.CorrectAnswer == "Not Given");
         Assert.False(mistake.IsCorrect);
         Assert.Null(mistake.SelectedAnswer);
         Assert.Null(mistake.EvidenceSentence);

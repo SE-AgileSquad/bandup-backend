@@ -21,7 +21,7 @@ using UserEntity = BandUp.Domain.Identity.User;
 namespace BandUp.IntegrationTests;
 
 [Collection(BandUpCollection.Name)]
-public sealed class UserDashboardTests(BandUpTestEnvironment environment) : IAsyncLifetime
+public sealed partial class UserDashboardTests(BandUpTestEnvironment environment) : IAsyncLifetime
 {
     private const string Url = "/api/dashboard/summary";
     private readonly DateTimeOffset _now = TimeProvider.System.GetUtcNow();
@@ -261,7 +261,7 @@ public sealed class UserDashboardTests(BandUpTestEnvironment environment) : IAsy
         Assert.Equal(0, (await SummaryAsync(zeroClient)).WritingCredits.Balance);
     }
 
-    private BandUpApiFactory Factory(bool writingEnabled = false) => new(environment,
+    private BandUpApiFactory Factory(bool writingEnabled = false, Action<IServiceCollection>? configure = null) => new(environment,
         overrides: new()
         {
             ["ConnectionStrings:Default"] = _connectionString,
@@ -270,21 +270,23 @@ public sealed class UserDashboardTests(BandUpTestEnvironment environment) : IAsy
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FixedClock(_now));
+            configure?.Invoke(services);
         });
 
     private BandUpDbContext Db() => BandUpTestEnvironment.CreateContext(_connectionString);
 
-    private async Task<UserEntity> SeedUserAsync(int? balance = 3)
+    private async Task<UserEntity> SeedUserAsync(int? balance = 3, DateTimeOffset? createdAt = null)
     {
-        UserEntity user = UserEntity.Create($"{Guid.NewGuid():N}@example.test", "Dashboard learner", "test-hash", _now.AddDays(-5));
+        DateTimeOffset created = createdAt ?? _now.AddDays(-5);
+        UserEntity user = UserEntity.Create($"{Guid.NewGuid():N}@example.test", "Dashboard learner", "test-hash", created);
         await using BandUpDbContext db = Db();
         db.Add(user);
         if (balance is { } amount)
         {
-            CreditAccount account = CreditAccount.Open(user.Id, 0, _now.AddDays(-5));
+            CreditAccount account = CreditAccount.Open(user.Id, 0, created);
             if (amount > 0)
             {
-                db.Add(account.RecordTransaction(amount, CreditDelta.Grant, CreditLedgerEntry.SignupBonusReason, _now.AddDays(-5)));
+                db.Add(account.RecordTransaction(amount, CreditDelta.Grant, CreditLedgerEntry.SignupBonusReason, created));
             }
             db.Add(account);
         }

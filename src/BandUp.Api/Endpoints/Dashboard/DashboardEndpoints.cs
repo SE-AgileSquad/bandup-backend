@@ -15,23 +15,54 @@ public sealed class DashboardEndpoints : IEndpointGroup
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/summary", SummaryAsync)
-            .WithName("Dashboard_GetSummary")
-            .WithSummary("Read the signed-in learner's overview and next actions.")
+        Describe<DashboardSummaryDto>(endpoints.MapGet("/summary", SummaryAsync),
+            "Dashboard_GetSummary", "Read the signed-in learner's overview and next actions.");
+        Describe<DashboardReadingTrendResponse>(endpoints.MapGet("/reading-trend", TrendAsync),
+            "Dashboard_GetReadingTrend", "Read the latest estimated band and eight weekly Reading results.");
+        Describe<DashboardReadingAccuracyResponse>(endpoints.MapGet("/reading-accuracy", AccuracyAsync),
+            "Dashboard_GetReadingAccuracy", "Read question-weighted Reading accuracy over 30 learner-calendar days.");
+        Describe<DashboardLatestReadingResponse>(endpoints.MapGet("/latest-reading", LatestReadingAsync),
+            "Dashboard_GetLatestReading", "Read the latest submitted result with up to three mistakes.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+    }
+
+    private static RouteHandlerBuilder Describe<T>(RouteHandlerBuilder endpoint, string name, string summary) =>
+        endpoint.WithName(name).WithSummary(summary)
             .WithDescription("Uses the existing cookie session. Optional IANA timeZone defaults to UTC. Responses are not cached.")
             .RequireAuthorization()
-            .Produces<DashboardSummaryDto>()
+            .Produces<T>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status500InternalServerError);
-    }
 
-    private static async Task<IResult> SummaryAsync(
+    private static Task<IResult> SummaryAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        ReadAsync<GetDashboardSummaryQuery, DashboardSummaryDto>(timeZone, dispatcher, clock, http,
+            calendar => new(calendar), ct);
+
+    private static Task<IResult> TrendAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        ReadAsync<GetDashboardReadingTrendQuery, DashboardReadingTrendResponse>(timeZone, dispatcher, clock, http,
+            calendar => new(calendar), ct);
+
+    private static Task<IResult> AccuracyAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        ReadAsync<GetDashboardReadingAccuracyQuery, DashboardReadingAccuracyResponse>(timeZone, dispatcher, clock, http,
+            calendar => new(calendar), ct);
+
+    private static Task<IResult> LatestReadingAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        ReadAsync<GetDashboardLatestReadingQuery, DashboardLatestReadingResponse>(timeZone, dispatcher, clock, http,
+            calendar => new(calendar), ct);
+
+    private static async Task<IResult> ReadAsync<TQuery, TResponse>(
         [FromQuery] string? timeZone,
         IDispatcher dispatcher,
         TimeProvider clock,
         HttpContext http,
-        CancellationToken cancellationToken)
+        Func<DashboardCalendar, TQuery> query,
+        CancellationToken cancellationToken) where TQuery : IQuery<TResponse>
     {
         string? unknown = http.Request.Query.Keys.FirstOrDefault(
             key => !string.Equals(key, "timeZone", StringComparison.OrdinalIgnoreCase));
@@ -61,8 +92,7 @@ public sealed class DashboardEndpoints : IEndpointGroup
             return closing.ToProblem(http);
         }
 
-        Result<DashboardSummaryDto> result = await dispatcher.QueryAsync<GetDashboardSummaryQuery, DashboardSummaryDto>(
-            new(calendar.Value), cancellationToken);
+        Result<TResponse> result = await dispatcher.QueryAsync<TQuery, TResponse>(query(calendar.Value), cancellationToken);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 
