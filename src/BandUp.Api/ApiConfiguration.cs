@@ -1,5 +1,6 @@
 using BandUp.Api.Auth;
 using BandUp.Api.Errors;
+using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Api.Endpoints.Writing;
 using BandUp.Api.Health;
 using BandUp.Api.Middleware;
@@ -124,6 +125,7 @@ public static class ApiConfiguration
                 Description = "Access cookie issued by the existing BandUp sign-in flow.",
             });
             options.OperationFilter<WritingOpenApiFilter>();
+            options.OperationFilter<DashboardOpenApiFilter>();
         });
 
         services.AddProblemDetails();
@@ -169,7 +171,8 @@ public static class ApiConfiguration
 
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path.StartsWithSegments("/api/dashboard"))
+            if (context.GetEndpoint()?.Metadata.GetMetadata<DashboardReadResponse>() is not null ||
+                context.Request.Path.StartsWithSegments("/api/dashboard"))
             {
                 // Run before authorization so challenges and exception responses are private too.
                 context.Response.OnStarting(() =>

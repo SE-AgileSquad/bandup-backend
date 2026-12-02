@@ -1,4 +1,5 @@
 using BandUp.Api.Errors;
+using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
@@ -25,7 +26,9 @@ public sealed class VocabularyEndpoints : IEndpointGroup
 
         vocabulary.MapGet("/reviews/due", ListDueAsync)
             .WithName("Vocabulary_ListDueReviews").Produces<PagedResult<DueVocabularyReviewDto>>()
-            .ProducesProblem(StatusCodes.Status400BadRequest);
+            .WithMetadata(new DashboardReadResponse())
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
 
         vocabulary.MapPost("/reviews/{reviewId:guid}/complete", CompleteReviewAsync)
             .WithName("Vocabulary_CompleteReview").Produces<VocabularyReviewDto>()

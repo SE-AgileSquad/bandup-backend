@@ -114,7 +114,8 @@ public sealed partial class UserDashboardTests
         writer.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         using var foreign = Client(setup, other);
         Assert.Equal(DashboardWidgetState.Empty,
-            (await ReadingAsync<DashboardLatestWritingResponse>(writer, "latest-writing")).LatestWriting.State);
+            (await ReadingAsync<DashboardLatestWritingResponse>(
+                writer, "latest-writing", example: "latest-writing-empty")).LatestWriting.State);
 
         Guid success = await SubmitWritingAsync(writer, prompt.Id);
         var firstQueued = (await ReadingAsync<DashboardLatestWritingResponse>(writer, "latest-writing")).LatestWriting.Data!;
@@ -124,6 +125,10 @@ public sealed partial class UserDashboardTests
         using var scope = setup.Services.CreateScope();
         var dispatch = scope.ServiceProvider.GetRequiredService<IDispatcher>();
         Assert.True((await dispatch.SendAsync<ClaimWriting, bool>(new(success), Ct)).Value);
+        var firstProcessing = (await ReadingAsync<DashboardLatestWritingResponse>(
+            writer, "latest-writing", example: "latest-writing-pending")).LatestWriting.Data!;
+        Assert.Equal(WritingEvaluationStatus.Processing, firstProcessing.LatestSubmission.Status);
+        Assert.Null(firstProcessing.LatestSuccessfulFeedback);
         clock.Advance(TimeSpan.FromSeconds(1));
         var feedback = new WritingFeedback(success, "Private feedback text",
             Criterion(6.5m), Criterion(6m), Criterion(7m), Criterion(6.5m));
@@ -143,7 +148,8 @@ public sealed partial class UserDashboardTests
 
         await using var historical = Factory(configure: services => services.AddSingleton<TimeProvider>(new FixedClock(beforeClaim)));
         using var historicalClient = Client(historical, owner);
-        var prior = (await ReadingAsync<DashboardLatestWritingResponse>(historicalClient, "latest-writing")).LatestWriting.Data!;
+        var prior = (await ReadingAsync<DashboardLatestWritingResponse>(
+            historicalClient, "latest-writing", example: "latest-writing")).LatestWriting.Data!;
         Assert.Equal(recent, prior.LatestSubmission.SubmissionId);
         Assert.Equal(WritingEvaluationStatus.Queued, prior.LatestSubmission.Status);
         Assert.Null(prior.LatestSubmission.CompletedAt);

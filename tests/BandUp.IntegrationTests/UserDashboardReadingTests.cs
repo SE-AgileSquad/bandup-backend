@@ -22,7 +22,7 @@ public sealed partial class UserDashboardTests
     private static readonly string[] ReadingWidgets = ["reading-trend", "reading-accuracy", "latest-reading"];
 
     [Fact]
-    public async Task DASH_50_Empty_Widgets_Are_Explicit_And_OpenApi_Describes_Every_Route()
+    public async Task DASH_50_Empty_Widgets_Are_Explicit()
     {
         var user = await SeedUserAsync();
         await using BandUpApiFactory factory = Factory();
@@ -36,18 +36,10 @@ public sealed partial class UserDashboardTests
             string key = widget switch { "reading-trend" => "readingTrend", "reading-accuracy" => "readingAccuracy", _ => "latestReading" };
             Assert.Equal("Empty", json.RootElement.GetProperty(key).GetProperty("state").GetString());
             Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty(key).GetProperty("data").ValueKind);
-        }
-        using JsonDocument swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json", Ct));
-        foreach (string widget in ReadingWidgets)
-        {
-            JsonElement operation = swagger.RootElement.GetProperty("paths").GetProperty("/api/dashboard/" + widget).GetProperty("get");
-            foreach (string code in new[] { "200", "400", "401", "500" })
+            if (widget == "reading-trend")
             {
-                Assert.True(operation.GetProperty("responses").TryGetProperty(code, out _));
+                AssertExampleShape("reading-trend-empty", json.RootElement);
             }
-            Assert.Contains(operation.GetProperty("parameters").EnumerateArray(),
-                parameter => parameter.GetProperty("name").GetString() == "timeZone");
-            Assert.False(operation.TryGetProperty("requestBody", out _));
         }
     }
 
@@ -73,7 +65,8 @@ public sealed partial class UserDashboardTests
         await db.SaveChangesAsync(Ct);
         await using BandUpApiFactory factory = Factory();
         using HttpClient client = Client(factory, owner);
-        var response = await ReadingAsync<DashboardReadingAccuracyResponse>(client, "reading-accuracy", "Asia/Tehran");
+        var response = await ReadingAsync<DashboardReadingAccuracyResponse>(
+            client, "reading-accuracy", "Asia/Tehran", "reading-accuracy");
         DashboardReadingAccuracyDto accuracy = response.ReadingAccuracy.Data!;
         Assert.Equal(9, accuracy.CorrectAnswers);
         Assert.Equal(12, accuracy.TotalQuestions);
@@ -130,7 +123,11 @@ public sealed partial class UserDashboardTests
         var other = await SeedUserAsync();
         await using BandUpDbContext db = Db();
         Passage passage = ReadingPassage(owner.Id, 5, 1, notGiven: true);
-        Attempt submitted = Scored(owner.Id, passage, _now.AddDays(-50), 0);
+        DateTimeOffset submittedAt = _now.AddDays(-50);
+        Attempt submitted = Attempt.Start(owner.Id, passage.Id, submittedAt.AddMinutes(-1), TimeSpan.FromMinutes(20));
+        submitted.SaveAnswer(passage.Questions[1].Id, "wrong", submitted.StartedAt);
+        submitted.SaveAnswer(passage.Questions[2].Id, "also wrong", submitted.StartedAt);
+        Grade(submitted, passage, submittedAt, 0);
         Attempt running = Attempt.Start(owner.Id, passage.Id, _now.AddMinutes(-1), TimeSpan.FromMinutes(20));
         Lesson lesson = Lesson.CreateDraft("Not Given", "Body", QuestionType.TrueFalseNotGiven, 1);
         lesson.AddExample("Evidence", "Equivalent", 1);
@@ -145,7 +142,7 @@ public sealed partial class UserDashboardTests
         await db.SaveChangesAsync(Ct);
         await using BandUpApiFactory factory = Factory();
         using HttpClient client = Client(factory, owner);
-        var latest = await ReadingAsync<DashboardLatestReadingResponse>(client, "latest-reading");
+        var latest = await ReadingAsync<DashboardLatestReadingResponse>(client, "latest-reading", example: "latest-reading");
         DashboardLatestReadingDto preview = latest.LatestReading.Data!;
         Assert.Equal(submitted.Id, preview.AttemptId);
         Assert.Equal(submitted.RawScore, preview.RawScore);
@@ -249,26 +246,46 @@ public sealed partial class UserDashboardTests
     }
 
     [Fact]
-    public async Task DASH_57_A_Weekly_Query_Failure_Does_Not_Turn_Into_Empty_Or_Break_Other_Widgets()
+    public async Task DASH_57_Active_Widgets_Stay_Available_And_A_Failed_Trend_Recovers_On_Retry()
     {
         var user = await SeedUserAsync();
         await using BandUpDbContext db = Db();
         Passage passage = ReadingPassage(user.Id, 2);
-        db.AddRange(passage, Scored(user.Id, passage, _now.AddMinutes(-1), 1));
+        DashboardCalendar calendar = DashboardCalendar.Create("Asia/Tehran", _now).Value;
+        DateOnly currentWeek = calendar.TrendPeriod.EndDateExclusive.AddDays(-7);
+        DateTimeOffset PreviousWeek(int weeksAgo)
+        {
+            DateOnly start = currentWeek.AddDays(-7 * weeksAgo);
+            return calendar.UtcBounds(new(start, start.AddDays(7))).StartInclusive.AddHours(12);
+        }
+        Attempt latest = Scored(user.Id, passage, _now, 1);
+        VocabCard card = VocabCard.Create(user.Id, "word", "A word.", _now.AddDays(-3));
+        db.AddRange(passage, latest, Scored(user.Id, passage, PreviousWeek(1), 1),
+            Scored(user.Id, passage, PreviousWeek(2), 1), card,
+            ReviewItem.ScheduleVocabulary(card, calendar.Context.Today.AddDays(-2)));
+        passage.Archive();
         await db.SaveChangesAsync(Ct);
+        var failOnce = new FailingWeeklyBandsInterceptor();
         await using BandUpApiFactory factory = Factory(configure: services =>
-            services.AddDbContext<BandUpDbContext>(options => options.AddInterceptors(new FailingWeeklyBandsInterceptor())));
+            services.AddDbContext<BandUpDbContext>(options => options.AddInterceptors(failOnce)));
         using HttpClient client = Client(factory, user);
-        using HttpResponseMessage failed = await client.GetAsync("/api/dashboard/reading-trend", Ct);
+        using HttpResponseMessage failed = await client.GetAsync("/api/dashboard/reading-trend" + TehranQuery, Ct);
         Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
         Assert.True(failed.Headers.CacheControl!.NoStore);
         string body = await failed.Content.ReadAsStringAsync(Ct);
         Assert.DoesNotContain("private-query-details", body);
         using JsonDocument json = JsonDocument.Parse(body);
+        AssertExampleShape("reading-trend-error", json.RootElement);
         Assert.Equal("INTERNAL_ERROR", json.RootElement.GetProperty("code").GetString());
-        Assert.Equal(1, (await SummaryAsync(client)).CompletedReadingAttempts);
-        Assert.Equal(50m, (await ReadingAsync<DashboardReadingAccuracyResponse>(client, "reading-accuracy"))
+        Assert.Equal(failed.Headers.GetValues("X-Request-Id").Single(), json.RootElement.GetProperty("traceId").GetString());
+        DashboardSummaryDto summary = await SummaryAsync(client, Url + TehranQuery, "summary-active");
+        Assert.Equal(3, summary.CompletedReadingAttempts);
+        Assert.Equal(50m, (await ReadingAsync<DashboardReadingAccuracyResponse>(client, "reading-accuracy", "Asia/Tehran"))
             .ReadingAccuracy.Data!.AccuracyPercent);
+        var recovered = await ReadingAsync<DashboardReadingTrendResponse>(client, "reading-trend", "Asia/Tehran", "reading-trend");
+        Assert.Equal(DashboardWidgetState.Ready, recovered.ReadingTrend.State);
+        Assert.Equal(latest.Id, recovered.ReadingTrend.Data!.LatestAttemptId);
+        Assert.Equal(latest.Id, recovered.ReadingTrend.Data.Points[^1].AttemptId);
     }
 
     private Passage ReadingPassage(Guid author, int count, int tfng = 0, bool notGiven = false)
@@ -308,22 +325,26 @@ public sealed partial class UserDashboardTests
         attempt.Submit(answers, keys, Guid.NewGuid().ToString(), at);
     }
 
-    private static async Task<T> ReadingAsync<T>(HttpClient client, string widget, string? timeZone = null)
+    private static async Task<T> ReadingAsync<T>(
+        HttpClient client, string widget, string? timeZone = null, string? example = null)
     {
         using HttpResponseMessage response = await client.GetAsync("/api/dashboard/" + widget +
             (timeZone is null ? "" : "?timeZone=" + Uri.EscapeDataString(timeZone)), Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl!.NoStore);
-        return (await response.Content.ReadFromJsonAsync<T>(JsonSerialization.Options, Ct))!;
+        return await ReadExampleAsync<T>(response, example);
     }
 
     private sealed class FailingWeeklyBandsInterceptor : DbCommandInterceptor
     {
+        private int _failed;
+
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("unnest(", StringComparison.Ordinal))
+            if (command.CommandText.Contains("unnest(", StringComparison.Ordinal)
+                && Interlocked.Exchange(ref _failed, 1) == 0)
             {
                 throw new InvalidOperationException("private-query-details");
             }

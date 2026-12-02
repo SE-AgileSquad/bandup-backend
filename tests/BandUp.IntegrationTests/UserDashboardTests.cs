@@ -46,7 +46,7 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
         await db.SaveChangesAsync(Ct);
         await using BandUpApiFactory factory = Factory();
         using HttpClient client = Client(factory, user);
-        DashboardSummaryDto result = await SummaryAsync(client, Url + "?timeZone=Asia%2FTehran");
+        DashboardSummaryDto result = await SummaryAsync(client, Url + "?timeZone=Asia%2FTehran", "summary-new");
         Assert.Equal(user.Id, result.Learner.Id);
         Assert.Equal(user.DisplayName, result.Learner.DisplayName);
         Assert.Equal(8, result.WritingCredits.Balance);
@@ -62,17 +62,7 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
             action => Assert.Equal(new(DashboardActionKind.StartReading, passage.Title, passage.Id), action));
         Assert.Equal("UTC", (await SummaryAsync(client)).Context.TimeZone);
 
-        using HttpResponseMessage swagger = await client.GetAsync("/swagger/v1/swagger.json", Ct);
-        swagger.EnsureSuccessStatusCode();
-        using JsonDocument document = JsonDocument.Parse(await swagger.Content.ReadAsStringAsync(Ct));
-        JsonElement operation = document.RootElement.GetProperty("paths").GetProperty(Url).GetProperty("get");
-        foreach (string code in new[] { "200", "400", "401", "500" })
-        {
-            Assert.True(operation.GetProperty("responses").TryGetProperty(code, out _));
-        }
-        Assert.Contains(operation.GetProperty("parameters").EnumerateArray(),
-            parameter => parameter.GetProperty("name").GetString() == "timeZone");
-        Assert.False(operation.TryGetProperty("requestBody", out _));
+        await AssertReleaseOpenApiAsync(client);
     }
 
     [Fact]
@@ -124,6 +114,12 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
         Assert.Equal(3, afterPerfectResult.CompletedReadingAttempts);
         Assert.DoesNotContain(afterPerfectResult.NextActions,
             action => action.Kind == DashboardActionKind.ReviewReadingResult);
+        runningPassage.Archive();
+        await db.SaveChangesAsync(Ct);
+        DashboardSummaryDto afterArchive = await SummaryAsync(client);
+        Assert.DoesNotContain(afterArchive.NextActions, action => action.Kind == DashboardActionKind.ResumeReading);
+        using HttpResponseMessage storedAttempt = await client.GetAsync($"/api/attempts/{running.Id}", Ct);
+        Assert.Equal(HttpStatusCode.OK, storedAttempt.StatusCode);
         using HttpClient cleanClient = Client(factory, untouched);
         DashboardSummaryDto clean = await SummaryAsync(cleanClient);
         Assert.Equal(0, clean.CompletedReadingAttempts);
@@ -303,12 +299,12 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
         return client;
     }
 
-    private static async Task<DashboardSummaryDto> SummaryAsync(HttpClient client, string url = Url)
+    private static async Task<DashboardSummaryDto> SummaryAsync(HttpClient client, string url = Url, string? example = null)
     {
         using HttpResponseMessage response = await client.GetAsync(url, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl!.NoStore);
-        return (await response.Content.ReadFromJsonAsync<DashboardSummaryDto>(JsonSerialization.Options, Ct))!;
+        return await ReadExampleAsync<DashboardSummaryDto>(response, example);
     }
 
     private Passage PublishedPassage(Guid author, string title, DateTimeOffset? publishedAt = null)

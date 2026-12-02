@@ -7,6 +7,8 @@ Phase 2 implements GET /api/dashboard/summary with its handler, module-owned dat
 OpenAPI operation and HTTP/PostgreSQL tests. Phase 3 implements Reading trend, accuracy and
 latest-result previews using the same authentication, calendar and deadline orchestration.
 Phase 4 implements the latest Writing widget and learner-local Vocabulary review dates.
+Phase 5 verifies the published examples against HTTP responses, documents the authenticated
+reads in OpenAPI and provides the [frontend handoff](frontend-integration.md).
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
@@ -91,11 +93,12 @@ lesson and passage. StartLesson/StartReading/ResumeReading/ReviewReadingResult r
 ReviewVocabulary opens the due queue without an ID. Frontend maps the action kind to its own
 route; titles are content titles or safe display copy, not executable URLs. Omit a recommendation
 when its content is unavailable. Active attempts must still be within their usable deadline.
-The resume choice is newest by startedAt then attempt ID descending, with expiresAt strictly
-after generatedAt; submission grace does not advertise additional study time. ReviewReadingResult
+The resume choice is newest by startedAt then attempt ID descending, with a published passage
+and expiresAt strictly after generatedAt. The client needs the published passage to render
+the test, and submission grace is outside the available study time. ReviewReadingResult
 refers to the latest submitted result only when that result has mistakes; an older failure is
-not resurfaced after a newer perfect result. Archived passages remain accessible for existing
-attempts/results, while StartReading selects currently published content only.
+not resurfaced after a newer perfect result. The existing attempt and result routes remain
+available for archived passages. StartReading also selects published content.
 
 The vocabulary action and due-list share the same owner, date and due-item selection rules.
 The summary offers a ReviewVocabulary action when at least one card is due. Read the total from
@@ -218,8 +221,9 @@ indexes before adding migrations. Start without a Dashboard table or Redis resul
 Phase 2 implements summary queries/handler/endpoint, deadline finalization and server-clock integration. Phase 3
 adds Reading aggregates using the same finalization orchestration. Phase 4 aligns Vocabulary calendar
 behavior and adds the Writing preview and its privacy protection. Phase 5 verifies HTTP auth, ownership,
-OpenAPI, no-store, boundaries, independent retry and the frontend handoff. Examples become
-HTTP acceptance fixtures then; phase 1 only checks their wire shape and pure rules offline.
+OpenAPI, no-store, boundaries, independent retry and the frontend handoff. The examples serve
+as HTTP response-shape fixtures. Scenario tests check results against the seeded learners and
+activity, so dynamic IDs, timestamps and metric values can vary from the examples.
 
 Phase 6 wires explicit lesson completion/resume tracking using existing LessonProgress where
 applicable. Phase 7 adds durable review events, retry-safe completion and paraphrase workflows;

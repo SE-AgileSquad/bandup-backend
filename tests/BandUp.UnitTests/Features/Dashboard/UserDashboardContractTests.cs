@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using BandUp.Application.Features.Dashboard.User;
 using BandUp.Infrastructure;
 
@@ -22,7 +23,11 @@ public sealed class UserDashboardContractTests
         object? value = JsonSerializer.Deserialize(content, contract, JsonSerialization.Options);
         Assert.IsType(contract, value);
         using JsonDocument expected = JsonDocument.Parse(content);
-        JsonElement actual = JsonSerializer.SerializeToElement(value, contract, JsonSerialization.Options);
+        var wireOptions = new JsonSerializerOptions(JsonSerialization.Options)
+        {
+            DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+        };
+        JsonElement actual = JsonSerializer.SerializeToElement(value, contract, wireOptions);
         Assert.True(JsonElement.DeepEquals(expected.RootElement, actual), name);
     }
 

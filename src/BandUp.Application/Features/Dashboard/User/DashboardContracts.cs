@@ -52,7 +52,8 @@ public enum DashboardActionKind { StartLesson, StartReading, ResumeReading, Revi
 
 public sealed record DashboardLearnerDto(Guid Id, string DisplayName);
 public sealed record DashboardCreditsDto(int Balance);
-public sealed record DashboardNextActionDto(DashboardActionKind Kind, string Title, Guid? ResourceId = null);
+public sealed record DashboardNextActionDto(DashboardActionKind Kind, string Title,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null);
 
 public sealed record DashboardCapabilitiesDto(
     bool LessonProgressTracking,
@@ -120,6 +121,7 @@ public sealed record DashboardLatestReadingDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] decimal? EstimatedBand,
     IReadOnlyList<QuestionResultDto> Mistakes)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScoreLabel => EstimatedBand.HasValue ? DashboardMetricRules.EstimatedScoreLabel : null;
 }
 

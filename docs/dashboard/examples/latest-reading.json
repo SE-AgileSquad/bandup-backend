@@ -20,9 +20,11 @@
           "type": "TrueFalseNotGiven",
           "prompt": "The researchers repeated the experiment in winter.",
           "sortOrder": 1,
+          "selectedAnswer": null,
           "isCorrect": false,
           "correctAnswer": "Not Given",
           "explanation": "The passage does not identify the season of the repeat experiment.",
+          "evidenceSentence": null,
           "unspecifiedPart": "in winter",
           "relatedLessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
           "paraphrasePairs": []
@@ -37,7 +39,14 @@
           "correctAnswer": "the following spring",
           "explanation": "The passage states when the committee would decide.",
           "evidenceSentence": "The committee postponed its decision until the following spring.",
-          "paraphrasePairs": []
+          "unspecifiedPart": null,
+          "relatedLessonId": null,
+          "paraphrasePairs": [
+            {
+              "sourceSentence": "The committee postponed its decision until the following spring.",
+              "equivalentSentence": "The committee delayed the decision until the next spring."
+            }
+          ]
         },
         {
           "questionId": "018fa525-5529-7770-8df2-b455acbf0cec",
@@ -49,6 +58,8 @@
           "correctAnswer": "cool",
           "explanation": "The storage temperature is stated explicitly.",
           "evidenceSentence": "The samples were stored in a cool room.",
+          "unspecifiedPart": null,
+          "relatedLessonId": null,
           "paraphrasePairs": []
         }
       ],

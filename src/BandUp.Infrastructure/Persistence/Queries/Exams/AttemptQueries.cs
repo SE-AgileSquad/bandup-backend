@@ -1,5 +1,6 @@
 using BandUp.Application.Common;
 using BandUp.Application.Features.Exams;
+using BandUp.Domain.Content;
 using BandUp.Domain.Exams;
 using BandUp.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,7 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
             from attempt in owned
             join passage in context.Passages.AsNoTracking() on attempt.PassageId equals passage.Id
             where attempt.Status == AttemptStatus.InProgress && attempt.ExpiresAt > now
+                && passage.Status == PassageStatus.Published
             orderby attempt.StartedAt descending, attempt.Id descending
             select new AttemptDashboardLinkDto(attempt.Id, passage.Title))
             .FirstOrDefaultAsync(cancellationToken);

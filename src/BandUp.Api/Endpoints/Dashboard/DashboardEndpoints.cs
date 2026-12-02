@@ -33,6 +33,8 @@ public sealed class DashboardEndpoints : IEndpointGroup
 
     private static RouteHandlerBuilder Describe<T>(RouteHandlerBuilder endpoint, string name, string summary) =>
         endpoint.WithName(name).WithSummary(summary)
+            .WithTags("Dashboard")
+            .WithMetadata(new DashboardReadResponse())
             .WithDescription("Uses the existing cookie session. Optional IANA timeZone defaults to UTC. Responses are not cached.")
             .RequireAuthorization()
             .Produces<T>()
