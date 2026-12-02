@@ -55,7 +55,8 @@ internal sealed class WritingEvaluation(IServiceScopeFactory scopes, WritingProc
             }
             else
             {
-                var retryAfter = response.Failure == LanguageModelFailure.RateLimited ? response.RetryAfter : null;
+                var retryAfter = response.Failure is LanguageModelFailure.RateLimited or LanguageModelFailure.Retryable
+                    ? response.RetryAfter : null;
                 await SendAsync<RetryWriting, bool>(new(submissionId, attempt.LeaseId, retryAfter), ct);
             }
 

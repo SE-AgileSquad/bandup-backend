@@ -246,6 +246,8 @@ public sealed class WritingEvaluationWorkerTests(BandUpTestEnvironment environme
 
     [Theory]
     [InlineData(LanguageModelFailure.Retryable, 0, 2, true)]
+    [InlineData(LanguageModelFailure.Retryable, 8, 8, true)]
+    [InlineData(LanguageModelFailure.Retryable, 71, 0, false)]
     [InlineData(LanguageModelFailure.InvalidFeedback, 0, 2, true)]
     [InlineData(LanguageModelFailure.RateLimited, 1, 2, true)]
     [InlineData(LanguageModelFailure.RateLimited, 8, 8, true)]
@@ -277,7 +279,11 @@ public sealed class WritingEvaluationWorkerTests(BandUpTestEnvironment environme
             Assert.Equal(clock.GetUtcNow().AddSeconds(scheduledDelay), (await ReadAsync(database, id, ct)).NextProcessingAttemptAt);
             Assert.Equal(WritingDeliveryOutcome.Durable, await evaluation.EvaluateAsync(id, ct));
             Assert.Equal(1, model.Calls);
-            clock.Advance(TimeSpan.FromSeconds(scheduledDelay));
+            clock.Advance(TimeSpan.FromSeconds(scheduledDelay) - TimeSpan.FromMicroseconds(1));
+            Assert.False(await evaluation.RecoverOrCheckAttemptAsync(id, ct));
+            Assert.Equal(WritingDeliveryOutcome.Durable, await evaluation.EvaluateAsync(id, ct));
+            Assert.Equal(1, model.Calls);
+            clock.Advance(TimeSpan.FromMicroseconds(1));
             Assert.True(await evaluation.RecoverOrCheckAttemptAsync(id, ct));
             Assert.Equal(WritingDeliveryOutcome.Durable, await evaluation.EvaluateAsync(id, ct));
         }

@@ -109,18 +109,21 @@ public sealed class AvalAiLanguageModelClientTests
         var result = await Generate(http);
         Assert.Equal(expected, result.Failure);
         Assert.Null(result.Json);
+        Assert.Null(result.RetryAfter);
         Assert.Equal(1, handler.Calls);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PreservesRetryAfterWithoutRetrying(bool useDate)
+    [InlineData(HttpStatusCode.TooManyRequests, LanguageModelFailure.RateLimited, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, LanguageModelFailure.RateLimited, true)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, LanguageModelFailure.Retryable, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, LanguageModelFailure.Retryable, true)]
+    public async Task PreservesRetryAfterWithoutRetrying(HttpStatusCode status, LanguageModelFailure expected, bool useDate)
     {
         var clock = new TestClock();
         using var handler = new Handler((_, _) =>
         {
-            var response = Response("", HttpStatusCode.TooManyRequests);
+            var response = Response("", status);
             response.Headers.RetryAfter = useDate
                 ? new RetryConditionHeaderValue(clock.GetUtcNow().AddSeconds(3))
                 : new RetryConditionHeaderValue(TimeSpan.FromSeconds(3));
@@ -128,7 +131,7 @@ public sealed class AvalAiLanguageModelClientTests
         });
         using var http = new HttpClient(handler);
         var result = await Generate(http, clock: clock);
-        Assert.Equal(LanguageModelFailure.RateLimited, result.Failure);
+        Assert.Equal(expected, result.Failure);
         Assert.InRange(result.RetryAfter!.Value, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3));
         Assert.Equal(1, handler.Calls);
     }

@@ -142,11 +142,13 @@ internal sealed class AvalAiLanguageModelClient(HttpClient http, IOptions<AvalAi
 
     private LanguageModelResult ClassifyStatus(HttpResponseMessage response)
     {
-        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
         {
             var header = response.Headers.RetryAfter;
             var delay = header?.Delta ?? (header?.Date - clock.GetUtcNow());
-            return LanguageModelResult.Failed(LanguageModelFailure.RateLimited,
+            var failure = response.StatusCode == HttpStatusCode.TooManyRequests
+                ? LanguageModelFailure.RateLimited : LanguageModelFailure.Retryable;
+            return LanguageModelResult.Failed(failure,
                 delay < TimeSpan.Zero ? TimeSpan.Zero : delay);
         }
         return LanguageModelResult.Failed(response.StatusCode == HttpStatusCode.RequestTimeout ||
