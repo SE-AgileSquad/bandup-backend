@@ -117,8 +117,8 @@ public sealed class WritingDomainTests
         var submission = Accept(Prompt(), Essay);
         Assert.Null(submission.CompletedAt);
         Assert.Equal(WritingEvaluationStatus.Queued, submission.Status);
-        Assert.Throws<DomainException>(() => submission.StartProcessing(Now.AddTicks(-1)));
-        Assert.Throws<DomainException>(() => submission.StartProcessing(Deadline));
+        Assert.False(Claim(submission, Now.AddTicks(-1)));
+        Assert.False(Claim(submission, Deadline));
         Assert.Throws<DomainException>(() => submission.Fail(Deadline.AddTicks(-1)));
         Assert.Throws<DomainException>(() => submission.Succeed(Feedback(submission.Id), Now));
         submission.Fail(Deadline);
@@ -132,10 +132,10 @@ public sealed class WritingDomainTests
     {
         var submission = Accept(Prompt(), Essay);
         var start = Deadline.AddTicks(-1);
-        submission.StartProcessing(start);
+        Assert.True(Claim(submission, start));
         Assert.Equal(WritingEvaluationStatus.Processing, submission.Status);
         Assert.Null(submission.CompletedAt);
-        Assert.Throws<DomainException>(() => submission.StartProcessing(start));
+        Assert.False(Claim(submission, start));
         Assert.Throws<DomainException>(() => submission.Fail(Now));
         Assert.Throws<DomainException>(() => submission.Succeed(Feedback(submission.Id), Now));
         Assert.Throws<DomainException>(() => submission.Succeed(Feedback(Guid.NewGuid()), start));
@@ -152,12 +152,56 @@ public sealed class WritingDomainTests
 
     private static void AssertTerminal(WritingSubmission submission, WritingEvaluationStatus expected, DateTimeOffset now)
     {
-        Assert.Throws<DomainException>(() => submission.StartProcessing(now));
+        Assert.False(Claim(submission, now));
         Assert.Throws<DomainException>(() => submission.Fail(now));
         Assert.Throws<DomainException>(() => submission.Succeed(Feedback(submission.Id), now));
         Assert.Equal(expected, submission.Status);
         Assert.Equal(now, submission.CompletedAt);
+        Assert.Null(submission.ProcessingLeaseId);
+        Assert.Null(submission.ProcessingLeaseExpiresAt);
+        Assert.Null(submission.NextProcessingAttemptAt);
     }
+
+    [Fact]
+    public void ReclaimCapsLeaseAtOriginalProcessingDeadline()
+    {
+        var submission = Accept(Prompt(), Essay);
+        Assert.True(Claim(submission, Now));
+        var firstLease = Assert.IsType<Guid>(submission.ProcessingLeaseId);
+        var originalDeadline = Now.AddSeconds(120);
+        var reclaimAt = Now.AddSeconds(70);
+        Assert.False(submission.OwnsProcessingLease(firstLease, reclaimAt));
+        Assert.True(Claim(submission, reclaimAt));
+        var secondLease = Assert.IsType<Guid>(submission.ProcessingLeaseId);
+        Assert.NotEqual(firstLease, secondLease);
+        Assert.Equal(2, submission.ProcessingAttempts);
+        Assert.Equal<DateTimeOffset?>(Now, submission.StartedAt);
+        Assert.Equal<DateTimeOffset?>(originalDeadline, submission.ProcessingDeadline);
+        Assert.Equal<DateTimeOffset?>(originalDeadline, submission.ProcessingLeaseExpiresAt);
+        Assert.True(submission.OwnsProcessingLease(secondLease, originalDeadline.AddMicroseconds(-1)));
+        Assert.False(submission.OwnsProcessingLease(secondLease, originalDeadline));
+        Assert.False(Claim(submission, originalDeadline));
+        Assert.True(submission.NeedsProcessingFailure(originalDeadline, TimeSpan.FromSeconds(45), 2));
+    }
+
+    [Fact]
+    public void RetryRequiresRoomForTheDelayAndAnotherRequest()
+    {
+        var submission = Accept(Prompt(), Essay);
+        var requestTimeout = TimeSpan.FromSeconds(45);
+        Assert.True(submission.TryStartProcessing(Now, TimeSpan.FromSeconds(80), TimeSpan.FromSeconds(60),
+            requestTimeout, 2));
+        var lease = Assert.IsType<Guid>(submission.ProcessingLeaseId);
+        var now = Now.AddSeconds(35);
+        Assert.True(submission.OwnsProcessingLease(lease, now));
+        Assert.False(submission.TryScheduleProcessingRetry(now.AddSeconds(2), requestTimeout, 2));
+        Assert.True(submission.OwnsProcessingLease(lease, now));
+        Assert.Null(submission.NextProcessingAttemptAt);
+    }
+
+    private static bool Claim(WritingSubmission submission, DateTimeOffset now) =>
+        submission.TryStartProcessing(now, TimeSpan.FromSeconds(120), TimeSpan.FromSeconds(60),
+            TimeSpan.FromSeconds(45), 2);
 
     [Fact]
     public void FeedbackOwnsItsRecommendationsAndDerivesOverall()

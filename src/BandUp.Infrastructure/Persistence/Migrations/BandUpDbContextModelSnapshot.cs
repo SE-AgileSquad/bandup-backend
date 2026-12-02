@@ -853,9 +853,9 @@ namespace BandUp.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("registration_secrets_check", "((consumed_at IS NOT NULL OR invalidated_at IS NOT NULL) AND password_hash IS NULL AND code_mac IS NULL) OR (consumed_at IS NULL AND invalidated_at IS NULL AND password_hash IS NOT NULL AND code_mac IS NOT NULL AND length(password_hash) > 0 AND code_mac ~ '^[0-9a-f]{64}$')");
 
-                            t.HasCheckConstraint("registration_terminal_times_check", "(consumed_at IS NULL OR consumed_at <= updated_at) AND (invalidated_at IS NULL OR (invalidated_at >= created_at AND invalidated_at <= updated_at))");
-
                             t.HasCheckConstraint("registration_state_check", "(consumed_at IS NULL AND user_id IS NULL) OR (consumed_at IS NOT NULL AND user_id IS NOT NULL AND consumed_at >= code_issued_at AND consumed_at < code_expires_at AND failed_attempts < 5 AND invalidated_at IS NULL)");
+
+                            t.HasCheckConstraint("registration_terminal_times_check", "(consumed_at IS NULL OR consumed_at <= updated_at) AND (invalidated_at IS NULL OR (invalidated_at >= created_at AND invalidated_at <= updated_at))");
 
                             t.HasCheckConstraint("registration_text_check", "length(btrim(email::text)) > 0 AND email::text = btrim(email::text) AND length(btrim(display_name)) > 0");
 
@@ -1395,9 +1395,31 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("idempotency_key");
 
+                    b.Property<DateTimeOffset?>("NextProcessingAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_processing_attempt_at");
+
                     b.Property<DateTimeOffset?>("NextPublishAttemptAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_publish_attempt_at");
+
+                    b.Property<int>("ProcessingAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("processing_attempts");
+
+                    b.Property<DateTimeOffset?>("ProcessingDeadline")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processing_deadline");
+
+                    b.Property<DateTimeOffset?>("ProcessingLeaseExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processing_lease_expires_at");
+
+                    b.Property<Guid?>("ProcessingLeaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("processing_lease_id");
 
                     b.Property<Guid>("PromptId")
                         .HasColumnType("uuid")
@@ -1456,6 +1478,14 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                     b.HasIndex("PromptId")
                         .HasDatabaseName("ix_writing_submissions_prompt_id");
 
+                    b.HasIndex("NextProcessingAttemptAt", "Id")
+                        .HasDatabaseName("ix_writing_submissions_next_processing_attempt_at_id")
+                        .HasFilter("status = 'Processing' AND next_processing_attempt_at IS NOT NULL");
+
+                    b.HasIndex("ProcessingLeaseExpiresAt", "Id")
+                        .HasDatabaseName("ix_writing_submissions_processing_lease_expires_at_id")
+                        .HasFilter("status = 'Processing' AND processing_lease_expires_at IS NOT NULL");
+
                     b.HasIndex("UserId", "IdempotencyKey")
                         .IsUnique()
                         .HasDatabaseName("ix_writing_submissions_user_id_idempotency_key");
@@ -1471,6 +1501,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("writing_submission_lease", "(publish_lease_id IS NULL) = (publish_lease_expires_at IS NULL)");
 
                             t.HasCheckConstraint("writing_submission_lifecycle", "(started_at IS NULL OR (started_at >= submitted_at AND started_at < queue_deadline))\nAND (completed_at IS NULL OR completed_at >= COALESCE(started_at, submitted_at))\nAND ((status = 'Queued' AND started_at IS NULL AND completed_at IS NULL)\n  OR (status = 'Processing' AND started_at IS NOT NULL AND completed_at IS NULL)\n  OR (status = 'Succeeded' AND started_at IS NOT NULL AND completed_at IS NOT NULL)\n  OR (status = 'Failed' AND completed_at IS NOT NULL AND (started_at IS NOT NULL OR completed_at >= queue_deadline)))");
+
+                            t.HasCheckConstraint("writing_submission_processing_budget", "(processing_attempts = 0 AND processing_deadline IS NULL)\nOR (processing_attempts > 0 AND started_at IS NOT NULL\n    AND processing_deadline IS NOT NULL AND processing_deadline > started_at)");
+
+                            t.HasCheckConstraint("writing_submission_processing_ownership", "(processing_lease_id IS NULL) = (processing_lease_expires_at IS NULL)\nAND (\n    (processing_lease_id IS NULL AND next_processing_attempt_at IS NULL\n        AND (status <> 'Processing' OR processing_deadline IS NULL))\n    OR (status = 'Processing' AND processing_deadline IS NOT NULL AND (\n        (processing_lease_id IS NOT NULL\n            AND processing_lease_id <> '00000000-0000-0000-0000-000000000000'\n            AND processing_lease_expires_at > started_at\n            AND processing_lease_expires_at <= processing_deadline\n            AND next_processing_attempt_at IS NULL)\n        OR (processing_lease_id IS NULL AND next_processing_attempt_at IS NOT NULL\n            AND next_processing_attempt_at > started_at\n            AND next_processing_attempt_at < processing_deadline)\n    ))\n)");
 
                             t.HasCheckConstraint("writing_submission_publish_attempts", "publish_attempts >= 0");
                         });

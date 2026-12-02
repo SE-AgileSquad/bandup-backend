@@ -19,6 +19,8 @@ public sealed class WritingMutationBoundaryTests
         Assert.Null(typeof(CreditAccount).GetMethod("RecordWritingRefund"));
         Assert.Null(typeof(WritingSubmission).GetMethod("Succeed"));
         Assert.Null(typeof(WritingSubmission).GetMethod("Fail"));
+        Assert.Null(typeof(WritingSubmission).GetMethod("TryStartProcessing"));
+        Assert.Null(typeof(WritingSubmission).GetMethod("TryScheduleProcessingRetry"));
         Assert.Null(typeof(BandUpDbContext).GetProperty("WritingFeedbacks"));
         var writer = typeof(CreditService).Assembly.GetType("BandUp.Application.Features.Writing.IWritingMutationWriter", true);
         Assert.False(writer!.IsVisible);
@@ -35,6 +37,8 @@ public sealed class WritingMutationBoundaryTests
     [InlineData("CreditAccount", "ReleaseWritingRefundCapacity", "WritingSettlementHandler")]
     [InlineData("WritingSubmission", "Succeed", "WritingSettlementHandler")]
     [InlineData("WritingSubmission", "Fail", "WritingSettlementHandler")]
+    [InlineData("WritingSubmission", "TryStartProcessing", "ClaimWritingHandler")]
+    [InlineData("WritingSubmission", "TryScheduleProcessingRetry", "WritingSettlementHandler")]
     [InlineData("IWritingMutationWriter", "AddFeedbackAsync", "WritingSettlementHandler")]
     [InlineData("IWritingMutationWriter", "AddAcceptedSubmissionAsync", "SubmitWritingEssayHandler")]
     [InlineData("IWritingMutationWriter", "AuthorizeLifecycleChange", "ClaimWritingHandler,WritingSettlementHandler")]

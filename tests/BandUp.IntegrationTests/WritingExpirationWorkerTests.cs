@@ -142,13 +142,13 @@ public sealed class WritingExpirationWorkerTests(BandUpTestEnvironment environme
         var exhausted = Assert.IsType<WritingPublishReservation>(await Dispatch<ReserveWritingPublication, WritingPublishReservation?>(factory, new(), ct));
         Assert.Equal(ids[1], exhausted.SubmissionId);
         Assert.True(await Dispatch<RecordWritingPublishFailure, bool>(factory, new(exhausted), ct));
-        Assert.True(await Dispatch<ClaimWriting, bool>(factory, new(ids[3]), ct));
-        Assert.True(await Dispatch<ClaimWriting, bool>(factory, new(ids[4]), ct));
+        Assert.NotEqual(Guid.Empty, (await Dispatch<ClaimWriting, WritingProcessingClaim>(factory, new(ids[3]), ct)).LeaseId);
+        var completedClaim = await Dispatch<ClaimWriting, WritingProcessingClaim>(factory, new(ids[4]), ct);
         var criterion = new CriterionFeedback(7, "Explanation", [], [], ["Add an example."]);
         Assert.True(await Dispatch<CompleteWriting, bool>(factory,
-            new(ids[4], new WritingFeedback(ids[4], "Summary", criterion, criterion, criterion, criterion)), ct));
-        Assert.True(await Dispatch<ClaimWriting, bool>(factory, new(ids[5]), ct));
-        Assert.True(await Dispatch<FailWriting, bool>(factory, new(ids[5]), ct));
+            new(ids[4], completedClaim.LeaseId, new WritingFeedback(ids[4], "Summary", criterion, criterion, criterion, criterion)), ct));
+        var failedClaim = await Dispatch<ClaimWriting, WritingProcessingClaim>(factory, new(ids[5]), ct);
+        Assert.True(await Dispatch<FailWriting, bool>(factory, new(ids[5], failedClaim.LeaseId), ct));
         var unaffected = await Task.WhenAll(ids[3..].Select(id => Read(connectionString, id, ct)));
 
         var deadline = (await Read(connectionString, ids[0], ct)).QueueDeadline;

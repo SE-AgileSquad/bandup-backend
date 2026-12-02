@@ -11,6 +11,7 @@ using BandUp.Application.Features.Learning.Admin.Mappings;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Writing.Admin;
 using BandUp.Application.Features.Writing;
+using BandUp.Application.Features.Writing.Finalization;
 using BandUp.Application.Features.Writing.Publishing;
 using BandUp.Application.Features.Writing.SubmitWritingEssay;
 using BandUp.Infrastructure.Caching;
@@ -203,7 +204,13 @@ public static class DependencyInjection
         services.AddScoped<EfWritingSubmissionStore>();
         services.AddScoped<IWritingSubmissionQueries, EfWritingSubmissionQueries>();
         services.AddScoped<IWritingPublishingStore, EfWritingPublishingStore>();
-        services.AddScoped<IWritingExpirationScan, EfWritingExpirationScan>();
+        services.AddScoped<EfWritingExpirationScan>();
+        services.AddScoped<IWritingExpirationScan>(provider => provider.GetRequiredService<EfWritingExpirationScan>());
+        services.AddScoped<IWritingProcessingRecoveryScan>(provider => provider.GetRequiredService<EfWritingExpirationScan>());
+        services.AddOptions<WritingProcessingOptions>().BindConfiguration(WritingProcessingOptions.SectionName)
+            .Validate(options => options.IsValid(), "Invalid Writing processing settings.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<WritingProcessingOptions>>().Value);
         services.AddOptions<WritingPublishingOptions>().BindConfiguration(WritingPublishingOptions.SectionName)
             .Validate(options => options.IsValid(),
                 "Writing publishing intervals, batching and retry settings must be within bounds, with PublishTimeout below LeaseDuration.")
