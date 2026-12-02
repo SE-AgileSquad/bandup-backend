@@ -8,6 +8,7 @@ namespace BandUp.Application.Features.Exams;
 /// recomputed, so the same attempt always shows the same result. <see cref="ApproxBand"/> is an
 /// estimate and must be shown with that label. <see cref="TimeSpentSeconds"/> never exceeds
 /// <see cref="DurationSeconds"/>, even when the submission arrived in the grace period.
+/// <see cref="PassageBody"/> and <see cref="PassageVersion"/> identify the text the learner saw.
 /// </summary>
 public sealed record AttemptResultDto(
     Guid AttemptId,
@@ -19,11 +20,13 @@ public sealed record AttemptResultDto(
     DateTimeOffset SubmittedAt,
     int TimeSpentSeconds,
     int DurationSeconds,
-    IReadOnlyList<QuestionResultDto> Questions)
+    IReadOnlyList<QuestionResultDto> Questions,
+    string PassageBody,
+    int PassageVersion)
 {
     public static AttemptResultDto From(
         Attempt attempt,
-        string passageTitle,
+        AttemptResultPassage passage,
         IReadOnlyList<QuestionReview> review,
         IReadOnlyDictionary<QuestionType, Guid> lessonsByType,
         IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>> paraphrasesByQuestion)
@@ -70,13 +73,15 @@ public sealed record AttemptResultDto(
         return new AttemptResultDto(
             attempt.Id,
             attempt.PassageId,
-            passageTitle,
+            passage.Title,
             attempt.RawScore ?? 0,
             attempt.TotalQuestions ?? 0,
             attempt.ApproxBand,
             submittedAt,
             timeSpentSeconds,
             durationSeconds,
-            questions);
+            questions,
+            passage.Body,
+            passage.Version);
     }
 }

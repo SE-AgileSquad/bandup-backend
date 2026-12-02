@@ -251,8 +251,14 @@ public sealed class ExamSubmissionTests(BandUpTestEnvironment environment)
         HttpResponseMessage anonymous = await client.GetAsync($"{AttemptsUrl}/{attemptId}/result");
 
         earlyResponse.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await ReadJsonAsync(earlyResponse)).GetProperty("code").GetString().ShouldBe("ATTEMPT_NOT_SUBMITTED");
+        JsonElement earlyBody = await ReadJsonAsync(earlyResponse);
+        earlyBody.GetProperty("code").GetString().ShouldBe("ATTEMPT_NOT_SUBMITTED");
+        earlyBody.TryGetProperty("passageBody", out _).ShouldBeFalse();
+        earlyBody.TryGetProperty("questions", out _).ShouldBeFalse();
         foreignResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        JsonElement foreignBody = await ReadJsonAsync(foreignResponse);
+        foreignBody.TryGetProperty("passageBody", out _).ShouldBeFalse();
+        foreignBody.TryGetProperty("questions", out _).ShouldBeFalse();
         anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
