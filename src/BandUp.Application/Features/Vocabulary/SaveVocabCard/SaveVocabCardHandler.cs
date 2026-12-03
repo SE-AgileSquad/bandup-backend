@@ -15,6 +15,12 @@ public sealed class SaveVocabCardHandler(IVocabularyStore store, ICurrentUser cu
             return Result<SavedVocabCardDto>.Failure(Error.Unauthorized("An authenticated user is required."));
         }
 
+        Result<TimeZoneInfo> zone = LearnerTimeZone.Resolve(command.TimeZone);
+        if (zone.IsFailure)
+        {
+            return Result<SavedVocabCardDto>.Failure(zone.Error!);
+        }
+
         if (!await store.LockCardCreationAsync(userId, cancellationToken))
         {
             return Result<SavedVocabCardDto>.Failure(Error.Forbidden("An active account is required."));
@@ -33,7 +39,7 @@ public sealed class SaveVocabCardHandler(IVocabularyStore store, ICurrentUser cu
             return Result<SavedVocabCardDto>.Failure(Error.Conflict("This word is already in your vocabulary."));
         }
 
-        ReviewItem review = ReviewItem.ScheduleVocabulary(card, DateOnly.FromDateTime(now.UtcDateTime));
+        ReviewItem review = ReviewItem.ScheduleVocabulary(card, LearnerTimeZone.DateAt(now, zone.Value));
         store.Add(card, review);
         return Result<SavedVocabCardDto>.Success(new SavedVocabCardDto(card.Id, review.Id, review.DueDate));
     }

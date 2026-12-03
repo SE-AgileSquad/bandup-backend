@@ -45,7 +45,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex02");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex02");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-02 passage");
 
@@ -74,7 +74,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex03");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex03");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-03 passage");
 
@@ -95,7 +95,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex04");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex04");
         Guid draftId = await ContentTestData.SeedDraftPassageAsync(factory.Services, user.Id, "EX-04 draft");
 
         using HttpRequestMessage draft = ContentTestData.Send(
@@ -112,8 +112,8 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser owner = await ContentTestData.RegisterAndLoginAsync(client, "ex05a");
-        ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(client, "ex05b");
+        ContentTestData.TestUser owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex05a");
+        ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex05b");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, owner.Id, "EX-05 passage");
         Guid attemptId = (await StartAsync(client, owner, passage.PassageId, HttpStatusCode.Created))
@@ -134,7 +134,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
         TestClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex06");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex06");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-06 passage");
         Guid attemptId = (await StartAsync(client, user, passage.PassageId, HttpStatusCode.Created))
@@ -160,7 +160,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex07");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex07");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-07 passage");
         Guid attemptId = (await StartAsync(client, user, passage.PassageId, HttpStatusCode.Created))
@@ -190,7 +190,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex08");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex08");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-08 passage");
         Guid attemptId = (await StartAsync(client, user, passage.PassageId, HttpStatusCode.Created))
@@ -214,7 +214,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex09");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex09");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-09 passage");
         ContentTestData.SeededPassage otherPassage =
@@ -239,7 +239,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
         TestClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex10");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex10");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-10 passage");
         Guid attemptId = (await StartAsync(client, user, passage.PassageId, HttpStatusCode.Created))
@@ -260,7 +260,7 @@ public sealed class ExamAttemptTests(BandUpTestEnvironment environment)
     {
         await using BandUpApiFactory factory = CreateFactory();
         using HttpClient client = ContentTestData.CreateClient(factory);
-        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(client, "ex11");
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex11");
         ContentTestData.SeededPassage passage =
             await ContentTestData.SeedPublishedPassageAsync(factory.Services, user.Id, "EX-11 passage");
 

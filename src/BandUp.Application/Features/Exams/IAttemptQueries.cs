@@ -10,11 +10,14 @@ namespace BandUp.Application.Features.Exams;
 /// </summary>
 public interface IAttemptQueries
 {
+    Task<AttemptDashboardSummaryDto> GetDashboardSummaryAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>
-    /// The title of the passage whatever its status, so the result of an old attempt still names
-    /// a passage that has since been archived. Null when the passage does not exist.
+    /// The exact passage version referenced by the attempt, including archived versions.
+    /// Result callers have already checked that the attempt belongs to the learner.
     /// </summary>
-    Task<string?> GetPassageTitleAsync(Guid passageId, CancellationToken cancellationToken);
+    Task<AttemptResultPassage> GetResultPassageAsync(Guid passageId, CancellationToken cancellationToken);
 
     /// <summary>
     /// The approved paraphrase pairs of the given questions, keyed by question. Draft pairs are
@@ -42,3 +45,5 @@ public interface IAttemptQueries
         DateTimeOffset now,
         CancellationToken cancellationToken);
 }
+
+public sealed record AttemptResultPassage(string Title, string Body, int Version);

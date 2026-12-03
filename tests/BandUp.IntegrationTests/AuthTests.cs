@@ -23,7 +23,7 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
 
     // AUTH-01: register happy path
     [Fact]
-    public async Task AUTH_01_Register_Returns_201_And_Creates_User_And_Credit_Account()
+    public async Task AUTH_01_Register_Returns_202_And_Verification_Creates_User_And_Credit_Account()
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
@@ -36,9 +36,8 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
             captchaToken = "fake-captcha-token",
         });
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Created);
-
-        JsonElement body = await ReadJsonAsync(response);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted);
+        JsonElement body = await RegistrationTestData.CompleteAsync(factory, client, response);
         body.GetProperty("id").GetGuid().ShouldNotBe(Guid.Empty);
         body.GetProperty("email").GetString().ShouldBe("auth01@example.com");
         body.GetProperty("displayName").GetString().ShouldBe("Auth One");
@@ -56,7 +55,7 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
 
-        await client.PostAsJsonAsync(RegisterUrl, new
+        using var start = await client.PostAsJsonAsync(RegisterUrl, new
         {
             email = "auth02@example.com",
             password = ValidPassword,
@@ -64,6 +63,8 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
             captchaToken = "fake-captcha-token",
         });
 
+        await RegistrationTestData.CompleteAsync(factory, client, start);
+        client.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         HttpResponseMessage second = await client.PostAsJsonAsync(RegisterUrl, new
         {
             email = "AUTH02@EXAMPLE.COM", // case-insensitive match via citext
@@ -80,7 +81,7 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
 
     // AUTH-02 race: two concurrent registrations with the same email
     [Fact]
-    public async Task AUTH_02_Concurrent_Register_With_Same_Email_Yields_One_201_And_One_409()
+    public async Task AUTH_02_Concurrent_Register_With_Same_Email_Yields_One_202_And_One_429()
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
@@ -103,8 +104,8 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
 
         HttpResponseMessage[] results = await Task.WhenAll(first, second);
 
-        int created = results.Count(r => r.StatusCode == HttpStatusCode.Created);
-        int conflict = results.Count(r => r.StatusCode == HttpStatusCode.Conflict);
+        int created = results.Count(r => r.StatusCode == HttpStatusCode.Accepted);
+        int conflict = results.Count(r => r.StatusCode == HttpStatusCode.TooManyRequests);
         int serverError = results.Count(r => (int)r.StatusCode >= 500);
 
         created.ShouldBe(1);
@@ -158,7 +159,7 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
 
     // AUTH-04: missing CAPTCHA token
     [Fact]
-    public async Task AUTH_04_Register_With_Missing_Captcha_Token_Returns_422_Captcha_Failed()
+    public async Task AUTH_04_Register_With_Missing_Captcha_Token_Returns_400_Validation_Error()
     {
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
@@ -171,10 +172,10 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
             captchaToken = (string?)null,
         });
 
-        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
 
         JsonElement body = await ReadJsonAsync(response);
-        body.GetProperty("code").GetString().ShouldBe("CAPTCHA_FAILED");
+        body.GetProperty("code").GetString().ShouldBe("VALIDATION_ERROR");
     }
 
     // AUTH-06: login happy path
@@ -185,13 +186,7 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
         using HttpClient client = factory.CreateClient();
 
         // Arrange: register a user first so the login has credentials to match.
-        await client.PostAsJsonAsync(RegisterUrl, new
-        {
-            email = "auth06@example.com",
-            password = ValidPassword,
-            displayName = "Auth Six",
-            captchaToken = "fake-captcha-token",
-        });
+        await RegistrationTestData.SeedExistingUserAsync(factory, "auth06@example.com", ValidPassword, "Auth Six");
 
         // Act
         HttpResponseMessage response = await client.PostAsJsonAsync(LoginUrl, new
@@ -245,13 +240,7 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
 
-        await client.PostAsJsonAsync(RegisterUrl, new
-        {
-            email = "auth07b@example.com",
-            password = ValidPassword,
-            displayName = "Auth Seven B",
-            captchaToken = "fake-captcha-token",
-        });
+        await RegistrationTestData.SeedExistingUserAsync(factory, "auth07b@example.com", ValidPassword, "Auth Seven B");
 
         HttpResponseMessage response = await client.PostAsJsonAsync(LoginUrl, new
         {
@@ -285,13 +274,7 @@ public sealed class AuthTests(BandUpTestEnvironment environment)
         await using BandUpApiFactory factory = new(environment);
         using HttpClient client = factory.CreateClient();
 
-        await client.PostAsJsonAsync(RegisterUrl, new
-        {
-            email = "auth08@example.com",
-            password = ValidPassword,
-            displayName = "Auth Eight",
-            captchaToken = "fake-captcha-token",
-        });
+        await RegistrationTestData.SeedExistingUserAsync(factory, "auth08@example.com", ValidPassword, "Auth Eight");
 
         HttpResponseMessage loginResponse = await client.PostAsJsonAsync(LoginUrl, new
         {

@@ -39,13 +39,9 @@ public sealed class OtpLoginHttpTests(BandUpTestEnvironment environment)
         });
         using HttpClient client = Client(factory, cookies: true, secure: secure);
         string email = $"otp-flow-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email, password = "Password123!", displayName = "OTP Learner", captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
-        using JsonDocument registered = JsonDocument.Parse(await registration.Content.ReadAsStringAsync());
-        Guid userId = registered.RootElement.GetProperty("id").GetGuid();
+        Guid registeredUserId = await RegistrationTestData.SeedExistingUserAsync(factory, email, "Password123!", "OTP Learner");
+
+        Guid userId = registeredUserId;
         int accounts;
         int entries;
         await using (BandUpDbContext before = Context())
@@ -214,10 +210,11 @@ public sealed class OtpLoginHttpTests(BandUpTestEnvironment environment)
         var seed = await SeedAsync(factory);
         await AddResetCodeAsync(factory, seed.User);
         using HttpClient client = Client(factory);
+        string resetToken = await RecoveryTestFlow.VerifyAsync(client, seed.User.Email, Code);
         Task<HttpResponseMessage> login = VerifyAsync(client, seed.User.Email, Code);
         Task<HttpResponseMessage> reset = client.PostAsJsonAsync("/api/auth/reset-password", new
         {
-            email = seed.User.Email, code = Code, newPassword = "NewPassword456!",
+            resetToken, newPassword = "NewPassword456!",
         });
         await Task.WhenAll(login, reset);
         using HttpResponseMessage loginResult = await login;
@@ -322,9 +319,10 @@ public sealed class OtpLoginHttpTests(BandUpTestEnvironment environment)
         var seed = await SeedAsync(factory);
         await AddResetCodeAsync(factory, seed.User);
         using HttpClient client = Client(factory);
+        string resetToken = await RecoveryTestFlow.VerifyAsync(client, seed.User.Email, Code);
         using HttpResponseMessage reset = await client.PostAsJsonAsync("/api/auth/reset-password", new
         {
-            email = seed.User.Email, code = Code, newPassword = "NewPassword456!",
+            resetToken, newPassword = "NewPassword456!",
         });
         reset.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         using HttpResponseMessage verify = await VerifyAsync(client, seed.User.Email, Code);

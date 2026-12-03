@@ -1,0 +1,26 @@
+{
+  "context": {
+    "generatedAt": "2026-11-29T20:30:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-11-30"
+  },
+  "period": {
+    "startDate": "2026-11-30",
+    "endDateExclusive": "2026-12-07"
+  },
+  "reviews": {
+    "state": "Ready",
+    "data": {
+      "dueCount": 1,
+      "reviewedThisWeek": 0,
+      "previewItems": [
+        {
+          "reviewId": "018fa525-5529-7770-8df2-b455acbf0ce5",
+          "word": "laid off",
+          "paraphrase": null,
+          "dueDate": "2026-11-28"
+        }
+      ]
+    }
+  }
+}

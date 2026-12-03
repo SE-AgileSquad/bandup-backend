@@ -21,6 +21,7 @@ public interface IRefreshTokenStore
 
     /// <summary>
     /// Requires an open Read Committed transaction. Serializes insertion with rotation and revocation.
+    /// A newly staged owner and its first session may be inserted together in that transaction.
     /// </summary>
     Task AddAsync(RefreshToken token, CancellationToken cancellationToken);
 
