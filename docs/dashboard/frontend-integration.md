@@ -1,8 +1,9 @@
 # Learner dashboard v1 frontend handoff
 
-The dashboard uses five authenticated reads and the existing Vocabulary due queue. All
-six operations appear in Swagger under the same access-cookie scheme. Start with the
-[API contract and JSON examples](contract.md).
+The Dashboard reads and Vocabulary due queue use the same access-cookie session. To test
+against the backend branch that contains these endpoints, follow the
+[local API and Swagger setup](../auth-local-setup.md#3-migrate-and-start-the-api). The
+[API contract](contract.md) links to JSON fixtures for client development.
 
 ## Load the page
 
@@ -15,11 +16,13 @@ previous learner's personalized dashboard and due queue from client state.
 | Request | UI fields |
 |---|---|
 | `GET /api/dashboard/summary` | `learner.displayName`, `writingCredits.balance`, `completedReadingAttempts`, `completedLessons`, `suggestedLesson`, `experienceState`, `capabilities` and `nextActions`. |
-| `GET /api/dashboard/reading-trend` | `latestEstimatedBand` and eight `points` ordered by `weekStart`. |
-| `GET /api/dashboard/reading-accuracy` | `accuracyPercent` and `byQuestionType` for the supplied `period`. |
-| `GET /api/dashboard/latest-reading` | Latest attempt, its score and up to three mistakes. |
-| `GET /api/dashboard/latest-writing` | `latestSubmission` status and the independently selected `latestSuccessfulFeedback`. |
-| `GET /api/vocabulary/reviews/due?page=1&pageSize=4` | `totalCount` for the count and `items` for the first four due cards. |
+| `GET /api/dashboard/reading-trend` | `readingTrend.data.latestEstimatedBand` and eight `points` ordered by `weekStart`. |
+| `GET /api/dashboard/reading-accuracy` | `readingAccuracy.data.accuracyPercent` and `byQuestionType` for the supplied `period`. |
+| `GET /api/dashboard/latest-reading` | `latestReading.data` contains the latest attempt, its score and up to three mistakes. |
+| `GET /api/dashboard/latest-writing` | `latestWriting.data.latestSubmission` status and the independently selected `latestSuccessfulFeedback`. |
+| `GET /api/dashboard/reviews` | `reviews.data.dueCount`, `reviewedThisWeek`, and `previewItems` for the review widgets when review history is available. |
+| `GET /api/dashboard/study-time` | `studyTime.data.totalSeconds` and daily `days` for this week's study chart. |
+| `GET /api/vocabulary/reviews/due?page=1&pageSize=4` | `totalCount` and `items` for the fallback due preview. The full practice screen uses the paginated queue. |
 
 Use the real credit balance for the dashboard and sidebar. The current frontend credit helper
 uses a mocked allowance or calls `/me/credits`. Use `writingCredits.balance` from the summary,
@@ -38,7 +41,7 @@ are instants that can be formatted for the learner.
 | `NewLearner` summary | Show onboarding actions and real zero counts. |
 | `Ready` widget | Render its data. A real 0% or zero balance is valid. |
 | `Empty` widget | Show a prompt for the next learning action. The response has `data: null`. |
-| `Unavailable` widget or false capability | Hide or explain the unavailable feature. Review history, paraphrase review and study time wait for later phases. The Writing acceptance flag controls new submissions. |
+| `Unavailable` widget or false capability | Hide or explain the unavailable feature. Use the existing due queue while review history is unavailable. The Writing acceptance flag controls new submissions. |
 | Failed widget request | Keep the other cards visible. Show a Retry action for that request with its `traceId` when available. |
 | HTTP 401 | Use the existing session-refresh flow. If the session cannot be restored, show sign-in and clear personalized data. |
 
@@ -75,8 +78,8 @@ Refresh the following reads after successful mutations.
 
 - Reading start refreshes the summary. Submit refreshes the summary and all three Reading widgets.
 - Lesson completion refreshes the lesson detail and summary.
-- Card save or review completion refreshes the due queue and summary. Use the same timezone
-  for the POST and subsequent GET.
+- Card save or review completion refreshes the due queue, reviews widget, and summary. Use
+  the same timezone for the POST and subsequent GET.
 - Writing acceptance or terminal settlement refreshes latest Writing and the credit balance.
   Refresh the summary if the dashboard is the balance source. Use the existing Writing status
   resource to poll a pending submission when needed.
@@ -96,6 +99,58 @@ and `X-Requested-With: bandup` through the cookie-aware client. A successful res
 the timestamp, including after a retry. Refresh the detail and summary to show the new
 completion state, the lifetime count and the next suggestion. Clear the personalized lesson
 detail along with the dashboard when the learner changes or signs out.
+
+## Today's review and weekly count
+
+The dashboard route is available now. Until Vocabulary registers the live projection,
+`capabilities.reviewHistory` is false and the route returns `Unavailable` with
+`TRACKING_NOT_IMPLEMENTED`. Use the paginated Vocabulary queue for **Today's review**
+and **Due today**, and hide **Cards reviewed this week** until history is available.
+The [ready](examples/reviews-ready.json), [empty](examples/reviews-empty.json), and
+[unavailable](examples/reviews-unavailable.json) fixtures let you build all three states now.
+
+When `capabilities.reviewHistory` is true, use `GET /api/dashboard/reviews` as the source for
+**Today's review**, **Due today**, and **Cards reviewed this week**. Use `dueCount` for both
+due counts, `previewItems` for the short list, and `reviewedThisWeek` for the weekly card.
+Show the paraphrase on a preview item when present. **Start review** opens the existing
+Vocabulary practice queue. Its `items[].id` is the same kind of ID as a dashboard preview's
+`reviewId`. Use it in `POST /api/vocabulary/reviews/{reviewId}/complete` with
+`{"isCorrect":true}` or `{"isCorrect":false}`.
+
+When the widget is `Empty`, both counts are zero. When it's `Ready` with zero due, still show
+the weekly total and an empty due list. Retry an HTTP error on the reviews request independently.
+
+The live weekly count, saving an approved pair as a card, and idempotent review completion
+depend on the upcoming Vocabulary work. For joint acceptance after Vocabulary is connected,
+save the same approved pair twice and
+confirm it creates one card. Make it due, complete its review, then retry with the original
+`Idempotency-Key`. Refresh the queue and reviews widget. Verify that the due count dropped
+by one and the weekly count increased by one.
+
+## Active study time
+
+Start tracking in an active Reading, Lesson, or Vocabulary practice screen. Create a fresh
+session UUID and send `POST /api/dashboard/study-activity` roughly every 15 seconds while
+the screen is visible, focused, and recently used. Stop after 60 seconds without interaction,
+on blur, or when leaving the screen. Start a new session when practice resumes.
+
+Send `Content-Type: application/json` and `X-Requested-With: bandup` through the cookie-aware client.
+
+```json
+{"sessionId":"018fa525-5529-7770-8df2-b455acbf0ce5","sequence":1,"area":"Reading"}
+```
+
+Use `Reading`, `Lesson`, or `Vocabulary` for `area`. Increment `sequence` for each heartbeat
+and reuse the same value if that request is retried. Expect `204`. The first heartbeat
+establishes a starting point. The next timely heartbeat records the elapsed interval.
+
+Read `GET /api/dashboard/study-time` with the learner's timezone and refetch after returning
+from practice. Render the chart from `studyTime.data.days` and its total from
+`studyTime.data.totalSeconds` when `Ready`. Use an empty state when `Empty`. Apply the API
+migration before testing. Both endpoints work for integration testing while the summary
+capability is false. Once the frontend sends activity and the chart has been verified,
+set `Features__StudyTimeTrackingEnabled=true` in the API deployment to advertise the
+capability. See the [weekly chart fixture](examples/study-time.json).
 
 ## First-release acceptance
 

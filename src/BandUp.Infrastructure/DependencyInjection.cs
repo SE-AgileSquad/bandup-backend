@@ -216,8 +216,12 @@ public static class DependencyInjection
                 "The queue timeout must be at least one PostgreSQL microsecond.").ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<WritingAcceptanceSettings>>().Value);
         services.AddScoped<IAdminDashboardQueries, AdminDashboardQueries>();
-        services.AddScoped(provider => new DashboardFeatures(
-            provider.GetRequiredService<IConfiguration>().GetValue<bool>("Features:WritingSubmissionEnabled")));
+        services.AddScoped(provider =>
+        {
+            IConfiguration settings = provider.GetRequiredService<IConfiguration>();
+            return new DashboardFeatures(settings.GetValue<bool>("Features:WritingSubmissionEnabled"),
+                settings.GetValue<bool>("Features:StudyTimeTrackingEnabled"));
+        });
         services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
         services.AddScoped<IPasswordResetChallengeStore, EfPasswordResetChallengeStore>();
         services.AddScoped<IPasswordResetTokenStore, EfPasswordResetTokenStore>();
@@ -232,6 +236,7 @@ public static class DependencyInjection
         services.AddScoped<IReadingQueries, ReadingQueries>();
         services.AddScoped<ILessonQueries, LessonQueries>();
         services.AddScoped<ILessonProgressStore, EfLessonProgressStore>();
+        services.AddScoped<IStudyActivityStore, EfStudyActivityStore>();
 
         return services;
     }

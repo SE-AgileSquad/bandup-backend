@@ -257,11 +257,13 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
         Assert.Equal(0, (await SummaryAsync(zeroClient)).WritingCredits.Balance);
     }
 
-    private BandUpApiFactory Factory(bool writingEnabled = false, Action<IServiceCollection>? configure = null) => new(environment,
+    private BandUpApiFactory Factory(bool writingEnabled = false, Action<IServiceCollection>? configure = null,
+        bool studyTimeEnabled = false) => new(environment,
         overrides: new()
         {
             ["ConnectionStrings:Default"] = _connectionString,
             ["Features:WritingSubmissionEnabled"] = writingEnabled.ToString(),
+            ["Features:StudyTimeTrackingEnabled"] = studyTimeEnabled.ToString(),
         }, configureServices: services =>
         {
             services.RemoveAll<TimeProvider>();

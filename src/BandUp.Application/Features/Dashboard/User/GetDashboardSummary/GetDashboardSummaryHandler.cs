@@ -19,7 +19,8 @@ public sealed class GetDashboardSummaryHandler(
     IReadingQueries reading,
     IVocabularyStore vocabulary,
     IWritingSubmissionQueries writing,
-    DashboardFeatures features) : IQueryHandler<GetDashboardSummaryQuery, DashboardSummaryDto>
+    DashboardFeatures features,
+    IVocabularyDashboardQueries? vocabularyReviews = null) : IQueryHandler<GetDashboardSummaryQuery, DashboardSummaryDto>
 {
     public async Task<Result<DashboardSummaryDto>> HandleAsync(
         GetDashboardSummaryQuery query, CancellationToken cancellationToken)
@@ -77,7 +78,7 @@ public sealed class GetDashboardSummaryHandler(
             exams.CompletedAttempts,
             progress.CompletedLessons,
             hasActivity ? DashboardExperienceState.Active : DashboardExperienceState.NewLearner,
-            new(true, false, false, false, features.WritingSubmissionEnabled),
+            new(true, vocabularyReviews is not null, features.StudyTimeTrackingEnabled, false, features.WritingSubmissionEnabled),
             actions,
             suggestedLesson));
     }

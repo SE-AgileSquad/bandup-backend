@@ -16,7 +16,7 @@ public sealed partial class UserDashboardTests
         Assert.Equal("bu_at", session.GetProperty("name").GetString());
 
         string[] routes = [Url, .. ReadingWidgets.Select(widget => "/api/dashboard/" + widget),
-            "/api/dashboard/latest-writing", VocabularyDue];
+            "/api/dashboard/latest-writing", ReviewsUrl, StudyTimeUrl, VocabularyDue];
         foreach (string route in routes)
         {
             JsonElement operation = paths.GetProperty(route).GetProperty("get");

@@ -5,6 +5,7 @@ using BandUp.Application.Common;
 using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Dashboard.User.GetDashboardSummary;
 using BandUp.Application.Features.Exams.CloseDueAttempts;
+using BandUp.Application.Features.Learning;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BandUp.Api.Endpoints.Dashboard;
@@ -18,6 +19,20 @@ public sealed class DashboardEndpoints : IEndpointGroup
     {
         Describe<DashboardSummaryDto>(endpoints.MapGet("/summary", SummaryAsync),
             "Dashboard_GetSummary", "Read the signed-in learner's overview and next actions.");
+        Describe<DashboardReviewsResponse>(endpoints.MapGet("/reviews", ReviewsAsync),
+            "Dashboard_GetReviews", "Read due Vocabulary cards and this week's completed reviews.");
+        Describe<DashboardStudyTimeResponse>(endpoints.MapGet("/study-time", StudyTimeAsync),
+            "Dashboard_GetStudyTime", "Read active study time for the learner's current week.");
+        endpoints.MapPost("/study-activity", RecordStudyActivityAsync)
+            .WithName("Dashboard_RecordStudyActivity")
+            .WithTags("Dashboard")
+            .WithSummary("Record a study activity heartbeat.")
+            .WithMetadata(new PrivateLearnerResponse())
+            .RequireAuthorization()
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status409Conflict);
         Describe<DashboardReadingTrendResponse>(endpoints.MapGet("/reading-trend", TrendAsync),
             "Dashboard_GetReadingTrend", "Read the latest estimated band and eight weekly Reading results.");
         Describe<DashboardReadingAccuracyResponse>(endpoints.MapGet("/reading-accuracy", AccuracyAsync),
@@ -51,6 +66,23 @@ public sealed class DashboardEndpoints : IEndpointGroup
         [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
         ReadAsync<GetDashboardReadingTrendQuery, DashboardReadingTrendResponse>(timeZone, dispatcher, clock, http,
             calendar => new(calendar), ct);
+
+    private static Task<IResult> ReviewsAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        ReadAsync<GetDashboardReviewsQuery, DashboardReviewsResponse>(timeZone, dispatcher, clock, http,
+            calendar => new(calendar), ct, closeDueAttempts: false);
+
+    private static Task<IResult> StudyTimeAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+        ReadAsync<GetDashboardStudyTimeQuery, DashboardStudyTimeResponse>(timeZone, dispatcher, clock, http,
+            calendar => new(calendar), ct, closeDueAttempts: false);
+
+    private static async Task<IResult> RecordStudyActivityAsync(
+        RecordStudyActivityCommand command, IDispatcher dispatcher, HttpContext http, CancellationToken ct)
+    {
+        Result<bool> result = await dispatcher.SendAsync<RecordStudyActivityCommand, bool>(command, ct);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem(http);
+    }
 
     private static Task<IResult> AccuracyAsync(
         [FromQuery] string? timeZone, IDispatcher dispatcher, TimeProvider clock, HttpContext http, CancellationToken ct) =>

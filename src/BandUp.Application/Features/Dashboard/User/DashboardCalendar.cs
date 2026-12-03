@@ -18,13 +18,22 @@ public sealed class DashboardCalendar
     public DashboardDateRangeDto AccuracyPeriod =>
         new(Context.Today.AddDays(1 - DashboardMetricRules.AccuracyDays), Context.Today.AddDays(1));
 
-    public DashboardDateRangeDto TrendPeriod
+    public DashboardDateRangeDto CurrentWeek
     {
         get
         {
             int daysSinceMonday = ((int)Context.Today.DayOfWeek + 6) % 7;
             DateOnly monday = Context.Today.AddDays(-daysSinceMonday);
-            return new(monday.AddDays(-7 * (DashboardMetricRules.TrendWeeks - 1)), monday.AddDays(7));
+            return new(monday, monday.AddDays(7));
+        }
+    }
+
+    public DashboardDateRangeDto TrendPeriod
+    {
+        get
+        {
+            DashboardDateRangeDto week = CurrentWeek;
+            return new(week.StartDate.AddDays(-7 * (DashboardMetricRules.TrendWeeks - 1)), week.EndDateExclusive);
         }
     }
 
@@ -42,10 +51,10 @@ public sealed class DashboardCalendar
             throw new ArgumentException("The end date must follow the start date.", nameof(range));
         }
 
-        return (StartOfDayUtc(range.StartDate), StartOfDayUtc(range.EndDateExclusive));
+        return (UtcDayStart(range.StartDate), UtcDayStart(range.EndDateExclusive));
     }
 
-    private DateTimeOffset StartOfDayUtc(DateOnly date)
+    public DateTimeOffset UtcDayStart(DateOnly date)
     {
         DateTime local = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         // Some zones change clocks at midnight rather than later in the morning.

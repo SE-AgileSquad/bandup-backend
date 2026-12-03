@@ -853,9 +853,9 @@ namespace BandUp.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("registration_secrets_check", "((consumed_at IS NOT NULL OR invalidated_at IS NOT NULL) AND password_hash IS NULL AND code_mac IS NULL) OR (consumed_at IS NULL AND invalidated_at IS NULL AND password_hash IS NOT NULL AND code_mac IS NOT NULL AND length(password_hash) > 0 AND code_mac ~ '^[0-9a-f]{64}$')");
 
-                            t.HasCheckConstraint("registration_terminal_times_check", "(consumed_at IS NULL OR consumed_at <= updated_at) AND (invalidated_at IS NULL OR (invalidated_at >= created_at AND invalidated_at <= updated_at))");
-
                             t.HasCheckConstraint("registration_state_check", "(consumed_at IS NULL AND user_id IS NULL) OR (consumed_at IS NOT NULL AND user_id IS NOT NULL AND consumed_at >= code_issued_at AND consumed_at < code_expires_at AND failed_attempts < 5 AND invalidated_at IS NULL)");
+
+                            t.HasCheckConstraint("registration_terminal_times_check", "(consumed_at IS NULL OR consumed_at <= updated_at) AND (invalidated_at IS NULL OR (invalidated_at >= created_at AND invalidated_at <= updated_at))");
 
                             t.HasCheckConstraint("registration_text_check", "length(btrim(email::text)) > 0 AND email::text = btrim(email::text) AND length(btrim(display_name)) > 0");
 
@@ -1117,6 +1117,50 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_lesson_progress_user_id_lesson_id");
 
                     b.ToTable("lesson_progress", "learning");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Learning.StudyActivityHeartbeat", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<DateTimeOffset?>("ActiveFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("active_from");
+
+                    b.Property<string>("Area")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("area");
+
+                    b.Property<DateTimeOffset>("ObservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("observed_at");
+
+                    b.HasKey("UserId", "SessionId", "Sequence")
+                        .HasName("pk_study_activity_heartbeats");
+
+                    b.HasIndex("UserId", "ObservedAt")
+                        .HasDatabaseName("ix_study_activity_heartbeats_user_id_observed_at")
+                        .HasFilter("active_from IS NOT NULL");
+
+                    b.ToTable("study_activity_heartbeats", "learning", t =>
+                        {
+                            t.HasCheckConstraint("study_activity_heartbeats_area_check", "area IN ('Reading', 'Lesson', 'Vocabulary')");
+
+                            t.HasCheckConstraint("study_activity_interval_check", "active_from IS NULL OR active_from < observed_at");
+
+                            t.HasCheckConstraint("study_activity_sequence_check", "sequence > 0");
+                        });
                 });
 
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphrasePair", b =>
@@ -1659,6 +1703,16 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_lesson_progress_users_user_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Learning.StudyActivityHeartbeat", b =>
+                {
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_study_activity_heartbeats_users_user_id");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphrasePair", b =>

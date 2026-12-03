@@ -29,7 +29,7 @@ internal sealed class DashboardOpenApiFilter : IOperationFilter
             timeZone.Description = "Learner's IANA timezone, for example Asia/Tehran. Omit it for UTC.";
         }
 
-        if (context.ApiDescription.HttpMethod == HttpMethods.Put && operation.RequestBody is null)
+        if (context.ApiDescription.HttpMethod is "PUT" or "POST")
         {
             operation.Parameters ??= [];
             operation.Parameters.Add(new OpenApiParameter
@@ -38,7 +38,7 @@ internal sealed class DashboardOpenApiFilter : IOperationFilter
                 Description = "Send bandup to satisfy the cookie-session CSRF check.",
                 Schema = new OpenApiSchema { Type = JsonSchemaType.String },
             });
-            operation.RequestBody = new OpenApiRequestBody
+            operation.RequestBody ??= new OpenApiRequestBody
             {
                 Required = true,
                 Content = new Dictionary<string, OpenApiMediaType>

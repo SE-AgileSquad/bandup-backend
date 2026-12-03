@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using BandUp.Application.Features.Exams;
+using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Writing;
 using BandUp.Domain.Content;
 using BandUp.Domain.Writing;
@@ -76,6 +77,11 @@ public sealed record DashboardSummaryDto(
     DashboardCapabilitiesDto Capabilities,
     IReadOnlyList<DashboardNextActionDto> NextActions,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DashboardSuggestedLessonDto? SuggestedLesson);
+
+public sealed record DashboardReviewsResponse(
+    DashboardContextDto Context,
+    DashboardDateRangeDto Period,
+    DashboardWidgetDto<VocabularyDashboardReviewsDto> Reviews);
 
 public sealed record DashboardReadingTrendResponse(
     DashboardContextDto Context,

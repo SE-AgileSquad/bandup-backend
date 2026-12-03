@@ -10,12 +10,15 @@ Phase 4 implements the latest Writing widget and learner-local Vocabulary review
 Phase 5 verifies the published examples against HTTP responses, documents the authenticated
 reads in OpenAPI and provides the [frontend handoff](frontend-integration.md).
 Phase 6 records lesson completion and adds a Suggested Lesson to the summary.
+Phase 7 adds the dashboard reviews endpoint and its Application read contract. Live review
+statistics become available when Vocabulary registers its read projection.
+Phase 8 adds active study tracking and weekly study-time totals.
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
 learner's IANA timezone with UTC fallback. The first release is phases 1–5. Phase 6 adds lesson
 completion and recommendations. Review history and vocabulary cards with optional paraphrases
-follow in phase 7. Active study time is planned for phase 8.
+follow in phase 7.
 
 Existing sources are authenticated Identity, Billing credit accounts, submitted Reading
 attempts, published Lessons, Vocabulary review state and persisted Writing submissions/results.
@@ -36,6 +39,8 @@ not an empty dashboard. Invalid parameters are 400 VALIDATION_ERROR. Unexpected 
 | GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | Implemented in phase 3 |
 | GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | Implemented in phase 3 |
 | GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | Implemented in phase 4 |
+| GET /api/dashboard/reviews | DashboardReviewsResponse | Dashboard implemented in phase 7. Live data requires the Vocabulary projection. |
+| GET /api/dashboard/study-time | DashboardStudyTimeResponse | Implemented in phase 8 |
 
 Each accepts optional `timeZone`, for example `?timeZone=Asia%2FTehran`. The browser obtains its
 IANA ID from `Intl.DateTimeFormat().resolvedOptions().timeZone`. Supply the same zone to all
@@ -45,8 +50,8 @@ All Dashboard routes reject duplicate timeZone values and unknown query paramete
 Authorization and parameter validation run before any deadline finalization. No-store also covers
 400, 401 and 500 responses. Dashboard GETs require neither a JSON body nor a CSRF header.
 
-Use GET /api/vocabulary/reviews/due for its paginated total and preview. Pass the same timeZone
-as the dashboard summary, so the count and ReviewVocabulary action agree.
+Use GET /api/vocabulary/reviews/due for the paginated practice queue and for the due count
+and preview while the reviews widget is unavailable. Pass the same timeZone to all requests.
 Existing Reading result and Writing status/result routes remain the full-detail destinations.
 
 ## Common context and calendar
@@ -102,13 +107,16 @@ refers to the latest submitted result only when that result has mistakes; an old
 not resurfaced after a newer perfect result. The existing attempt and result routes remain
 available for archived passages. StartReading also selects published content.
 
-The vocabulary action and due-list share the same owner, date and due-item selection rules.
-The summary offers a ReviewVocabulary action when at least one card is due. Read the total from
-the due-list endpoint.
+The vocabulary action, due list and reviews widget use the same owner, date and due-item
+selection rules. The summary offers a ReviewVocabulary action when at least one card is due
+and the action fits the existing priority.
 
 Capabilities describe actual implemented workflows. Phase 6 sets `lessonProgressTracking` to
-true. The review history, study time and paraphrase review capabilities remain false. Hide
-unsupported metrics.
+true. Phase 7 sets `reviewHistory` when the Vocabulary projection is registered.
+`paraphraseReviews` stays false because this phase uses one Vocabulary queue.
+Phase 8 exposes the study APIs. `studyTimeTracking` follows
+`Features:StudyTimeTrackingEnabled`, which defaults to false until frontend integration is verified.
+Both study APIs are available for integration testing regardless of this summary flag.
 writingSubmissionEnabled reflects Features:WritingSubmissionEnabled only: it is not proof the
 evaluation consumer is operational, and does not disable reading historical feedback.
 
@@ -158,6 +166,60 @@ The first release represents deferred features through capabilities, not fake wi
 For example, [summary-active.json](examples/summary-active.json) can succeed while the separate
 trend request returns [reading-trend-error.json](examples/reading-trend-error.json). This is a
 contract example, not a frontend implementation or proof that an endpoint has been exercised.
+
+## Vocabulary review widget
+
+`GET /api/dashboard/reviews?timeZone=Asia%2FTehran` uses the signed-in learner and the common
+dashboard timezone rules. It returns `context`, the current local Monday–Sunday `period`
+(next Monday is `endDateExclusive`), and the `reviews` widget.
+
+| State | Response |
+|---|---|
+| `Ready` | `data` contains `dueCount`, `reviewedThisWeek`, and `previewItems`. Either count can be positive. When only the weekly count is positive, `previewItems` is `[]`. |
+| `Empty` | Both counts are zero and `data` is `null`. |
+| `Unavailable` | The Vocabulary projection is absent. `data` is `null` and `reasonCode` is `TRACKING_NOT_IMPLEMENTED`. |
+
+`dueCount` includes overdue vocabulary cards. Each preview item has `reviewId`, `word`,
+nullable `paraphrase`, and `dueDate`. `reviewedThisWeek` counts completed Vocabulary review
+events, including correct and incorrect answers and genuine repeat reviews, from local Monday
+midnight through `context.generatedAt`, inclusive. Counts begin when Vocabulary records events.
+
+Dashboard calls `IVocabularyDashboardQueries.GetReviewsAsync` with the learner ID, local date,
+UTC week start, UTC cutoff, and a preview limit of four. Vocabulary owns the production
+implementation and service registration. Use its existing due eligibility for the queue,
+summary and projection. Return the due count and preview from the same snapshot, ordered
+for the preview by due date then review ID. The summary uses the existing Vocabulary activity
+read so review-history query failures stay isolated to the widget.
+
+See the [ready](examples/reviews-ready.json), [empty](examples/reviews-empty.json), and
+[unavailable](examples/reviews-unavailable.json) response examples.
+
+## Active study time
+
+`POST /api/dashboard/study-activity` accepts a JSON heartbeat from the signed-in learner.
+Use `Content-Type: application/json` and `X-Requested-With: bandup`.
+
+```json
+{"sessionId":"018fa525-5529-7770-8df2-b455acbf0ce5","sequence":1,"area":"Reading"}
+```
+
+Use a new UUID for each continuous foreground session and increment the sequence on each
+heartbeat. The supported areas are `Reading`, `Lesson`, and `Vocabulary`. The server returns
+`204` for accepted signals and replays. The first heartbeat establishes a starting point.
+Consecutive signals in the same session credit the elapsed server time when they arrive
+5–25 seconds apart. A sequence gap or longer delay establishes a new starting point.
+Reusing a session ID with a different area returns `409`.
+
+`GET /api/dashboard/study-time?timeZone=Asia%2FTehran` returns the current local Monday–Sunday
+week and a `studyTime` widget. When `Ready`, it returns `totalSeconds` and seven ordered
+`days` with `date` and `seconds`. Overlapping intervals are merged across tabs and areas.
+Split intervals at learner-local midnight and sum whole daily seconds for the weekly total.
+With zero seconds, return `Empty` and `data: null`. Counts begin when tracking is enabled.
+Both routes return `Cache-Control: no-store`. [Study-time example](examples/study-time.json)
+
+In Swagger, sign in and send a heartbeat with sequence 1. Send sequence 2 with the same
+session and area roughly 15 seconds later. Read the study-time widget, replay sequence 2,
+and verify the total stays the same.
 
 ## Reading metrics and review
 
@@ -338,6 +400,7 @@ Phase 4 uses the existing configuration and schema.
 | GET /api/vocabulary/reviews/due | Optional timeZone, page and pageSize. Use page=1 and pageSize=4 for a four-item preview. totalCount counts all due cards, including overdue ones. |
 | POST /api/vocabulary/reviews/{reviewId}/complete | Optional query timeZone. JSON body `{"isCorrect":true}`. An early review returns 409. |
 | GET /api/dashboard/summary | Optional timeZone. Check nextActions for ReviewVocabulary when a card is due and the action fits the existing priority. |
+| GET /api/dashboard/reviews | Optional timeZone. Check the local week and widget state. The route returns Unavailable until the Vocabulary projection is registered. |
 | GET /api/dashboard/latest-writing | Optional timeZone. No body. Check latestSubmission and latestSuccessfulFeedback independently. |
 
 Omitting timeZone uses UTC. Blank, repeated or invalid values return 400 VALIDATION_ERROR.
