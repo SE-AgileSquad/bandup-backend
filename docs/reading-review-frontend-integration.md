@@ -34,6 +34,13 @@ Use the signed-in learner's HTTP-only access cookie. Send browser requests with 
 
 The result includes `passageBody` and `passageVersion` for its exact `passageId`, including after that version is archived or superseded. The response includes the approved explanation and either an evidence sentence or the information missing from the passage for a Not Given key. `relatedLessonId` points to the current published default lesson for the question type on incorrect or unanswered rows when mapped. Lesson recommendations and approved paraphrase pairs can change between reads.
 
+Each approved paraphrase pair now includes a stable `id` alongside `sourceSentence` and
+`equivalentSentence`. Show Save on these pairs even when evidenceSentence is absent.
+Send `POST /api/vocabulary/cards` with `{ "sourceParaphrasePairId": "…" }`; the server copies
+the approved expression, paraphrase and exact passage body after checking the learner's
+submitted-result access. Repeated saves reuse the card and preserve its review schedule.
+See [Vocabulary integration](vocabulary-frontend-integration.md) for request and retry details.
+
 ### Frontend responsibilities
 
 - Render the timer from the server timestamps. Keep unsent changes through transient errors, confirm the number of unanswered questions, and lock inputs during Submit. Display the three TFNG options and the Sentence Completion word count or warning required by the UI.

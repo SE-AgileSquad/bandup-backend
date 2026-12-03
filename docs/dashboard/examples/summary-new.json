@@ -14,7 +14,7 @@
   "experienceState": "NewLearner",
   "capabilities": {
     "lessonProgressTracking": true,
-    "reviewHistory": false,
+    "reviewHistory": true,
     "studyTimeTracking": false,
     "paraphraseReviews": false,
     "writingSubmissionEnabled": false

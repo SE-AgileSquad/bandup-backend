@@ -55,6 +55,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public DbSet<VocabCard> VocabCards => Set<VocabCard>();
 
     public DbSet<ReviewItem> ReviewItems => Set<ReviewItem>();
+    public DbSet<ReviewEvent> ReviewEvents => Set<ReviewEvent>();
 
     public DbSet<Attempt> Attempts => Set<Attempt>();
 

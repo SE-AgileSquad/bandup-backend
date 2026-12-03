@@ -184,12 +184,22 @@ nullable `paraphrase`, and `dueDate`. `reviewedThisWeek` counts completed Vocabu
 events, including correct and incorrect answers and genuine repeat reviews, from local Monday
 midnight through `context.generatedAt`, inclusive. Counts begin when Vocabulary records events.
 
+The live Vocabulary implementation is registered in DI, so summary capabilities.reviewHistory
+is true. The Unavailable fallback is retained for a deployment that omits that registration.
 Dashboard calls `IVocabularyDashboardQueries.GetReviewsAsync` with the learner ID, local date,
 UTC week start, UTC cutoff, and a preview limit of four. Vocabulary owns the production
 implementation and service registration. Use its existing due eligibility for the queue,
 summary and projection. Return the due count and preview from the same snapshot, ordered
 for the preview by due date then review ID. The summary uses the existing Vocabulary activity
 read so review-history query failures stay isolated to the widget.
+
+Vocabulary stores one immutable ReviewEvent per successful completion in the same transaction
+as the schedule update. Replayed Idempotency-Key requests create no additional event.
+There is no historical backfill from LastReviewedAt: one timestamp cannot reconstruct the
+number of prior completions. A history-only Ready response has previewItems `[]`, never null;
+see [reviews-ready-history-only.json](examples/reviews-ready-history-only.json).
+The analogous perfect Reading result remains Ready with mistakes `[]`, as shown in
+[latest-reading-perfect.json](examples/latest-reading-perfect.json).
 
 See the [ready](examples/reviews-ready.json), [empty](examples/reviews-empty.json), and
 [unavailable](examples/reviews-unavailable.json) response examples.
