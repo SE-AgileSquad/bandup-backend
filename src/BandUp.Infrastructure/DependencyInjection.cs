@@ -4,6 +4,7 @@ using BandUp.Application.Features.Content.Admin;
 using BandUp.Application.Features.Learning.Admin;
 using BandUp.Application.Features.Billing;
 using BandUp.Application.Features.Dashboard.Admin;
+using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Exams;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
@@ -235,6 +236,12 @@ public static class DependencyInjection
                 "The queue timeout must be at least one PostgreSQL microsecond.").ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<WritingAcceptanceSettings>>().Value);
         services.AddScoped<IAdminDashboardQueries, AdminDashboardQueries>();
+        services.AddScoped(provider =>
+        {
+            IConfiguration settings = provider.GetRequiredService<IConfiguration>();
+            return new DashboardFeatures(settings.GetValue<bool>("Features:WritingSubmissionEnabled"),
+                settings.GetValue<bool>("Features:StudyTimeTrackingEnabled"));
+        });
         services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
         services.AddScoped<IPasswordResetChallengeStore, EfPasswordResetChallengeStore>();
         services.AddScoped<IPasswordResetTokenStore, EfPasswordResetTokenStore>();
@@ -245,8 +252,11 @@ public static class DependencyInjection
         services.AddScoped<IAttemptRepository, EfAttemptRepository>();
         services.AddScoped<IAnswerKeyQueries, AnswerKeyQueries>();
         services.AddScoped<IAttemptQueries, AttemptQueries>();
+        services.AddScoped<IExamDashboardQueries, ExamDashboardQueries>();
         services.AddScoped<IReadingQueries, ReadingQueries>();
         services.AddScoped<ILessonQueries, LessonQueries>();
+        services.AddScoped<ILessonProgressStore, EfLessonProgressStore>();
+        services.AddScoped<IStudyActivityStore, EfStudyActivityStore>();
 
         return services;
     }

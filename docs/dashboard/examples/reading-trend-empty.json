@@ -1,0 +1,9 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "period": { "startDate": "2026-10-12", "endDateExclusive": "2026-12-07" },
+  "readingTrend": { "state": "Empty", "data": null }
+}

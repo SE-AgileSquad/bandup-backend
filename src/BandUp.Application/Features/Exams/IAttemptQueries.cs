@@ -10,6 +10,9 @@ namespace BandUp.Application.Features.Exams;
 /// </summary>
 public interface IAttemptQueries
 {
+    Task<AttemptDashboardSummaryDto> GetDashboardSummaryAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
+
     /// <summary>
     /// The exact passage version referenced by the attempt, including archived versions.
     /// Result callers have already checked that the attempt belongs to the learner.

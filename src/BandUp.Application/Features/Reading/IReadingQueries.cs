@@ -8,6 +8,8 @@ namespace BandUp.Application.Features.Reading;
 /// </summary>
 public interface IReadingQueries
 {
+    Task<PassageSummaryDto?> FindRecommendedPassageAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
     Task<PagedResult<PassageSummaryDto>> ListPublishedPassagesAsync(
         PageRequest page,
         CancellationToken cancellationToken);
