@@ -1,0 +1,31 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "learner": {
+    "id": "018fa525-5529-7770-8df2-b455acbf0ce1",
+    "displayName": "Learner"
+  },
+  "writingCredits": { "balance": 2 },
+  "completedReadingAttempts": 3,
+  "completedLessons": 0,
+  "experienceState": "Active",
+  "capabilities": {
+    "lessonProgressTracking": true,
+    "reviewHistory": false,
+    "studyTimeTracking": false,
+    "paraphraseReviews": false,
+    "writingSubmissionEnabled": false
+  },
+  "nextActions": [
+    { "kind": "ReviewVocabulary", "title": "Review due vocabulary" },
+    {
+      "kind": "ReviewReadingResult",
+      "title": "Review your latest reading result",
+      "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce4"
+    }
+  ],
+  "suggestedLesson": null
+}

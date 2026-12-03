@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BandUp.Domain.Content;
 
 namespace BandUp.Application.Features.Learning;
@@ -8,4 +9,8 @@ public sealed record LessonDto(
     string Body,
     QuestionType QuestionType,
     int SortOrder,
-    IReadOnlyList<LessonExampleDto> Examples);
+    IReadOnlyList<LessonExampleDto> Examples,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DateTimeOffset? CompletedAt)
+{
+    public bool IsCompleted => CompletedAt.HasValue;
+}

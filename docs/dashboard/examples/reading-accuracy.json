@@ -1,0 +1,30 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "period": { "startDate": "2026-11-02", "endDateExclusive": "2026-12-02" },
+  "readingAccuracy": {
+    "state": "Ready",
+    "data": {
+      "correctAnswers": 9,
+      "totalQuestions": 12,
+      "accuracyPercent": 75,
+      "byQuestionType": [
+        {
+          "questionType": "TrueFalseNotGiven",
+          "correctAnswers": 5,
+          "totalQuestions": 8,
+          "accuracyPercent": 62.5
+        },
+        {
+          "questionType": "SentenceCompletion",
+          "correctAnswers": 4,
+          "totalQuestions": 4,
+          "accuracyPercent": 100
+        }
+      ]
+    }
+  }
+}

@@ -23,7 +23,8 @@ public static class WritingTelemetryBoundary
     {
         string? path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url?.Split('?', '#')[0];
         return path is not null && (path.Equals("/api/writing", StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWith("/api/writing/", StringComparison.OrdinalIgnoreCase));
+            path.StartsWith("/api/writing/", StringComparison.OrdinalIgnoreCase) ||
+            path.TrimEnd('/').Equals("/api/dashboard/latest-writing", StringComparison.OrdinalIgnoreCase));
     }
 
     private sealed class Restore(bool previous) : IDisposable

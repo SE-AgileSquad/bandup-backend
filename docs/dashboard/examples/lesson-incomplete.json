@@ -1,0 +1,16 @@
+{
+  "id": "018fa525-5529-7770-8df2-b455acbf0ce2",
+  "title": "True, False and Not Given",
+  "body": "Compare the claim to the information stated in the passage.",
+  "questionType": "TrueFalseNotGiven",
+  "sortOrder": 1,
+  "examples": [
+    {
+      "evidenceSentence": "The project ended in April.",
+      "paraphrase": "April was the final month of the project.",
+      "sortOrder": 1
+    }
+  ],
+  "completedAt": null,
+  "isCompleted": false
+}

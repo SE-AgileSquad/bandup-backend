@@ -11,6 +11,15 @@ namespace BandUp.Infrastructure.Persistence.Queries.Reading;
 /// </summary>
 internal sealed class ReadingQueries(BandUpDbContext context) : IReadingQueries
 {
+    public Task<PassageSummaryDto?> FindRecommendedPassageAsync(DateTimeOffset now, CancellationToken cancellationToken) =>
+        context.Passages.AsNoTracking()
+            .Where(passage => passage.Status == PassageStatus.Published && passage.PublishedAt <= now)
+            .OrderByDescending(passage => passage.PublishedAt).ThenBy(passage => passage.Title).ThenBy(passage => passage.Id)
+            .Select(passage => new PassageSummaryDto(passage.Id, passage.Title, passage.Version, passage.PublishedAt,
+                context.Questions.Count(question => question.PassageId == passage.Id
+                    && question.Status == QuestionStatus.Published)))
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task<PagedResult<PassageSummaryDto>> ListPublishedPassagesAsync(
         PageRequest page,
         CancellationToken cancellationToken)

@@ -1,0 +1,39 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "learner": {
+    "id": "018fa525-5529-7770-8df2-b455acbf0ce1",
+    "displayName": "Learner"
+  },
+  "writingCredits": { "balance": 3 },
+  "completedReadingAttempts": 0,
+  "completedLessons": 0,
+  "experienceState": "NewLearner",
+  "capabilities": {
+    "lessonProgressTracking": true,
+    "reviewHistory": false,
+    "studyTimeTracking": false,
+    "paraphraseReviews": false,
+    "writingSubmissionEnabled": false
+  },
+  "nextActions": [
+    {
+      "kind": "StartLesson",
+      "title": "True, False and Not Given",
+      "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce2"
+    },
+    {
+      "kind": "StartReading",
+      "title": "A practice passage",
+      "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce3"
+    }
+  ],
+  "suggestedLesson": {
+    "lessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
+    "title": "True, False and Not Given",
+    "reason": "Starter"
+  }
+}

@@ -1,5 +1,6 @@
 using BandUp.Api.Auth;
 using BandUp.Api.Errors;
+using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Api.Endpoints.Writing;
 using BandUp.Api.Health;
 using BandUp.Api.Middleware;
@@ -124,6 +125,7 @@ public static class ApiConfiguration
                 Description = "Access cookie issued by the existing BandUp sign-in flow.",
             });
             options.OperationFilter<WritingOpenApiFilter>();
+            options.OperationFilter<DashboardOpenApiFilter>();
         });
 
         services.AddProblemDetails();
@@ -169,8 +171,23 @@ public static class ApiConfiguration
 
         app.Use(async (context, next) =>
         {
+            if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateLearnerResponse>() is not null ||
+                context.Request.Path.StartsWithSegments("/api/dashboard"))
+            {
+                // Run before authorization so challenges and exception responses are private too.
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    return Task.CompletedTask;
+                });
+            }
+            await next(context);
+        });
+
+        app.Use(async (context, next) =>
+        {
             if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateWritingResponse>() is null &&
-                !context.Request.Path.StartsWithSegments("/api/writing"))
+                !WritingTelemetryBoundary.IsWritingUrl(context.Request.Path.Value))
             {
                 await next(context);
                 return;

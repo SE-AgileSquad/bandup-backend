@@ -9,6 +9,15 @@ namespace BandUp.Infrastructure.Persistence;
 
 public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStore
 {
+    public async Task<VocabularyDashboardActivityDto> GetDashboardActivityAsync(
+        Guid userId, DateOnly today, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        bool hasDue = await DueReviews(userId, today, now).AnyAsync(cancellationToken);
+        bool hasCards = hasDue || await context.VocabCards.AsNoTracking()
+            .AnyAsync(card => card.UserId == userId && card.CreatedAt <= now, cancellationToken);
+        return new(hasCards, hasDue);
+    }
+
     public async Task<bool> LockCardCreationAsync(Guid userId, CancellationToken cancellationToken)
     {
         // Serialize duplicate checks for one owner through the command transaction.
@@ -35,16 +44,18 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
     }
 
     public Task<PagedResult<DueVocabularyReviewDto>> ListDueAsync(
-        Guid userId, DateOnly today, PageRequest page, CancellationToken cancellationToken) =>
-        EfStoreOperations.ReadPageAsync(
-            from review in context.ReviewItems.AsNoTracking()
-            join card in context.VocabCards.AsNoTracking()
-                on new { review.UserId, Id = review.VocabCardId } equals new { card.UserId, Id = (Guid?)card.Id }
-            where review.UserId == userId && review.ItemType == ReviewItemType.Vocab && review.DueDate <= today
-            orderby review.DueDate, review.Id
-            select new DueVocabularyReviewDto(
-                review.Id, card.Id, card.Word, card.ContextSentence, review.DueDate, review.LeitnerBox),
-            page, cancellationToken);
+        Guid userId, DateOnly today, DateTimeOffset now, PageRequest page, CancellationToken cancellationToken) =>
+        EfStoreOperations.ReadPageAsync(DueReviews(userId, today, now), page, cancellationToken);
+
+    private IQueryable<DueVocabularyReviewDto> DueReviews(Guid userId, DateOnly today, DateTimeOffset now) =>
+        from review in context.ReviewItems.AsNoTracking()
+        join card in context.VocabCards.AsNoTracking()
+            on new { review.UserId, Id = review.VocabCardId } equals new { card.UserId, Id = (Guid?)card.Id }
+        where review.UserId == userId && review.ItemType == ReviewItemType.Vocab
+            && review.DueDate <= today && card.CreatedAt <= now
+        orderby review.DueDate, review.Id
+        select new DueVocabularyReviewDto(
+            review.Id, card.Id, card.Word, card.ContextSentence, review.DueDate, review.LeitnerBox);
 
     public async Task<ReviewItem?> LoadReviewForUpdateAsync(
         Guid userId, Guid reviewId, CancellationToken cancellationToken)

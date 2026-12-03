@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
+using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Writing;
 using BandUp.Application.Features.Writing.Finalization;
 using BandUp.Application.Features.Writing.Publishing;
@@ -28,6 +29,8 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
     private const string ApiPrivate = "synthetic_private_api";
     private const string Malformed = "synthetic_private_malformed";
     private const string Boundary = "synthetic_private_boundary";
+    private const string DashboardPrivate = "synthetic_private_dashboard";
+    private const string DashboardBoundary = "synthetic_private_dashboard_boundary";
     private const string Publication = "synthetic_private_publication";
     private const string Expiration = "synthetic_private_expiration";
 
@@ -47,6 +50,7 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
                 services.AddSingleton<BoundaryProbe>();
                 services.AddSingleton<IStartupFilter>(sp => sp.GetRequiredService<BoundaryProbe>());
                 services.AddScoped<IPipelineBehavior<ListWritingPromptsQuery, WritingPromptListDto>, ApiProbe>();
+                services.AddScoped<IPipelineBehavior<GetDashboardLatestWritingQuery, DashboardLatestWritingResponse>, DashboardProbe>();
             });
             using var client = ContentTestData.CreateClient(factory);
             Assert.True(SentrySdk.IsEnabled);
@@ -62,6 +66,12 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
             using var rejected = await client.SendAsync(malformed);
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
 
+            using var dashboard = ContentTestData.Get("/api/dashboard/latest-writing/?timeZone=UTC", owner);
+            using var dashboardFailure = await client.SendAsync(dashboard);
+            Assert.Equal(HttpStatusCode.InternalServerError, dashboardFailure.StatusCode);
+            Assert.True(dashboardFailure.Headers.CacheControl?.NoStore);
+            Assert.DoesNotContain(DashboardPrivate, await dashboardFailure.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
             using var ordinary = await client.GetAsync("/api/system/time");
             Assert.Equal(HttpStatusCode.OK, ordinary.StatusCode);
             var boundary = factory.Services.GetRequiredService<BoundaryProbe>();
@@ -69,7 +79,7 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
                 .WaitAsync(TimeSpan.FromSeconds(10));
             CaptureAllowed("api");
             await SentrySdk.FlushAsync(TimeSpan.FromSeconds(10));
-            AssertExport(transport, "api", ApiPrivate, Malformed, Boundary);
+            AssertExport(transport, "api", ApiPrivate, Malformed, Boundary, DashboardPrivate, DashboardBoundary);
             Assert.Contains(transport.Payloads, payload => payload.Contains("allowed-after-writing-request", StringComparison.Ordinal));
         }
         finally
@@ -186,7 +196,8 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
         {
             app.Use(async (context, invoke) =>
             {
-                if (!context.Request.Path.StartsWithSegments("/api/writing"))
+                bool dashboard = context.Request.Path.Value?.TrimEnd('/') == "/api/dashboard/latest-writing";
+                if (!dashboard && !context.Request.Path.StartsWithSegments("/api/writing"))
                 {
                     await invoke(context);
                     if (context.Request.Path == "/api/system/time")
@@ -197,12 +208,13 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
                     return;
                 }
 
-                var url = $"http://localhost{context.Request.Path}";
-                SentrySdk.AddBreadcrumb(Boundary, data: new Dictionary<string, string> { ["url"] = url });
+                var url = $"http://localhost{context.Request.Path}{context.Request.QueryString}";
+                string marker = dashboard ? DashboardBoundary : Boundary;
+                SentrySdk.AddBreadcrumb(marker, data: new Dictionary<string, string> { ["url"] = url });
                 await invoke(context);
                 // Simulate the outer ASP.NET integration capturing after the private scope unwinds.
-                SentrySdk.CaptureEvent(PrivateEvent(Boundary, url));
-                if (Interlocked.Increment(ref _writingCaptures) == 2)
+                SentrySdk.CaptureEvent(PrivateEvent(marker, url));
+                if (Interlocked.Increment(ref _writingCaptures) == 3)
                 {
                     WritingRequestsCaptured.TrySetResult();
                 }
@@ -218,6 +230,16 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
         {
             CapturePrivate(ApiPrivate);
             throw new InvalidOperationException(ApiPrivate);
+        }
+    }
+
+    private sealed class DashboardProbe : IPipelineBehavior<GetDashboardLatestWritingQuery, DashboardLatestWritingResponse>
+    {
+        public Task<Result<DashboardLatestWritingResponse>> HandleAsync(GetDashboardLatestWritingQuery query,
+            CancellationToken ct, RequestHandlerDelegate<DashboardLatestWritingResponse> next)
+        {
+            CapturePrivate(DashboardPrivate);
+            throw new InvalidOperationException(DashboardPrivate);
         }
     }
 
