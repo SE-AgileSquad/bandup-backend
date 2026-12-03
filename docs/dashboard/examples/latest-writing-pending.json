@@ -1,0 +1,20 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "latestWriting": {
+    "state": "Ready",
+    "data": {
+      "latestSubmission": {
+        "submissionId": "018fa525-5529-7770-8df2-b455acbf0ce9",
+        "promptId": "018fa525-5529-7770-8df2-b455acbf0ce8",
+        "title": "Remote work and productivity",
+        "status": "Processing",
+        "submittedAt": "2026-12-01T09:50:00+00:00"
+      },
+      "latestSuccessfulFeedback": null
+    }
+  }
+}

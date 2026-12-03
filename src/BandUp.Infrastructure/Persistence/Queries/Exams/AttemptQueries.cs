@@ -1,5 +1,6 @@
 using BandUp.Application.Common;
 using BandUp.Application.Features.Exams;
+using BandUp.Domain.Content;
 using BandUp.Domain.Exams;
 using BandUp.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
@@ -13,12 +14,51 @@ namespace BandUp.Infrastructure.Persistence.Queries.Exams;
 /// </summary>
 internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
 {
-    public Task<string?> GetPassageTitleAsync(Guid passageId, CancellationToken cancellationToken) =>
+    public async Task<AttemptDashboardSummaryDto> GetDashboardSummaryAsync(
+        Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        IQueryable<Attempt> owned = context.Attempts.AsNoTracking()
+            .Where(attempt => attempt.UserId == userId && attempt.StartedAt <= now);
+        IQueryable<Attempt> submitted = owned.Where(attempt => attempt.Status == AttemptStatus.Submitted
+            && attempt.SubmittedAt <= now);
+        int completed = await submitted.CountAsync(cancellationToken);
+        bool hasStarted = await owned.AnyAsync(cancellationToken);
+        AttemptDashboardLinkDto? resume = await (
+            from attempt in owned
+            join passage in context.Passages.AsNoTracking() on attempt.PassageId equals passage.Id
+            where attempt.Status == AttemptStatus.InProgress && attempt.ExpiresAt > now
+                && passage.Status == PassageStatus.Published
+            orderby attempt.StartedAt descending, attempt.Id descending
+            select new AttemptDashboardLinkDto(attempt.Id, passage.Title))
+            .FirstOrDefaultAsync(cancellationToken);
+        // Recommend the latest result only, rather than resurfacing an older mistake after a perfect result.
+        var latest = await (
+            from attempt in submitted
+            join passage in context.Passages.AsNoTracking() on attempt.PassageId equals passage.Id
+            orderby attempt.SubmittedAt descending, attempt.Id descending
+            select new { attempt.Id, attempt.PassageId, passage.Title, attempt.RawScore, attempt.TotalQuestions })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (latest is not { RawScore: { } score, TotalQuestions: { } total } || score >= total)
+        {
+            return new(completed, hasStarted, resume, null);
+        }
+
+        List<AttemptDashboardMistakesDto> mistakes = await context.Questions.AsNoTracking()
+            .Where(question => question.PassageId == latest.PassageId && question.Status == QuestionStatus.Published
+                && !context.AttemptAnswers.Any(answer => answer.AttemptId == latest.Id
+                    && answer.QuestionId == question.Id && answer.IsCorrect == true))
+            .GroupBy(question => question.Type)
+            .Select(group => new AttemptDashboardMistakesDto(group.Key, group.Count()))
+            .ToListAsync(cancellationToken);
+        return new(completed, hasStarted, resume, new(latest.Id, latest.Title)) { LatestMistakesByType = mistakes };
+    }
+
+    public Task<AttemptResultPassage> GetResultPassageAsync(Guid passageId, CancellationToken cancellationToken) =>
         context.Passages
             .AsNoTracking()
             .Where(passage => passage.Id == passageId)
-            .Select(passage => (string?)passage.Title)
-            .SingleOrDefaultAsync(cancellationToken);
+            .Select(passage => new AttemptResultPassage(passage.Title, passage.Body, passage.Version))
+            .SingleAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>>> GetApprovedParaphrasePairsAsync(
         IReadOnlyCollection<Guid> questionIds,

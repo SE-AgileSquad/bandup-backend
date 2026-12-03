@@ -4,13 +4,18 @@ using BandUp.Application.Features.Content.Admin;
 using BandUp.Application.Features.Learning.Admin;
 using BandUp.Application.Features.Billing;
 using BandUp.Application.Features.Dashboard.Admin;
+using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Exams;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Learning.Admin.Mappings;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Writing.Admin;
+using BandUp.Application.Features.Writing;
+using BandUp.Application.Features.Writing.Publishing;
+using BandUp.Application.Features.Writing.SubmitWritingEssay;
 using BandUp.Infrastructure.Caching;
+using BandUp.Infrastructure.Billing;
 using BandUp.Infrastructure.Email;
 using BandUp.Infrastructure.Configuration;
 using BandUp.Infrastructure.Hosting;
@@ -35,7 +40,8 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool initializeBrokerOnStartup = true)
     {
         services.TryAddSingleton(configuration);
         services.TryAddSingleton(TimeProvider.System);
@@ -47,10 +53,12 @@ public static class DependencyInjection
 
         services.AddPersistence();
         services.AddCaching(configuration);
-        services.AddMessaging(configuration);
+        services.AddMessaging(configuration, initializeBrokerOnStartup);
         services.AddSecurity(configuration);
+        services.AddRegistrationVerification();
         services.AddEmailDelivery();
         services.AddBilling();
+        services.AddCreditPurchases();
 
         return services;
     }
@@ -95,6 +103,7 @@ public static class DependencyInjection
         // The API opts into startup validation. Other hosts do not require a recovery key
         // unless they resolve recovery services.
         services.AddSingleton<IPasswordResetCodeProtector, PasswordResetCodeProtector>();
+        services.AddSingleton<IPasswordResetTokenProtector, PasswordResetTokenProtector>();
         services.AddSingleton<PasswordResetRateLimitKeys>();
         services.AddSingleton<IPasswordResetRateLimiter>(provider =>
             string.Equals(provider.GetRequiredService<IOptions<PasswordResetSettings>>().Value.RateLimitProvider,
@@ -192,9 +201,30 @@ public static class DependencyInjection
         services.AddScoped<IAdminLessonStore, EfAdminLessonStore>();
         services.AddScoped<IAdminLessonMappingStore, EfAdminLessonMappingStore>();
         services.AddScoped<IAdminWritingPromptStore, EfAdminWritingPromptStore>();
+        services.AddScoped<EfWritingSubmissionStore>();
+        services.AddScoped<IWritingSubmissionQueries, EfWritingSubmissionQueries>();
+        services.AddScoped<IWritingPublishingStore, EfWritingPublishingStore>();
+        services.AddScoped<IWritingExpirationScan, EfWritingExpirationScan>();
+        services.AddOptions<WritingPublishingOptions>().BindConfiguration(WritingPublishingOptions.SectionName)
+            .Validate(options => options.IsValid(),
+                "Writing publishing intervals, batching and retry settings must be within bounds, with PublishTimeout below LeaseDuration.")
+            .ValidateOnStart();
+        services.AddScoped<IWritingSubmissionStore>(provider => provider.GetRequiredService<EfWritingSubmissionStore>());
+        services.AddScoped<IWritingMutationWriter>(provider => provider.GetRequiredService<EfWritingSubmissionStore>());
+        services.AddOptions<WritingAcceptanceSettings>().BindConfiguration("Writing:Acceptance")
+            .Validate(settings => settings.QueueTimeout >= TimeSpan.FromTicks(10),
+                "The queue timeout must be at least one PostgreSQL microsecond.").ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<WritingAcceptanceSettings>>().Value);
         services.AddScoped<IAdminDashboardQueries, AdminDashboardQueries>();
+        services.AddScoped(provider =>
+        {
+            IConfiguration settings = provider.GetRequiredService<IConfiguration>();
+            return new DashboardFeatures(settings.GetValue<bool>("Features:WritingSubmissionEnabled"),
+                settings.GetValue<bool>("Features:StudyTimeTrackingEnabled"));
+        });
         services.AddScoped<IRefreshTokenStore, EfRefreshTokenStore>();
         services.AddScoped<IPasswordResetChallengeStore, EfPasswordResetChallengeStore>();
+        services.AddScoped<IPasswordResetTokenStore, EfPasswordResetTokenStore>();
         services.AddScoped<IOtpLoginChallengeStore, EfOtpLoginChallengeStore>();
         services.AddScoped<ICreditAccountRepository, EfCreditAccountRepository>();
         services.AddScoped<ICreditLedgerRepository, EfCreditLedgerRepository>();
@@ -202,15 +232,19 @@ public static class DependencyInjection
         services.AddScoped<IAttemptRepository, EfAttemptRepository>();
         services.AddScoped<IAnswerKeyQueries, AnswerKeyQueries>();
         services.AddScoped<IAttemptQueries, AttemptQueries>();
+        services.AddScoped<IExamDashboardQueries, ExamDashboardQueries>();
         services.AddScoped<IReadingQueries, ReadingQueries>();
         services.AddScoped<ILessonQueries, LessonQueries>();
+        services.AddScoped<ILessonProgressStore, EfLessonProgressStore>();
+        services.AddScoped<IStudyActivityStore, EfStudyActivityStore>();
 
         return services;
     }
 
     private static IServiceCollection AddBilling(this IServiceCollection services)
     {
-        services.AddScoped<ICreditService, CreditService>();
+        services.AddScoped<CreditService>();
+        services.AddScoped<ICreditService>(provider => provider.GetRequiredService<CreditService>());
         return services;
     }
 
@@ -264,7 +298,8 @@ public static class DependencyInjection
 
     private static IServiceCollection AddMessaging(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool initializeBrokerOnStartup)
     {
         services
             .AddOptions<MessagePublisherSettings>()
@@ -310,8 +345,10 @@ public static class DependencyInjection
         services.AddSingleton<IDirectMessagePublisher, RabbitMqPublisher>();
         services.AddScoped<IMessagePublisher, BufferedMessagePublisher>();
 
-        // Registered first so the exchange exists before any consumer starts reading.
-        services.AddHostedService<RabbitMqTopologyInitializer>();
+        if (initializeBrokerOnStartup)
+        {
+            services.AddHostedService<RabbitMqTopologyInitializer>();
+        }
 
         return services;
     }

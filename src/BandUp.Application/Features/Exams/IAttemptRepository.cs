@@ -29,7 +29,11 @@ public interface IAttemptRepository : IRepository<Attempt>
         Guid? attemptId,
         CancellationToken cancellationToken);
 
-    Task<Attempt?> FindInProgressAsync(Guid userId, Guid passageId, CancellationToken cancellationToken);
+    /// <summary>
+    /// Finds the candidate for a start or resume without tracking its state. The caller must
+    /// lock and load it before relying on its status or answers.
+    /// </summary>
+    Task<Guid?> FindInProgressIdAsync(Guid userId, Guid passageId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Whether this learner already used the idempotency key to submit some attempt.

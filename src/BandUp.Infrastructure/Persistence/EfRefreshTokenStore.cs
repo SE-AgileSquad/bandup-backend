@@ -56,7 +56,12 @@ public sealed class EfRefreshTokenStore(BandUpDbContext context) : IRefreshToken
 
     public async Task AddAsync(RefreshToken token, CancellationToken cancellationToken)
     {
-        if (await LockUserAsync(token.UserId, cancellationToken) is null)
+        RequireTransaction();
+        // Signup stages the owner and its first session in one transaction. The new row
+        // cannot be locked before insertion; EF orders the FK insert at the common save.
+        bool newOwner = context.ChangeTracker.Entries<User>()
+            .Any(entry => entry.State == EntityState.Added && entry.Entity.Id == token.UserId);
+        if (!newOwner && await LockUserAsync(token.UserId, cancellationToken) is null)
         {
             throw new InvalidOperationException("Cannot add a session for a missing user.");
         }

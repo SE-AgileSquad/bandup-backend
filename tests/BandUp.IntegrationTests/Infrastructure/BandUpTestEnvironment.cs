@@ -68,6 +68,7 @@ public sealed class BandUpTestEnvironment : IAsyncLifetime
         ["ForwardedHeaders:Enabled"] = "false",
         ["Swagger:Enabled"] = "true",
         ["Features:Diagnostics"] = "true",
+        ["CreditPurchases:Enabled"] = "false",
         ["Sentry:Dsn"] = string.Empty,
 
         // Not a secret: a fixed key so tests are reproducible and never read user secrets.
@@ -136,6 +137,22 @@ public sealed class BandUpTestEnvironment : IAsyncLifetime
             .Options;
 
         return new BandUpDbContext(options);
+    }
+
+    /// <summary>Isolates real Worker tests from Writing rows left by other integration tests.</summary>
+    public async Task<string> CreateIsolatedMigratedDatabaseAsync(CancellationToken cancellationToken)
+    {
+        var database = $"bandup_worker_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(MigratedConnectionString))
+        {
+            await admin.OpenAsync(cancellationToken);
+            await using var create = new NpgsqlCommand($"CREATE DATABASE {database}", admin);
+            await create.ExecuteNonQueryAsync(cancellationToken);
+        }
+        var connectionString = new NpgsqlConnectionStringBuilder(MigratedConnectionString) { Database = database }.ConnectionString;
+        await using var context = CreateContext(connectionString);
+        await context.Database.MigrateAsync(cancellationToken);
+        return connectionString;
     }
 
     private static async Task ExecuteAsync(NpgsqlConnection connection, string sql)

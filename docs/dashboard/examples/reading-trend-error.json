@@ -1,0 +1,9 @@
+{
+  "type": "https://bandup.app/errors/internal-error",
+  "title": "Internal Server Error",
+  "status": 500,
+  "detail": "An unexpected error occurred.",
+  "instance": "/api/dashboard/reading-trend",
+  "code": "INTERNAL_ERROR",
+  "traceId": "dashboard-example-42"
+}

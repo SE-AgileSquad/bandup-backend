@@ -28,6 +28,7 @@ public sealed class EfAttemptRepository(BandUpDbContext context) : IAttemptRepos
 
     public async Task<Attempt?> GetWithAnswersForUpdateAsync(Guid attemptId, CancellationToken cancellationToken)
     {
+        // Read the attempt and its answers in a separate statement after any writer commits.
         await context.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT id FROM exams.attempts WHERE id = {attemptId} FOR UPDATE",
             cancellationToken);
@@ -58,14 +59,13 @@ public sealed class EfAttemptRepository(BandUpDbContext context) : IAttemptRepos
             .ToListAsync(cancellationToken);
     }
 
-    public Task<Attempt?> FindInProgressAsync(Guid userId, Guid passageId, CancellationToken cancellationToken) =>
+    public Task<Guid?> FindInProgressIdAsync(Guid userId, Guid passageId, CancellationToken cancellationToken) =>
         context.Attempts
-            .Include(attempt => attempt.Answers)
-            .SingleOrDefaultAsync(
-                attempt => attempt.UserId == userId
-                    && attempt.PassageId == passageId
-                    && attempt.Status == AttemptStatus.InProgress,
-                cancellationToken);
+            .Where(attempt => attempt.UserId == userId
+                && attempt.PassageId == passageId
+                && attempt.Status == AttemptStatus.InProgress)
+            .Select(attempt => (Guid?)attempt.Id)
+            .SingleOrDefaultAsync(cancellationToken);
 
     public Task<bool> IdempotencyKeyUsedAsync(Guid userId, string idempotencyKey, CancellationToken cancellationToken) =>
         context.Attempts.AnyAsync(

@@ -1,0 +1,23 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "period": { "startDate": "2026-11-30", "endDateExclusive": "2026-12-07" },
+  "studyTime": {
+    "state": "Ready",
+    "data": {
+      "totalSeconds": 90,
+      "days": [
+        { "date": "2026-11-30", "seconds": 30 },
+        { "date": "2026-12-01", "seconds": 60 },
+        { "date": "2026-12-02", "seconds": 0 },
+        { "date": "2026-12-03", "seconds": 0 },
+        { "date": "2026-12-04", "seconds": 0 },
+        { "date": "2026-12-05", "seconds": 0 },
+        { "date": "2026-12-06", "seconds": 0 }
+      ]
+    }
+  }
+}

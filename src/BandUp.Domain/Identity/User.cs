@@ -31,6 +31,15 @@ public sealed class User : Entity
 
     public DateTimeOffset? LastLoginAt { get; private set; }
 
+    public DateTimeOffset? EmailVerifiedAt { get; private set; }
+
+    public void VerifyEmail(DateTimeOffset at)
+    {
+        if (at.Offset != TimeSpan.Zero || at < CreatedAt)
+        { throw new DomainException("Email verification must be UTC and cannot precede account creation."); }
+        EmailVerifiedAt ??= at;
+    }
+
     public static User Create(string email, string displayName, string passwordHash, DateTimeOffset createdAt) =>
         new(Guid.CreateVersion7(), email, displayName, passwordHash, createdAt);
 

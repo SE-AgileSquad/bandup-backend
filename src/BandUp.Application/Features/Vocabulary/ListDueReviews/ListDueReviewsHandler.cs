@@ -15,8 +15,15 @@ public sealed class ListDueReviewsHandler(IVocabularyStore store, ICurrentUser c
                 Error.Unauthorized("An authenticated user is required."));
         }
 
-        DateOnly today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        Result<TimeZoneInfo> zone = LearnerTimeZone.Resolve(query.TimeZone);
+        if (zone.IsFailure)
+        {
+            return Result<PagedResult<DueVocabularyReviewDto>>.Failure(zone.Error!);
+        }
+
+        DateTimeOffset now = clock.GetUtcNow();
+        DateOnly today = LearnerTimeZone.DateAt(now, zone.Value);
         return Result<PagedResult<DueVocabularyReviewDto>>.Success(
-            await store.ListDueAsync(userId, today, query.Page, cancellationToken));
+            await store.ListDueAsync(userId, today, now, query.Page, cancellationToken));
     }
 }

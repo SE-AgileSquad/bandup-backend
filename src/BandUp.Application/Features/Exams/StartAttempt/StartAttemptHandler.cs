@@ -38,10 +38,16 @@ public sealed class StartAttemptHandler(
 
         await attempts.AcquireStartLockAsync(userId, command.PassageId, cancellationToken);
 
+        // The advisory lock only serializes starts. Look up the ID without tracking the row,
+        // then take the same row lock as submit and load its committed state. A submit can
+        // finish while we wait, so check the status and the clock again under the lock.
+        Guid? existingId = await attempts.FindInProgressIdAsync(userId, command.PassageId, cancellationToken);
+        Attempt? existing = existingId is { } id
+            ? await attempts.GetWithAnswersForUpdateAsync(id, cancellationToken)
+            : null;
         DateTimeOffset now = timeProvider.GetUtcNow();
-        Attempt? existing = await attempts.FindInProgressAsync(userId, command.PassageId, cancellationToken);
 
-        if (existing is not null)
+        if (existing is { Status: AttemptStatus.InProgress })
         {
             if (existing.CanAcceptAnswers(now))
             {

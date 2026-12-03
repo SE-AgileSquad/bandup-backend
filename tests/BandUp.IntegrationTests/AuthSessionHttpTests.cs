@@ -38,14 +38,7 @@ public sealed class AuthSessionHttpTests(BandUpTestEnvironment environment)
         });
         client.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         string email = $"session-http-{Guid.CreateVersion7():N}@example.com";
-        using HttpResponseMessage registration = await client.PostAsJsonAsync("/api/auth/register", new
-        {
-            email,
-            password = "Localdev123!",
-            displayName = "Session HTTP",
-            captchaToken = "fake-captcha-token",
-        });
-        registration.StatusCode.ShouldBe(HttpStatusCode.Created);
+        Guid registeredUserId = await RegistrationTestData.SeedExistingUserAsync(factory, email, "Localdev123!", "Session HTTP");
         using HttpResponseMessage login = await client.PostAsJsonAsync("/api/auth/login", new
         {
             email,
