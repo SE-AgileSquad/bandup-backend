@@ -71,6 +71,9 @@ services:
       Captcha__Provider: ${CAPTCHA_PROVIDER:-Fake}
       Captcha__SiteKey: ${CAPTCHA_SITE_KEY:-}
       Captcha__SecretKey: ${CAPTCHA_SECRET_KEY:-}
+      Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
+      Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
+      Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -98,6 +101,9 @@ services:
       RabbitMq__User: ${RABBITMQ_DEFAULT_USER}
       RabbitMq__Password: ${RABBITMQ_DEFAULT_PASS}
       Sentry__Dsn: ${WORKER_SENTRY_DSN:-}
+      Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
+      Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
+      Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }

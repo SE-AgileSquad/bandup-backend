@@ -112,6 +112,14 @@ Environment variable equivalents are `Cloudinary__CloudName`, `Cloudinary__ApiKe
 `Cloudinary__ApiSecret`. Missing credentials do not prevent the API/worker from starting;
 photo operations return 502 and cleanup is disabled when CloudName is absent.
 
+For the repository's Docker deployment, set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`
+and `CLOUDINARY_API_SECRET` in the server's environment file (`prod.env`, or BANDUP_ENV_FILE
+for staging). The production Compose file maps these to the three Cloudinary settings for
+both API and worker; the staging override inherits the mapping. Local User Secrets are not
+copied into a deployed container. Real credentials belong only in the server environment
+file or secret store, not in the committed example. Redeploy/recreate API and worker after
+changing the environment values.
+
 The `AddContentPhotos` migration adds the media table, nullable photo foreign keys and
 indexes. The subsequent `AddLessonPhoto` migration adds nullable `learning.lessons.photo_id`
 with its foreign key and index, reusing the existing media table. Neither migration rewrites
