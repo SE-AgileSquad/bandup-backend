@@ -19,6 +19,7 @@ public static class BandUpLogProperties
     public const string PrivateWritingRequest = "privateWritingRequest";
     public const string PrivateWritingPublication = "privateWritingPublication";
     public const string PrivateWritingExpiration = "privateWritingExpiration";
+    public const string PrivateWritingEvaluation = "privateWritingEvaluation";
 
     /// <summary>
     /// Names the formatter lifts to the top level of the JSON object rather than nesting

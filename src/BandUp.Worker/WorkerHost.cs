@@ -75,11 +75,14 @@ public static class WorkerHost
 
         builder.Services
             .AddApplication()
-            .AddInfrastructure(builder.Configuration, initializeBrokerOnStartup: false);
+            .AddInfrastructure(builder.Configuration, initializeBrokerOnStartup: false)
+            .AddWritingEvaluation();
 
         builder.Services.AddHostedService<PingConsumer>();
         builder.Services.AddHostedService<WritingBackgroundPublisher>();
         builder.Services.AddHostedService<WritingExpirationService>();
+        builder.Services.AddHostedService<WritingEvaluationConsumer>();
+        builder.Services.AddHostedService<WritingProcessingRecoveryService>();
 
         return builder.Build();
     }

@@ -14,15 +14,30 @@ COMPOSE="docker compose --env-file infra/env/prod.env -f infra/docker/docker-com
 echo "== Pulling images =="
 $COMPOSE pull api worker
 
-echo "== Starting dependencies =="
-$COMPOSE up -d db redis rabbitmq
-$COMPOSE up -d --wait db redis rabbitmq
+echo "== Checking Writing admission configuration =="
+$COMPOSE run --rm --no-deps -T --entrypoint sh worker -ec '
+    if printf "%s\n" "$Features__WritingSubmissionEnabled" | grep -iq "^[[:space:]]*true[[:space:]]*$"; then
+        case "$AI__AvalAI__ApiKey" in
+            *[![:space:]]*) ;;
+            *) echo "AI__AvalAI__ApiKey is required to enable Writing admission." >&2; exit 1 ;;
+        esac
+    fi'
+
+echo "== Waiting for PostgreSQL =="
+$COMPOSE up -d --wait --wait-timeout 180 db
 
 echo "== Applying database migrations =="
-$COMPOSE run --rm api --migrate
+$COMPOSE run --rm --no-deps api --migrate
+
+echo "== Starting Worker recovery =="
+$COMPOSE up -d --wait --wait-timeout 180 worker
+
+echo "== Waiting for Redis and RabbitMQ before API rollout =="
+$COMPOSE up -d --wait --wait-timeout 180 redis rabbitmq
 
 echo "== Rolling out api, worker and nginx =="
-$COMPOSE up -d api worker nginx certbot
+$COMPOSE up -d --wait --wait-timeout 180 api worker nginx certbot
+$COMPOSE exec -T api curl --fail --silent --show-error --output /dev/null http://localhost:8080/ready
 
 echo "== Pruning old images =="
 docker image prune -f

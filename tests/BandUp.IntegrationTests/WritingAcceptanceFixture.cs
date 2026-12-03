@@ -20,14 +20,17 @@ public abstract class WritingAcceptanceFixture(BandUpTestEnvironment environment
     protected static readonly CancellationToken Ct = CancellationToken.None;
 
     protected string MigratedConnectionString => TestEnvironment.MigratedConnectionString;
-    protected BandUpApiFactory Factory(TimeProvider? clock = null) => new(TestEnvironment, configureServices: services =>
-    {
-        services.AddScoped(_ => Substitute.For<ICurrentUser>());
-        if (clock is not null)
-        {
-            services.AddSingleton(clock);
-        }
-    });
+
+    protected BandUpApiFactory Factory(TimeProvider? clock = null, string? connectionString = null) =>
+        new(TestEnvironment, overrides: connectionString is null ? null : new() { ["ConnectionStrings:Default"] = connectionString },
+            configureServices: services =>
+            {
+                services.AddScoped(_ => Substitute.For<ICurrentUser>());
+                if (clock is not null)
+                {
+                    services.AddSingleton(clock);
+                }
+            });
 
     protected static IServiceScope Scope(BandUpApiFactory factory, Guid owner)
     {
