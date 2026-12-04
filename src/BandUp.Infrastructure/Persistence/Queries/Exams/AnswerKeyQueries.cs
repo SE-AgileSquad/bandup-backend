@@ -48,6 +48,7 @@ internal sealed class AnswerKeyQueries(BandUpDbContext context) : IAnswerKeyQuer
                     key.CorrectAnswer,
                     question.Explanation,
                     question.EvidenceSentence,
-                    question.UnspecifiedPart))
+                    question.UnspecifiedPart,
+                    question.MisleadingSentence))
             .ToListAsync(cancellationToken);
 }

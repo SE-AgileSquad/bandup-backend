@@ -30,9 +30,18 @@ Use the signed-in learner's HTTP-only access cookie. Send browser requests with 
 
 ### Result and Review
 
-`rawScore / totalQuestions` is the stored count of correct answers over all graded questions. Incorrect and unanswered questions both score zero. Use `selectedAnswer === null` for Unanswered, then `isCorrect` to distinguish Correct from Incorrect for answered questions. Grading ignores letter case and surrounding or repeated whitespace, and Sentence Completion can accept approved variants. `correctAnswer` is the canonical key. If shown, label `approxBand` as an estimate.
+`rawScore / totalQuestions` is the stored count of correct answers over all graded questions. Incorrect and unanswered questions both score zero. Use `errorPattern === 'Unanswered'` for Unanswered, then `isCorrect` to distinguish Correct from Incorrect for answered questions. Grading ignores letter case and surrounding or repeated whitespace, and Sentence Completion can accept approved variants. `correctAnswer` is the canonical key. If shown, label `approxBand` as an estimate.
 
 The result includes `passageBody` and `passageVersion` for its exact `passageId`, including after that version is archived or superseded. The response includes the approved explanation and either an evidence sentence or the information missing from the passage for a Not Given key. `relatedLessonId` points to the current published default lesson for the question type on incorrect or unanswered rows when mapped. Lesson recommendations and approved paraphrase pairs can change between reads.
+
+| Added field | Semantics |
+| --- | --- |
+| `questions[].errorPattern` | Nullable string. Correct grades, including accepted variants, have `null`. TFNG codes put the key first and the selected option second. The six codes are `TrueAsFalse`, `TrueAsNotGiven`, `FalseAsTrue`, `FalseAsNotGiven`, `NotGivenAsTrue`, and `NotGivenAsFalse`. `Unanswered` includes blanks and missing answer rows. `InvalidTfngAnswer` marks a nonempty value outside the three options after normalization. `IncorrectCompletion` marks an incorrect nonblank Sentence Completion response. |
+| `questions[].misleadingSentence` | Nullable string containing the optional sentence recorded by the editor. Display it separately from supporting evidence. |
+| `questionTypePerformance` | Array of `{ questionType, totalQuestions, correctCount, incorrectAnsweredCount, unansweredCount, accuracyPercent }`. The three counts sum to `totalQuestions`. Accuracy is `100 × correctCount / totalQuestions`, rounded to one decimal place with ties rounded up. Only types represented by graded question slots are returned, in TFNG then Sentence Completion order. A represented type with no correct answers has 0% accuracy. |
+| `errorPatterns` | Array of `{ questionType, pattern, count }` with one row per non-null pattern and type, ordered by question type as above and then by code in the order listed for `errorPattern`. An all-correct attempt has an empty array. |
+
+Submit, submission replay, and Result derive diagnostics from the stored grades and the original version's keys. They identify observable answer outcomes. A blank question contributes to the denominator even when no answer row was saved.
 
 ### Frontend responsibilities
 
@@ -68,7 +77,9 @@ This synthetic fixture illustrates a correct answer, an incorrect Not Given item
       "evidenceSentence": "Birds build nests in spring.",
       "unspecifiedPart": null,
       "relatedLessonId": null,
-      "paraphrasePairs": []
+      "paraphrasePairs": [],
+      "errorPattern": null,
+      "misleadingSentence": null
     },
     {
       "questionId": "01800000-0000-7000-8000-000000000004",
@@ -82,7 +93,9 @@ This synthetic fixture illustrates a correct answer, an incorrect Not Given item
       "evidenceSentence": null,
       "unspecifiedPart": "The season in which the birds migrate.",
       "relatedLessonId": "01800000-0000-7000-8000-000000000006",
-      "paraphrasePairs": []
+      "paraphrasePairs": [],
+      "errorPattern": "NotGivenAsFalse",
+      "misleadingSentence": "Birds build nests in spring."
     },
     {
       "questionId": "01800000-0000-7000-8000-000000000005",
@@ -96,10 +109,34 @@ This synthetic fixture illustrates a correct answer, an incorrect Not Given item
       "evidenceSentence": "The nests are woven from dry grass.",
       "unspecifiedPart": null,
       "relatedLessonId": null,
-      "paraphrasePairs": []
+      "paraphrasePairs": [],
+      "errorPattern": "Unanswered",
+      "misleadingSentence": null
     }
   ],
   "passageBody": "Birds build nests in spring.\n\nThe nests are woven from dry grass.",
-  "passageVersion": 1
+  "passageVersion": 1,
+  "questionTypePerformance": [
+    {
+      "questionType": "TrueFalseNotGiven",
+      "totalQuestions": 2,
+      "correctCount": 1,
+      "incorrectAnsweredCount": 1,
+      "unansweredCount": 0,
+      "accuracyPercent": 50
+    },
+    {
+      "questionType": "SentenceCompletion",
+      "totalQuestions": 1,
+      "correctCount": 0,
+      "incorrectAnsweredCount": 0,
+      "unansweredCount": 1,
+      "accuracyPercent": 0
+    }
+  ],
+  "errorPatterns": [
+    { "questionType": "TrueFalseNotGiven", "pattern": "NotGivenAsFalse", "count": 1 },
+    { "questionType": "SentenceCompletion", "pattern": "Unanswered", "count": 1 }
+  ]
 }
 ```

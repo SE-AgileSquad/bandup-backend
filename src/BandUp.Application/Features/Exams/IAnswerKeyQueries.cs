@@ -17,7 +17,7 @@ public interface IAnswerKeyQueries
 
     /// <summary>
     /// The same questions with the material shown after an exam: correct answer, explanation and
-    /// evidence. Ordered by question order.
+    /// evidence. Archived passages retain their published questions and original keys.
     /// </summary>
     Task<IReadOnlyList<QuestionReview>> GetReviewAsync(Guid passageId, CancellationToken cancellationToken);
 }
@@ -30,4 +30,5 @@ public sealed record QuestionReview(
     string CorrectAnswer,
     string? Explanation,
     string? EvidenceSentence,
-    string? UnspecifiedPart);
+    string? UnspecifiedPart,
+    string? MisleadingSentence);

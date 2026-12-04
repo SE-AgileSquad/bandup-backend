@@ -1,4 +1,5 @@
 using BandUp.Domain.Content;
+using BandUp.Domain.Exams;
 
 namespace BandUp.Application.Features.Exams;
 
@@ -20,4 +21,9 @@ public sealed record QuestionResultDto(
     string? EvidenceSentence,
     string? UnspecifiedPart,
     Guid? RelatedLessonId,
-    IReadOnlyList<ParaphrasePairDto> ParaphrasePairs);
+    IReadOnlyList<ParaphrasePairDto> ParaphrasePairs)
+{
+    public ReadingErrorPattern? ErrorPattern { get; init; }
+
+    public string? MisleadingSentence { get; init; }
+}

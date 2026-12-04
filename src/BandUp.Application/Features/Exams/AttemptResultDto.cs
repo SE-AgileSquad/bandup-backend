@@ -24,6 +24,10 @@ public sealed record AttemptResultDto(
     string PassageBody,
     int PassageVersion)
 {
+    public IReadOnlyList<QuestionTypePerformanceDto> QuestionTypePerformance { get; init; } = [];
+
+    public IReadOnlyList<ErrorPatternCountDto> ErrorPatterns { get; init; } = [];
+
     public static AttemptResultDto From(
         Attempt attempt,
         AttemptResultPassage passage,
@@ -59,8 +63,36 @@ public sealed record AttemptResultDto(
                     item.EvidenceSentence,
                     item.UnspecifiedPart,
                     !isCorrect && lessonsByType.TryGetValue(item.Type, out Guid lessonId) ? lessonId : null,
-                    pairs);
+                    pairs)
+                {
+                    ErrorPattern = ReadingErrorClassifier.Classify(
+                        item.Type, item.CorrectAnswer, answer?.SelectedAnswer, isCorrect),
+                    MisleadingSentence = item.MisleadingSentence,
+                };
             }),
+        ];
+
+        QuestionTypePerformanceDto[] performance =
+        [
+            .. questions.GroupBy(question => question.Type).OrderBy(group => group.Key).Select(group =>
+            {
+                int total = group.Count();
+                int correct = group.Count(question => question.IsCorrect);
+                int unanswered = group.Count(question => question.ErrorPattern == ReadingErrorPattern.Unanswered);
+                decimal accuracy = Math.Round(100m * correct / total, 1, MidpointRounding.AwayFromZero);
+
+                return new QuestionTypePerformanceDto(
+                    group.Key, total, correct, total - correct - unanswered, unanswered, accuracy);
+            }),
+        ];
+
+        ErrorPatternCountDto[] errorPatterns =
+        [
+            .. from question in questions
+               where question.ErrorPattern.HasValue
+               group question by (question.Type, question.ErrorPattern) into errors
+               orderby errors.Key.Type, errors.Key.ErrorPattern
+               select new ErrorPatternCountDto(errors.Key.Type, errors.Key.ErrorPattern!.Value, errors.Count()),
         ];
 
         DateTimeOffset submittedAt = attempt.SubmittedAt ?? attempt.ExpiresAt;
@@ -82,6 +114,20 @@ public sealed record AttemptResultDto(
             durationSeconds,
             questions,
             passage.Body,
-            passage.Version);
+            passage.Version)
+        {
+            QuestionTypePerformance = performance,
+            ErrorPatterns = errorPatterns,
+        };
     }
 }
+
+public sealed record QuestionTypePerformanceDto(
+    QuestionType QuestionType,
+    int TotalQuestions,
+    int CorrectCount,
+    int IncorrectAnsweredCount,
+    int UnansweredCount,
+    decimal AccuracyPercent);
+
+public sealed record ErrorPatternCountDto(QuestionType QuestionType, ReadingErrorPattern Pattern, int Count);

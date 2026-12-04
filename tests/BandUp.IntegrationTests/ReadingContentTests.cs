@@ -22,6 +22,8 @@ public sealed class ReadingContentTests(BandUpTestEnvironment environment)
         "evidenceSentence",
         "misleadingSentence",
         "unspecifiedPart",
+        "questionTypePerformance",
+        "errorPattern",
     ];
 
     [Fact]
