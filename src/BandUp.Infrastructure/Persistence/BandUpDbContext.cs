@@ -60,6 +60,8 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
 
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
 
+    public DbSet<MistakeRetry> MistakeRetries => Set<MistakeRetry>();
+
     public DbSet<WritingPrompt> WritingPrompts => Set<WritingPrompt>();
 
     public DbSet<WritingSubmission> WritingSubmissions => Set<WritingSubmission>();

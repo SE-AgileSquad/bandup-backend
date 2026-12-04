@@ -4,9 +4,8 @@ using BandUp.Domain.Exams;
 namespace BandUp.Application.Features.Exams;
 
 /// <summary>
-/// What the exam module needs from the content module's answer keys. This is the only way the
-/// keys leave the content tables, and it is used only by grading and by the result of a
-/// submitted attempt; nothing a learner can call mid-exam goes through it.
+/// Answer keys for grading and reviewing submitted exams. Learner-facing attempt state
+/// never uses these queries.
 /// </summary>
 public interface IAnswerKeyQueries
 {

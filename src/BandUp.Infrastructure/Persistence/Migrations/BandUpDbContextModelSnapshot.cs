@@ -532,6 +532,57 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                     b.ToTable("attempt_answers", "exams");
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Exams.MistakeRetry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<bool>("IsCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_correct");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<DateTimeOffset>("RetriedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("retried_at");
+
+                    b.Property<string>("SelectedAnswer")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("selected_answer");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mistake_retries");
+
+                    b.HasIndex("QuestionId")
+                        .HasDatabaseName("ix_mistake_retries_question_id");
+
+                    b.HasIndex("AttemptId", "QuestionId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mistake_retries_occurrence_key");
+
+                    b.HasIndex("AttemptId", "QuestionId", "RetriedAt", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_mistake_retries_occurrence_latest");
+
+                    b.ToTable("mistake_retries", "exams");
+                });
+
             modelBuilder.Entity("BandUp.Domain.Identity.OtpLoginChallenge", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1644,6 +1695,23 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_attempt_answers_questions_question_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Exams.MistakeRetry", b =>
+                {
+                    b.HasOne("BandUp.Domain.Exams.Attempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_mistake_retries_attempts_attempt_id");
+
+                    b.HasOne("BandUp.Domain.Content.Question", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_mistake_retries_questions_question_id");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Identity.OtpLoginChallenge", b =>

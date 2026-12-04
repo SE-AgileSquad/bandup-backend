@@ -6,6 +6,7 @@ using BandUp.Application.Features.Billing;
 using BandUp.Application.Features.Dashboard.Admin;
 using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Exams;
+using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Learning.Admin.Mappings;
@@ -252,6 +253,7 @@ public static class DependencyInjection
         services.AddScoped<IAttemptRepository, EfAttemptRepository>();
         services.AddScoped<IAnswerKeyQueries, AnswerKeyQueries>();
         services.AddScoped<IAttemptQueries, AttemptQueries>();
+        services.AddScoped<IMistakeStore, EfMistakeStore>();
         services.AddScoped<IExamDashboardQueries, ExamDashboardQueries>();
         services.AddScoped<IReadingQueries, ReadingQueries>();
         services.AddScoped<ILessonQueries, LessonQueries>();

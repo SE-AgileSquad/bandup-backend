@@ -50,6 +50,7 @@ Submit, submission replay, and Result derive diagnostics from the stored grades 
 - Render the timer from the server timestamps. Keep unsent changes through transient errors, confirm the number of unanswered questions, and lock inputs during Submit. Display the three TFNG options and the Sentence Completion word count or warning required by the UI.
 - Render Review from Result and match each non-null `evidenceSentence` against `passageBody`. If a match is missing or ambiguous, show the supplied sentence separately. For a TFNG key of `Not Given`, show `explanation` and `unspecifiedPart` without a highlight, regardless of the learner's answer.
 - When `relatedLessonId` is present, open that lesson and keep the attempt and question IDs in navigation state. Use `recommendation` for the action label and reason. A lesson link on its own is contextual navigation.
+- Open [My Mistakes practice](my-mistakes-frontend-integration.md) with the attempt and question IDs from an incorrect or unanswered row. Practice leaves the exam result unchanged.
 
 ### Example result
 
