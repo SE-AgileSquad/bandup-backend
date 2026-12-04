@@ -1,0 +1,149 @@
+# Paraphrase Trainer frontend integration
+
+Use the signed-in learner's HTTP-only session cookie and `credentials: 'include'` for
+cross-origin browser requests. All three routes use `Cache-Control: no-store`. POSTs require
+`Content-Type: application/json` and `X-Requested-With: bandup`.
+
+| Route | Request | Success |
+|---|---|---|
+| `POST /api/me/paraphrase-trainer/sessions` | `{ mode, attemptId?, timeZone? }` | 201 with the session and a Location header. 200 with `status: "Empty"`, null `id`, null timestamps, empty exercises and zero progress when no exercise is available. An empty response is not stored. |
+| `GET /api/me/paraphrase-trainer/sessions/{sessionId}` | Session ID | 200 with the current session, unanswered exercises that are still available, and stored feedback for answered exercises. |
+| `POST /api/me/paraphrase-trainer/sessions/{sessionId}/answers` | `{ exerciseId, optionId }` and a nonblank `Idempotency-Key` header of up to 100 characters | 200 with `{ answer, status, progress }`. |
+
+### Start or resume
+
+```json
+{
+  "mode": "ReadingMistakes",
+  "attemptId": "01800000-0000-7000-8000-000000000001",
+  "timeZone": "Asia/Tehran"
+}
+```
+
+- `ReadingMistakes` requires an owned, graded attempt ID. Direct links to original
+  incorrect or unanswered questions come first in question order, followed by exercises
+  linked to lessons resolved by the existing recommendation policy. Pair ID breaks ties.
+- `GeneralPractice` selects exercises without question or lesson links. Exercises without
+  a review item come first, then pair ID breaks ties.
+- `DueReviews` selects existing paraphrase review items due on or before the server's UTC
+  date, ordered by due date then pair ID. Omit the attempt ID for this and General mode.
+
+Each session contains at most five distinct pairs. Selection requires complete and
+Trainer-approved content, no withdrawal and currently published question/passage and lesson
+links when present. The optional `timeZone` still accepts and echoes a valid IANA timezone
+(default `UTC`) for compatibility. Paraphrase scheduling and availability always use UTC
+regardless of that value. Each session expires 15 minutes after creation.
+
+```json
+{
+  "id": "01800000-0000-7000-8000-000000000002",
+  "mode": "ReadingMistakes",
+  "attemptId": "01800000-0000-7000-8000-000000000001",
+  "timeZone": "Asia/Tehran",
+  "createdAt": "2026-01-05T10:00:00+00:00",
+  "expiresAt": "2026-01-05T10:15:00+00:00",
+  "status": "Active",
+  "exercises": [
+    {
+      "id": "01800000-0000-7000-8000-000000000003",
+      "status": "Pending",
+      "sourceSentence": "The museum waived the admission fee on Sundays.",
+      "options": [
+        { "id": "277f04b1-6175-4e31-bf65-34df5ca37609", "text": "The museum charged less on Sundays." },
+        { "id": "670398ce-f9c1-474e-9fd0-baad8330c649", "text": "Visitors paid no admission fee on Sundays." },
+        { "id": "d892543d-ca09-45c4-96ec-b24273568717", "text": "The museum was free every day." }
+      ],
+      "answer": null
+    }
+  ],
+  "progress": { "total": 1, "answered": 0, "correct": 0, "available": 1, "unavailable": 0 }
+}
+```
+
+Render options in the returned order. Instance IDs and opaque option IDs and order are stable
+across refreshes. The server grades the option ID. Pending items contain no answer or
+explanation. Answered items expose their stored feedback at `exercises[].answer`.
+
+A withdrawn or archived item, or a due opportunity already consumed in another session,
+becomes `Unavailable` with no prompt or options. A session is `Active` while it has a
+pending item, and `Completed` once all its items are answered or unavailable. At the deadline
+any remaining answerable item becomes `Expired` with no prompt or options, and the session
+becomes `Expired`. `available` counts pending items and `unavailable` counts invalidated
+items. Completed and expired sessions can still be recovered. Recovery reads the session,
+answers, review dates and content eligibility in one PostgreSQL Repeatable Read snapshot.
+A concurrent answer appears either as pending or with its committed feedback and progress.
+
+### Submit an option
+
+Send a unique key for the session and this body:
+
+```json
+{
+  "exerciseId": "01800000-0000-7000-8000-000000000003",
+  "optionId": "670398ce-f9c1-474e-9fd0-baad8330c649"
+}
+```
+
+```json
+{
+  "answer": {
+    "exerciseId": "01800000-0000-7000-8000-000000000003",
+    "selectedOptionId": "670398ce-f9c1-474e-9fd0-baad8330c649",
+    "correctOptionId": "670398ce-f9c1-474e-9fd0-baad8330c649",
+    "isCorrect": true,
+    "explanation": "Waived means the fee was removed, and the time condition stays Sundays.",
+    "answeredAt": "2026-01-05T10:02:00+00:00",
+    "scheduling": { "applied": true, "dueDate": "2026-01-07", "leitnerBox": 2, "streakCorrect": 1 }
+  },
+  "status": "Completed",
+  "progress": { "total": 1, "answered": 1, "correct": 1, "available": 0, "unavailable": 0 }
+}
+```
+
+The first answer to a pair without a review item can enroll and apply an immediate review in a
+Reading or General session. For known pairs, those modes are extra practice and preserve the
+schedule. Only DueReviews can consume an existing due opportunity. Paraphrase reviews become
+due at midnight UTC and use the shared Leitner intervals of 1, 2, 4, 8 and 16 days. Vocabulary
+reviews retain their existing learner-local calendar. A correct answer
+moves up one box to the cap, and an incorrect answer resets to box 1 and zero streak.
+For extra practice, `scheduling.applied` is false and the other scheduling fields are null.
+
+Retry an ambiguous submission with the exact same key, instance and option. That returns the
+same `answer` and schedule snapshot after expiry or withdrawal. The outer `status` and
+`progress` reflect the current session. A different key for an answered instance, a different
+option with the same key, and reuse of a key on a different instance all conflict.
+
+| HTTP | Code | Meaning |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Invalid fields, timezone, CSRF, missing key or option outside the instance |
+| 401 | `UNAUTHORIZED` | Authentication is required |
+| 404 | `NOT_FOUND` | Inaccessible or unknown session, instance, or graded Reading attempt |
+| 409 | `TRAINER_SESSION_EXPIRED` | The deadline passed before acceptance of a new answer |
+| 409 | `TRAINER_EXERCISE_STALE` | Content is no longer eligible or the scheduled opportunity is no longer available |
+| 409 | `TRAINER_ANSWER_CONFLICT` | Existing answer or key conflicts with the request |
+
+PostgreSQL serializes writes to a session, then locks the pair and its linked content for
+eligibility, then the learner/pair and its review row when scheduling can change. A DueReviews
+instance records the due date seen at selection. After the lock, that date must still match
+and still be due. Every applied review advances the due date beyond that opportunity, including
+on an incorrect answer. The existing unique index permits one review row per learner and pair.
+The answer and schedule commit or roll back together.
+
+## Database rollout
+
+Generate and apply a separate migration before using Trainer. It adds these tables in the
+`vocabulary` schema. The existing review table and its vocabulary and paraphrase indexes stay
+intact. No data backfill is required.
+
+- `paraphrase_trainer_sessions` stores UUID `id`, `user_id`, optional `attempt_id`, text
+  `mode`, `time_zone` (100 characters), and `created_at` and `expires_at` timestamps.
+  The user and attempt FKs are restrictive and indexed. Checks validate the mode/attempt
+  combination and the deadline.
+- `paraphrase_trainer_exercises` stores UUID `id`, `session_id`, `paraphrase_pair_id`,
+  integer `position`, and three UUID option IDs: `correct_option_id`, `first_distractor_id`,
+  `second_distractor_id`. It also stores `initial_review`, optional `expected_due_date`,
+  optional `selected_option_id`, `idempotency_key` (100 characters), `answered_at`,
+  `next_due_date`, `leitner_box_after` and `streak_correct_after`. The restrictive pair FK
+  is indexed. Uniqueness covers session/position, session/pair and non-null session/key.
+  Checks bound position, keep the option IDs distinct, enforce coherent opportunity and
+  answer fields, and require a complete schedule snapshot when SRS changes.

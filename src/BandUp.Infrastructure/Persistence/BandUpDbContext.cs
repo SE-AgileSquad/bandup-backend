@@ -52,6 +52,10 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
 
     public DbSet<ParaphrasePair> ParaphrasePairs => Set<ParaphrasePair>();
 
+    public DbSet<ParaphraseTrainerSession> ParaphraseTrainerSessions => Set<ParaphraseTrainerSession>();
+
+    public DbSet<ParaphraseTrainerExercise> ParaphraseTrainerExercises => Set<ParaphraseTrainerExercise>();
+
     public DbSet<VocabCard> VocabCards => Set<VocabCard>();
 
     public DbSet<ReviewItem> ReviewItems => Set<ReviewItem>();

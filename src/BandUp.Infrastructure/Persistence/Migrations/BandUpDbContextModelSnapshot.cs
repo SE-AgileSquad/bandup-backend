@@ -1308,6 +1308,154 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphraseTrainerExercise", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("answered_at");
+
+                    b.Property<Guid>("CorrectOptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correct_option_id");
+
+                    b.Property<DateOnly?>("ExpectedDueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_due_date");
+
+                    b.Property<Guid>("FirstDistractorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("first_distractor_id");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<bool>("InitialReview")
+                        .HasColumnType("boolean")
+                        .HasColumnName("initial_review");
+
+                    b.Property<int?>("LeitnerBoxAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("leitner_box_after");
+
+                    b.Property<DateOnly?>("NextDueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("next_due_date");
+
+                    b.Property<Guid>("ParaphrasePairId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("paraphrase_pair_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("SecondDistractorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("second_distractor_id");
+
+                    b.Property<Guid?>("SelectedOptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("selected_option_id");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<int?>("StreakCorrectAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("streak_correct_after");
+
+                    b.HasKey("Id")
+                        .HasName("pk_paraphrase_trainer_exercises");
+
+                    b.HasIndex("ParaphrasePairId")
+                        .HasDatabaseName("ix_paraphrase_trainer_exercises_paraphrase_pair_id");
+
+                    b.HasIndex("SessionId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paraphrase_trainer_exercises_session_id_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
+
+                    b.HasIndex("SessionId", "ParaphrasePairId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paraphrase_trainer_exercises_session_id_paraphrase_pair_id");
+
+                    b.HasIndex("SessionId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_paraphrase_trainer_exercises_session_id_position");
+
+                    b.ToTable("paraphrase_trainer_exercises", "vocabulary", t =>
+                        {
+                            t.HasCheckConstraint("ck_trainer_exercises_answer", "(answered_at IS NULL AND selected_option_id IS NULL AND idempotency_key IS NULL)\nOR (answered_at IS NOT NULL AND idempotency_key IS NOT NULL AND selected_option_id IS NOT NULL\n    AND selected_option_id IN (correct_option_id, first_distractor_id, second_distractor_id))");
+
+                            t.HasCheckConstraint("ck_trainer_exercises_opportunity", "NOT initial_review OR expected_due_date IS NULL");
+
+                            t.HasCheckConstraint("ck_trainer_exercises_options", "correct_option_id <> first_distractor_id AND correct_option_id <> second_distractor_id\nAND first_distractor_id <> second_distractor_id");
+
+                            t.HasCheckConstraint("ck_trainer_exercises_position", "position BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("ck_trainer_exercises_schedule", "(next_due_date IS NULL AND leitner_box_after IS NULL AND streak_correct_after IS NULL)\nOR (answered_at IS NOT NULL AND next_due_date IS NOT NULL AND leitner_box_after IS NOT NULL\n    AND streak_correct_after IS NOT NULL AND leitner_box_after BETWEEN 1 AND 5\n    AND streak_correct_after >= 0)");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphraseTrainerSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AttemptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("mode");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("time_zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_paraphrase_trainer_sessions");
+
+                    b.HasIndex("AttemptId")
+                        .HasDatabaseName("ix_paraphrase_trainer_sessions_attempt_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_paraphrase_trainer_sessions_user_id");
+
+                    b.ToTable("paraphrase_trainer_sessions", "vocabulary", t =>
+                        {
+                            t.HasCheckConstraint("ck_trainer_sessions_attempt", "(mode = 'ReadingMistakes') = (attempt_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_trainer_sessions_expiry", "expires_at > created_at");
+
+                            t.HasCheckConstraint("paraphrase_trainer_sessions_mode_check", "mode IN ('DueReviews', 'ReadingMistakes', 'GeneralPractice')");
+                        });
+                });
+
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ReviewItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1901,6 +2049,39 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_paraphrase_pairs_users_trainer_withdrawn_by");
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphraseTrainerExercise", b =>
+                {
+                    b.HasOne("BandUp.Domain.Vocabulary.ParaphrasePair", null)
+                        .WithMany()
+                        .HasForeignKey("ParaphrasePairId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_paraphrase_trainer_exercises_paraphrase_pairs_paraphrase_pa~");
+
+                    b.HasOne("BandUp.Domain.Vocabulary.ParaphraseTrainerSession", null)
+                        .WithMany("Exercises")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_paraphrase_trainer_exercises_paraphrase_trainer_sessions_se~");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphraseTrainerSession", b =>
+                {
+                    b.HasOne("BandUp.Domain.Exams.Attempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_paraphrase_trainer_sessions_attempts_attempt_id");
+
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_paraphrase_trainer_sessions_users_user_id");
+                });
+
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ReviewItem", b =>
                 {
                     b.HasOne("BandUp.Domain.Vocabulary.ParaphrasePair", null)
@@ -1995,6 +2176,11 @@ namespace BandUp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("BandUp.Domain.Learning.Lesson", b =>
                 {
                     b.Navigation("Examples");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphraseTrainerSession", b =>
+                {
+                    b.Navigation("Exercises");
                 });
 #pragma warning restore 612, 618
         }
