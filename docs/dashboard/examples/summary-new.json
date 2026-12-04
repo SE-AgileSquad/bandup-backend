@@ -23,7 +23,15 @@
     {
       "kind": "StartLesson",
       "title": "True, False and Not Given",
-      "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce2"
+      "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce2",
+      "recommendation": {
+        "lessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
+        "questionType": "TrueFalseNotGiven",
+        "errorPattern": null,
+        "action": "Learn",
+        "reasonCode": "StarterFallback",
+        "isCompleted": false
+      }
     },
     {
       "kind": "StartReading",
@@ -34,6 +42,14 @@
   "suggestedLesson": {
     "lessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
     "title": "True, False and Not Given",
-    "reason": "Starter"
+    "reason": "Starter",
+    "recommendation": {
+      "lessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
+      "questionType": "TrueFalseNotGiven",
+      "errorPattern": null,
+      "action": "Learn",
+      "reasonCode": "StarterFallback",
+      "isCompleted": false
+    }
   }
 }

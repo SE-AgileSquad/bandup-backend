@@ -44,8 +44,18 @@ public sealed class GetDashboardSummaryHandler(
             userId, query.Calendar.Context.Today, now, cancellationToken);
         bool hasWriting = await writing.HasSubmissionsAsync(userId, now, cancellationToken);
         LessonDashboardProgressDto progress = await lessons.GetDashboardProgressAsync(
-            userId, now, [.. exams.LatestMistakesByType.Select(mistake => mistake.QuestionType)], cancellationToken);
-        DashboardSuggestedLessonDto? suggestedLesson = SuggestLesson(exams.LatestMistakesByType, progress);
+            userId, now, [.. exams.QuestionTypePerformance.Select(type => type.QuestionType)], cancellationToken);
+        DashboardSuggestedLessonDto? suggestedLesson = null;
+        if (LessonRecommendationPolicy.ForDashboard(exams, progress) is { } decision)
+        {
+            bool isStarter = decision.Recommendation.ReasonCode == LessonRecommendationReason.StarterFallback;
+            suggestedLesson = new(decision.Recommendation.LessonId, decision.Title,
+                isStarter ? DashboardLessonReason.Starter : DashboardLessonReason.ReadingMistakes,
+                isStarter ? null : decision.Recommendation.QuestionType)
+            {
+                Recommendation = decision.Recommendation,
+            };
+        }
         bool hasActivity = exams.HasStartedAttempts || cards.HasCards || hasWriting || progress.CompletedLessons > 0;
 
         List<DashboardNextActionDto> actions = [];
@@ -63,7 +73,10 @@ public sealed class GetDashboardSummaryHandler(
         }
         if (actions.Count < DashboardMetricRules.NextActionLimit && suggestedLesson is not null)
         {
-            actions.Add(new(DashboardActionKind.StartLesson, suggestedLesson.Title, suggestedLesson.LessonId));
+            actions.Add(new(DashboardActionKind.StartLesson, suggestedLesson.Title, suggestedLesson.LessonId)
+            {
+                Recommendation = suggestedLesson.Recommendation,
+            });
         }
         if (actions.Count < DashboardMetricRules.NextActionLimit &&
             await reading.FindRecommendedPassageAsync(now, cancellationToken) is { } passage)
@@ -81,25 +94,6 @@ public sealed class GetDashboardSummaryHandler(
             new(true, vocabularyReviews is not null, features.StudyTimeTrackingEnabled, false, features.WritingSubmissionEnabled),
             actions,
             suggestedLesson));
-    }
-
-    private static DashboardSuggestedLessonDto? SuggestLesson(
-        IReadOnlyList<AttemptDashboardMistakesDto> mistakes, LessonDashboardProgressDto progress)
-    {
-        LessonDashboardMappingDto? mapped =
-            (from mistake in mistakes
-             join lesson in progress.MappedLessons on mistake.QuestionType equals lesson.QuestionType
-             orderby mistake.Count descending, mistake.QuestionType
-             select lesson).FirstOrDefault();
-
-        if (mapped is not null)
-        {
-            return new(mapped.LessonId, mapped.Title, DashboardLessonReason.ReadingMistakes, mapped.QuestionType);
-        }
-
-        return progress.Starter is { } starter
-            ? new(starter.Id, starter.Title, DashboardLessonReason.Starter)
-            : null;
     }
 
     private static Result<DashboardSummaryDto> Unauthorized() =>

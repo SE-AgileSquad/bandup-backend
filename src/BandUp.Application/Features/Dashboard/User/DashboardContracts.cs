@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using BandUp.Application.Features.Exams;
+using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Writing;
 using BandUp.Domain.Content;
@@ -55,10 +56,18 @@ public enum DashboardLessonReason { Starter, ReadingMistakes }
 public sealed record DashboardLearnerDto(Guid Id, string DisplayName);
 public sealed record DashboardCreditsDto(int Balance);
 public sealed record DashboardNextActionDto(DashboardActionKind Kind, string Title,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ResourceId = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LessonRecommendationDto? Recommendation { get; init; }
+}
 
 public sealed record DashboardSuggestedLessonDto(Guid LessonId, string Title, DashboardLessonReason Reason,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionType? QuestionType = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] QuestionType? QuestionType = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LessonRecommendationDto? Recommendation { get; init; }
+}
 
 public sealed record DashboardCapabilitiesDto(
     bool LessonProgressTracking,

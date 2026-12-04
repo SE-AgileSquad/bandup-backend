@@ -32,7 +32,6 @@ public sealed record AttemptResultDto(
         Attempt attempt,
         AttemptResultPassage passage,
         IReadOnlyList<QuestionReview> review,
-        IReadOnlyDictionary<QuestionType, Guid> lessonsByType,
         IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>> paraphrasesByQuestion)
     {
         ArgumentNullException.ThrowIfNull(attempt);
@@ -62,7 +61,7 @@ public sealed record AttemptResultDto(
                     item.Explanation,
                     item.EvidenceSentence,
                     item.UnspecifiedPart,
-                    !isCorrect && lessonsByType.TryGetValue(item.Type, out Guid lessonId) ? lessonId : null,
+                    null,
                     pairs)
                 {
                     ErrorPattern = ReadingErrorClassifier.Classify(
@@ -72,28 +71,8 @@ public sealed record AttemptResultDto(
             }),
         ];
 
-        QuestionTypePerformanceDto[] performance =
-        [
-            .. questions.GroupBy(question => question.Type).OrderBy(group => group.Key).Select(group =>
-            {
-                int total = group.Count();
-                int correct = group.Count(question => question.IsCorrect);
-                int unanswered = group.Count(question => question.ErrorPattern == ReadingErrorPattern.Unanswered);
-                decimal accuracy = Math.Round(100m * correct / total, 1, MidpointRounding.AwayFromZero);
-
-                return new QuestionTypePerformanceDto(
-                    group.Key, total, correct, total - correct - unanswered, unanswered, accuracy);
-            }),
-        ];
-
-        ErrorPatternCountDto[] errorPatterns =
-        [
-            .. from question in questions
-               where question.ErrorPattern.HasValue
-               group question by (question.Type, question.ErrorPattern) into errors
-               orderby errors.Key.Type, errors.Key.ErrorPattern
-               select new ErrorPatternCountDto(errors.Key.Type, errors.Key.ErrorPattern!.Value, errors.Count()),
-        ];
+        ReadingAttemptDiagnostics diagnostics = ReadingAttemptDiagnostics.From(
+            questions.Select(question => (question.Type, question.IsCorrect, question.ErrorPattern)));
 
         DateTimeOffset submittedAt = attempt.SubmittedAt ?? attempt.ExpiresAt;
         int durationSeconds = (int)Math.Round((attempt.ExpiresAt - attempt.StartedAt).TotalSeconds);
@@ -116,8 +95,8 @@ public sealed record AttemptResultDto(
             passage.Body,
             passage.Version)
         {
-            QuestionTypePerformance = performance,
-            ErrorPatterns = errorPatterns,
+            QuestionTypePerformance = diagnostics.QuestionTypePerformance,
+            ErrorPatterns = diagnostics.ErrorPatterns,
         };
     }
 }

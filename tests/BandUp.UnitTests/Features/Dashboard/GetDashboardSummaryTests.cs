@@ -107,9 +107,13 @@ public sealed class GetDashboardSummaryTests
         Assert.Equal(new DateOnly(2026, 12, 2), result.Context.Today);
         Assert.Equal(new DashboardCapabilitiesDto(true, false, false, false, true), result.Capabilities);
         Assert.Equal(0, result.CompletedLessons);
-        Assert.Equal(new(lessonId, "Lesson", DashboardLessonReason.Starter), result.SuggestedLesson);
+        var recommendation = new LessonRecommendationDto(lessonId, QuestionType.TrueFalseNotGiven, null,
+            LessonRecommendationAction.Learn, LessonRecommendationReason.StarterFallback, false);
+        Assert.Equal(new DashboardSuggestedLessonDto(lessonId, "Lesson", DashboardLessonReason.Starter)
+            { Recommendation = recommendation }, result.SuggestedLesson);
         Assert.Collection(result.NextActions,
-            action => Assert.Equal(new(DashboardActionKind.StartLesson, "Lesson", lessonId), action),
+            action => Assert.Equal(new DashboardNextActionDto(DashboardActionKind.StartLesson, "Lesson", lessonId)
+                { Recommendation = recommendation }, action),
             action => Assert.Equal(new(DashboardActionKind.StartReading, "Passage", passageId), action));
     }
 

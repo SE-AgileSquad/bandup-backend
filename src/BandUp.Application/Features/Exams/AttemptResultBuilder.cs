@@ -11,17 +11,13 @@ namespace BandUp.Application.Features.Exams;
 internal sealed class AttemptResultBuilder(
     IAnswerKeyQueries answerKeyQueries,
     ILessonQueries lessonQueries,
-    IAttemptQueries attemptQueries)
+    IAttemptQueries attemptQueries,
+    TimeProvider clock)
 {
     public async Task<AttemptResultDto> BuildAsync(Attempt attempt, CancellationToken cancellationToken)
     {
         IReadOnlyList<QuestionReview> review =
             await answerKeyQueries.GetReviewAsync(attempt.PassageId, cancellationToken);
-
-        QuestionType[] types = [.. review.Select(item => item.Type).Distinct()];
-
-        IReadOnlyDictionary<QuestionType, Guid> lessonsByType =
-            await lessonQueries.GetDefaultLessonIdsAsync(types, cancellationToken);
 
         Guid[] questionIds = [.. review.Select(item => item.QuestionId)];
 
@@ -31,6 +27,29 @@ internal sealed class AttemptResultBuilder(
         AttemptResultPassage passage =
             await attemptQueries.GetResultPassageAsync(attempt.PassageId, cancellationToken);
 
-        return AttemptResultDto.From(attempt, passage, review, lessonsByType, paraphrases);
+        AttemptResultDto result = AttemptResultDto.From(attempt, passage, review, paraphrases);
+        QuestionType[] mistakeTypes = [.. result.Questions.Where(question => !question.IsCorrect)
+            .Select(question => question.Type).Distinct()];
+        if (mistakeTypes.Length == 0)
+        {
+            return result;
+        }
+
+        IReadOnlyList<LessonDashboardMappingDto> mappings = await lessonQueries.GetRecommendationMappingsAsync(
+            attempt.UserId, clock.GetUtcNow(), mistakeTypes, cancellationToken);
+        return result with
+        {
+            Questions = [.. result.Questions.Select(question =>
+            {
+                if (question.IsCorrect)
+                {
+                    return question;
+                }
+
+                var (lessonId, recommendation) = LessonRecommendationPolicy.ForMistake(
+                    question.Type, question.ErrorPattern, result.SubmittedAt, mappings);
+                return question with { RelatedLessonId = lessonId, Recommendation = recommendation };
+            })],
+        };
     }
 }

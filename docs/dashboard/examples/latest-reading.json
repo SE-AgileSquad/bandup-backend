@@ -29,7 +29,15 @@
           "relatedLessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
           "paraphrasePairs": [],
           "errorPattern": "Unanswered",
-          "misleadingSentence": null
+          "misleadingSentence": null,
+          "recommendation": {
+            "lessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
+            "questionType": "TrueFalseNotGiven",
+            "errorPattern": null,
+            "action": "Learn",
+            "reasonCode": "QuestionTypeFallback",
+            "isCompleted": false
+          }
         },
         {
           "questionId": "018fa525-5529-7770-8df2-b455acbf0ceb",

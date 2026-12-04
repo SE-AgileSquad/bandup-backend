@@ -17,8 +17,8 @@ Use the signed-in learner's HTTP-only access cookie. Send browser requests with 
 | `GET /api/attempts/{attemptId}/result` | `200` with the same result shape for a submitted attempt. Use the attempt ID to reopen Review after refresh or sign-in. |
 | `GET /api/attempts/summary` | `200` with an array of `{ passageId, state, attemptId, remainingSeconds, rawScore, totalQuestions, approxBand, submittedAt }`. `InProgress` takes precedence over `Completed` per passage. A missing row means there is no running or graded attempt. |
 | `GET /api/attempts?page=1&pageSize=20` | `200` with a paged history of submitted attempts, newest first. Items contain `attemptId`, `passageId`, `passageTitle`, `submittedAt`, `rawScore`, `totalQuestions`, and `approxBand`. |
-| `GET /api/lessons?page=1&pageSize=20` | `200` with a paged list of published lessons, optionally filtered by `questionType`. Items contain `id`, `title`, `questionType`, and `sortOrder`. |
-| `GET /api/lessons/{lessonId}` | `200` for a published lesson with `id`, `title`, `body`, `questionType`, `sortOrder`, and `examples` containing `evidenceSentence`, `paraphrase`, and `sortOrder`. Unavailable lessons return `404`. |
+| `GET /api/lessons?page=1&pageSize=20` | `200` with a paged list of published lessons, optionally filtered by `questionType`. Items contain `id`, `title`, `questionType`, `sortOrder`, `isCompleted`, and nullable `completedAt` for the signed-in learner. |
+| `GET /api/lessons/{lessonId}` | `200` for a published lesson with `id`, `title`, `body`, `questionType`, `sortOrder`, `isCompleted`, nullable `completedAt`, and `examples` containing `evidenceSentence`, `paraphrase`, and `sortOrder`. Unavailable lessons return `404`. |
 
 ### Attempt state, saving and submission
 
@@ -32,7 +32,9 @@ Use the signed-in learner's HTTP-only access cookie. Send browser requests with 
 
 `rawScore / totalQuestions` is the stored count of correct answers over all graded questions. Incorrect and unanswered questions both score zero. Use `errorPattern === 'Unanswered'` for Unanswered, then `isCorrect` to distinguish Correct from Incorrect for answered questions. Grading ignores letter case and surrounding or repeated whitespace, and Sentence Completion can accept approved variants. `correctAnswer` is the canonical key. If shown, label `approxBand` as an estimate.
 
-The result includes `passageBody` and `passageVersion` for its exact `passageId`, including after that version is archived or superseded. The response includes the approved explanation and either an evidence sentence or the information missing from the passage for a Not Given key. `relatedLessonId` points to the current published default lesson for the question type on incorrect or unanswered rows when mapped. Lesson recommendations and approved paraphrase pairs can change between reads.
+The result includes `passageBody` and `passageVersion` for its exact `passageId`, including after that version is archived or superseded. The response includes the approved explanation and either an evidence sentence or the information missing from the passage for a Not Given key. Lesson mappings, completion and approved paraphrase pairs are read live. Historical grades and observable error patterns remain tied to the original attempt.
+
+On incorrect or unanswered rows, `relatedLessonId` opens a published lesson, with the exact error-pattern mapping tried before the question-type default. When an eligible action exists, the row also includes `recommendation` with `lessonId`, `questionType`, nullable `errorPattern`, `action`, `reasonCode`, and `isCompleted`. The ID agrees with `relatedLessonId`. `Learn` uses `ExactPattern` or `QuestionTypeFallback` for an incomplete lesson. `Review` uses `MistakeAfterCompletion` only when `submittedAt > completedAt`. An unanswered question can use a type fallback with a null mapping pattern. When no mapped action is eligible, a historical row can keep its published lesson link and omit `recommendation`. Completion records a learner action and does not establish mastery.
 
 | Added field | Semantics |
 | --- | --- |
@@ -47,7 +49,7 @@ Submit, submission replay, and Result derive diagnostics from the stored grades 
 
 - Render the timer from the server timestamps. Keep unsent changes through transient errors, confirm the number of unanswered questions, and lock inputs during Submit. Display the three TFNG options and the Sentence Completion word count or warning required by the UI.
 - Render Review from Result and match each non-null `evidenceSentence` against `passageBody`. If a match is missing or ambiguous, show the supplied sentence separately. For a TFNG key of `Not Given`, show `explanation` and `unspecifiedPart` without a highlight, regardless of the learner's answer.
-- When `relatedLessonId` is present, open that lesson and keep the attempt and question IDs in navigation state to explain the suggestion and return to the same question. Treat a null or unavailable lesson as no recommendation.
+- When `relatedLessonId` is present, open that lesson and keep the attempt and question IDs in navigation state. Use `recommendation` for the action label and reason. A lesson link on its own is contextual navigation.
 
 ### Example result
 
@@ -95,7 +97,15 @@ This synthetic fixture illustrates a correct answer, an incorrect Not Given item
       "relatedLessonId": "01800000-0000-7000-8000-000000000006",
       "paraphrasePairs": [],
       "errorPattern": "NotGivenAsFalse",
-      "misleadingSentence": "Birds build nests in spring."
+      "misleadingSentence": "Birds build nests in spring.",
+      "recommendation": {
+        "lessonId": "01800000-0000-7000-8000-000000000006",
+        "questionType": "TrueFalseNotGiven",
+        "errorPattern": "NotGivenAsFalse",
+        "action": "Learn",
+        "reasonCode": "ExactPattern",
+        "isCompleted": false
+      }
     },
     {
       "questionId": "01800000-0000-7000-8000-000000000005",

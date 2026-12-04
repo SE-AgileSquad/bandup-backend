@@ -126,10 +126,11 @@ See [new learner](examples/summary-new.json) and [active learner](examples/summa
 
 | Route | Request | Success |
 |---|---|---|
+| `GET /api/lessons` | Signed-in learner; optional `questionType`, `page`, and `pageSize`. | Paginated published lessons with `isCompleted` and nullable `completedAt` for each item. |
 | `GET /api/lessons/{lessonId}` | Signed-in learner, lesson ID in the path. | The published lesson with `isCompleted` and nullable `completedAt` for that learner. |
 | `PUT /api/lessons/{lessonId}/completion` | Signed-in learner, lesson ID in the path, `X-Requested-With: bandup` and `{}` as `application/json`. | `200` with `lessonId` and the original `completedAt`, including on a repeat call. |
 
-Both routes return `Cache-Control: no-store`. Missing, draft and archived lessons return
+These routes return `Cache-Control: no-store`. Individual requests for missing, draft and archived lessons return
 `404`. A GET of an incomplete lesson returns `isCompleted: false` and `completedAt: null`.
 Completion is an explicit action. The server records one UTC timestamp per learner and lesson.
 The [lesson detail](examples/lesson-incomplete.json) and [completion receipt](examples/lesson-completion.json)
@@ -141,13 +142,23 @@ completion still applies. The current admin lifecycle treats archival as termina
 
 `suggestedLesson` contains `lessonId`, `title`, and `reason` (`ReadingMistakes` or `Starter`).
 A `ReadingMistakes` suggestion also includes `questionType`. Selection considers the latest
-submitted Reading attempt as of `generatedAt`, including deadline-finalized results. Incorrect
-and unanswered questions both count as misses. Try the default lesson mapping for each missed
-type in descending miss count, breaking ties in question type order (`TrueFalseNotGiven`,
-then `SentenceCompletion`). Consider only currently published lessons with no completion at
-the cutoff. When no eligible mapping exists, pick the first eligible lesson by sort order,
-title and ID with reason `Starter`. Return an explicit `suggestedLesson: null` when no eligible
-lesson exists. If `StartLesson` fits into the action list, it uses that same lesson ID.
+graded Reading attempt as of `generatedAt`, including deadline-finalized results. For each
+represented type with misses, priority is `(incorrect answered + unanswered) / (total + 2)`
+before rounding. Ties use question-type order (`TrueFalseNotGiven`, then `SentenceCompletion`).
+Within each type, try exact mappings in descending observed frequency with ties in diagnostic
+enum order, then the type default. Unanswered questions contribute to priority and can use
+the type default. Skip unavailable and ineligible candidates and try each lesson at most once
+per type. This is a next-action heuristic based on one attempt.
+
+The optional nested `recommendation` has `lessonId`, `questionType`, nullable `errorPattern`,
+`action`, `reasonCode`, and `isCompleted`. An incomplete published lesson is `Learn` with
+`ExactPattern` or `QuestionTypeFallback`. A completed published lesson is `Review` with
+`MistakeAfterCompletion` only if the relevant submission is strictly later than `completedAt`.
+The nested pattern identifies the exact mapping and is null for fallback mappings. If all
+mistake-based candidates are ineligible, the first incomplete published lesson by sort order,
+title and ID is `Learn` with `StarterFallback`. Return `suggestedLesson: null` if no eligible
+lesson exists. When the legacy `StartLesson` action fits, it uses the same ID and recommendation
+metadata, including when its nested action is `Review`.
 
 ## Widget states and independent failure
 
@@ -262,8 +273,8 @@ semantics; do not reveal answer keys from in-progress or non-owned attempts. Inc
 three wrong/unanswered questions, ordered by sortOrder then question ID, and link to the full
 existing result. All-correct attempts are Ready with an empty mistakes array. Optional evidence
 and lesson mappings remain optional. NotGiven can use unspecifiedPart without evidenceSentence.
-Scores are persisted; review content follows existing published-content versioning and approved
-paraphrase/default-lesson lookups, not a new immutable review snapshot.
+Scores are persisted. Review content uses the attempt's original passage version and live
+lookups for approved paraphrases and completion-aware lesson recommendations.
 
 See [accuracy](examples/reading-accuracy.json), [trend](examples/reading-trend.json),
 [empty trend](examples/reading-trend-empty.json) and [Reading preview](examples/latest-reading.json).

@@ -43,7 +43,7 @@ public sealed class GetAttemptResultHandler(
                 : Result<AttemptResultDto>.Failure(ExamErrors.AttemptNotSubmitted());
         }
 
-        AttemptResultBuilder resultBuilder = new(answerKeyQueries, lessonQueries, attemptQueries);
+        AttemptResultBuilder resultBuilder = new(answerKeyQueries, lessonQueries, attemptQueries, timeProvider);
 
         return Result<AttemptResultDto>.Success(await resultBuilder.BuildAsync(attempt, cancellationToken));
     }

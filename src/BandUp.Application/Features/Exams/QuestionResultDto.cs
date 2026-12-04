@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using BandUp.Application.Features.Learning;
 using BandUp.Domain.Content;
 using BandUp.Domain.Exams;
 
@@ -26,4 +28,7 @@ public sealed record QuestionResultDto(
     public ReadingErrorPattern? ErrorPattern { get; init; }
 
     public string? MisleadingSentence { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LessonRecommendationDto? Recommendation { get; init; }
 }

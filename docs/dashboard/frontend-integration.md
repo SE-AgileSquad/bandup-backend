@@ -86,17 +86,17 @@ Refresh the following reads after successful mutations.
 
 ## Suggested Lesson and the lesson page
 
-Render the card from `suggestedLesson`. Use the title and open the lesson by `lessonId`.
-For `ReadingMistakes`, use the question type to explain the suggestion, such as “Suggested
-because of your mistakes on True / False / Not Given.” For `Starter`, present it as a place to
-start. An explicit `null` means there is no lesson to suggest. `StartLesson` uses that same
-lesson when it appears in the action list.
+Render the card from `suggestedLesson` and open the lesson by `lessonId`. Use the nested
+`recommendation.action` to label it Learn or Review and use `reasonCode` for context. A
+mistake-based suggestion uses the latest result as a prompt for what to practice next.
+An explicit `null` means there is no lesson to suggest. The existing `StartLesson` action
+uses the same lesson ID and recommendation when it appears in the action list.
 
 On the lesson page, load `GET /api/lessons/{lessonId}`. Show **Mark as complete** when
 `isCompleted` is false and **Completed** when true. On click, send
 `PUT /api/lessons/{lessonId}/completion` with body `{}`, content type `application/json`,
 and `X-Requested-With: bandup` through the cookie-aware client. A successful response gives
-the timestamp, including after a retry. Refresh the detail and summary to show the new
+the timestamp, including after a retry. Refresh the list, detail and summary to show the new
 completion state, the lifetime count and the next suggestion. Clear the personalized lesson
 detail along with the dashboard when the learner changes or signs out.
 

@@ -15,8 +15,14 @@ public interface ILessonQueries
         CancellationToken cancellationToken);
 
     Task<PagedResult<LessonSummaryDto>> ListPublishedLessonsAsync(
+        Guid userId,
+        DateTimeOffset cutoff,
         QuestionType? questionType,
         PageRequest page,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<LessonDashboardMappingDto>> GetRecommendationMappingsAsync(
+        Guid userId, DateTimeOffset cutoff, IReadOnlyCollection<QuestionType> mistakeTypes,
         CancellationToken cancellationToken);
 
     Task<LessonDto?> GetPublishedLessonAsync(

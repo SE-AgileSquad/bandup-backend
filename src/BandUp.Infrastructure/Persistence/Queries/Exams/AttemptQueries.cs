@@ -36,21 +36,34 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
             from attempt in submitted
             join passage in context.Passages.AsNoTracking() on attempt.PassageId equals passage.Id
             orderby attempt.SubmittedAt descending, attempt.Id descending
-            select new { attempt.Id, attempt.PassageId, passage.Title, attempt.RawScore, attempt.TotalQuestions })
+            select new { attempt.Id, attempt.PassageId, passage.Title, attempt.RawScore, attempt.TotalQuestions,
+                attempt.SubmittedAt })
             .FirstOrDefaultAsync(cancellationToken);
         if (latest is not { RawScore: { } score, TotalQuestions: { } total } || score >= total)
         {
             return new(completed, hasStarted, resume, null);
         }
 
-        List<AttemptDashboardMistakesDto> mistakes = await context.Questions.AsNoTracking()
-            .Where(question => question.PassageId == latest.PassageId && question.Status == QuestionStatus.Published
-                && !context.AttemptAnswers.Any(answer => answer.AttemptId == latest.Id
-                    && answer.QuestionId == question.Id && answer.IsCorrect == true))
-            .GroupBy(question => question.Type)
-            .Select(group => new AttemptDashboardMistakesDto(group.Key, group.Count()))
+        var rows = await (
+            from question in context.Questions.AsNoTracking()
+            join key in context.AnswerKeys.AsNoTracking() on question.Id equals key.QuestionId
+            join answer in context.AttemptAnswers.AsNoTracking().Where(answer => answer.AttemptId == latest.Id)
+                on question.Id equals answer.QuestionId into answers
+            from answer in answers.DefaultIfEmpty()
+            where question.PassageId == latest.PassageId && question.Status == QuestionStatus.Published
+            select new { question.Type, key.CorrectAnswer, SelectedAnswer = answer == null ? null : answer.SelectedAnswer,
+                IsCorrect = answer != null && answer.IsCorrect == true })
             .ToListAsync(cancellationToken);
-        return new(completed, hasStarted, resume, new(latest.Id, latest.Title)) { LatestMistakesByType = mistakes };
+        ReadingAttemptDiagnostics diagnostics = ReadingAttemptDiagnostics.From(rows.Select(row =>
+            (row.Type, row.IsCorrect, ReadingErrorClassifier.Classify(
+                row.Type, row.CorrectAnswer, row.SelectedAnswer, row.IsCorrect))));
+
+        return new(completed, hasStarted, resume, new(latest.Id, latest.Title))
+        {
+            LatestMistakeAt = latest.SubmittedAt,
+            QuestionTypePerformance = diagnostics.QuestionTypePerformance,
+            ErrorPatterns = diagnostics.ErrorPatterns,
+        };
     }
 
     public Task<AttemptResultPassage> GetResultPassageAsync(Guid passageId, CancellationToken cancellationToken) =>
