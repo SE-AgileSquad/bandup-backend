@@ -10,15 +10,13 @@ Phase 4 implements the latest Writing widget and learner-local Vocabulary review
 Phase 5 verifies the published examples against HTTP responses, documents the authenticated
 reads in OpenAPI and provides the [frontend handoff](frontend-integration.md).
 Phase 6 records lesson completion and adds a Suggested Lesson to the summary.
-Phase 7 adds the dashboard reviews endpoint and its Application read contract. Live review
-statistics become available when Vocabulary registers its read projection.
+Phase 7 adds the dashboard reviews endpoint and its Application read contract.
 Phase 8 adds active study tracking and weekly study-time totals.
+Reading & Learning Loop Phase 4C connects the live review queues and mistake practice counts.
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
-learner's IANA timezone with UTC fallback. The first release is phases 1–5. Phase 6 adds lesson
-completion and recommendations. Review history and vocabulary cards with optional paraphrases
-follow in phase 7.
+learner's IANA timezone with UTC fallback, except for paraphrase scheduling, which uses UTC.
 
 Existing sources are authenticated Identity, Billing credit accounts, submitted Reading
 attempts, published Lessons, Vocabulary review state and persisted Writing submissions/results.
@@ -39,7 +37,7 @@ not an empty dashboard. Invalid parameters are 400 VALIDATION_ERROR. Unexpected 
 | GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | Implemented in phase 3 |
 | GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | Implemented in phase 3 |
 | GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | Implemented in phase 4 |
-| GET /api/dashboard/reviews | DashboardReviewsResponse | Dashboard implemented in phase 7. Live data requires the Vocabulary projection. |
+| GET /api/dashboard/reviews | DashboardReviewsResponse | Live vocabulary and paraphrase due counts. |
 | GET /api/dashboard/study-time | DashboardStudyTimeResponse | Implemented in phase 8 |
 
 Each accepts optional `timeZone`, for example `?timeZone=Asia%2FTehran`. The browser obtains its
@@ -88,16 +86,16 @@ completedReadingAttempts is a lifetime count of Submitted attempts at the cutoff
 individually; do not relabel this as unique passages. Exclude InProgress and Expired attempts.
 Deadline-finalized submissions count exactly like manually submitted attempts.
 
-NewLearner means no started Reading attempt, saved VocabCard, Writing submission or recorded
-lesson progress exists at the cutoff. Otherwise use Active, even if the learner has no scored
+NewLearner means no started Reading attempt, saved VocabCard, due paraphrase review, Writing
+submission or recorded lesson progress exists at the cutoff. Otherwise use Active, even if the learner has no scored
 reading result yet. Login, signup credits and opening the dashboard do not establish learning
 activity. Lack of lesson telemetry is not evidence that a lesson was completed.
 
 Return at most three nextActions, without duplicates, in this priority: an eligible active
-Reading attempt; due vocabulary; latest Reading result with mistakes; the suggested lesson;
-a published Reading passage. Resource IDs refer respectively to attempt, no ID, attempt,
-lesson and passage. StartLesson/StartReading/ResumeReading/ReviewReadingResult require an ID;
-ReviewVocabulary opens the due queue without an ID. Frontend maps the action kind to its own
+Reading attempt, due paraphrases, due vocabulary, latest Reading result with mistakes,
+mistakes needing practice, the suggested lesson, then a published Reading passage.
+`ReviewParaphrases`, `ReviewVocabulary` and `PracticeMistakes` have no `resourceId`.
+StartLesson/StartReading/ResumeReading/ReviewReadingResult require an ID. Frontend maps the action kind to its own
 route; titles are content titles or safe display copy, not executable URLs. Omit a recommendation
 when its content is unavailable. Active attempts must still be within their usable deadline.
 The resume choice is newest by startedAt then attempt ID descending, with a published passage
@@ -111,9 +109,13 @@ The vocabulary action, due list and reviews widget use the same owner, date and 
 selection rules. The summary offers a ReviewVocabulary action when at least one card is due
 and the action fits the existing priority.
 
-Capabilities describe actual implemented workflows. Phase 6 sets `lessonProgressTracking` to
-true. Phase 7 sets `reviewHistory` when the Vocabulary projection is registered.
-`paraphraseReviews` stays false because this phase uses one Vocabulary queue.
+The summary adds `mistakesNeedingPracticeCount` for the learner's historical mistake
+occurrences whose latest retry is incorrect or absent. Occurrences with a correct latest
+retry remain available in My Mistakes history.
+
+Capabilities describe actual implemented workflows. `lessonProgressTracking` is true.
+`reviewSummary` and `paraphraseReviews` are true with the live review projection.
+`reviewHistory` is false while exact review event history is unavailable.
 Phase 8 exposes the study APIs. `studyTimeTracking` follows
 `Features:StudyTimeTrackingEnabled`, which defaults to false until frontend integration is verified.
 Both study APIs are available for integration testing regardless of this summary flag.
@@ -186,21 +188,24 @@ dashboard timezone rules. It returns `context`, the current local Monday–Sunda
 
 | State | Response |
 |---|---|
-| `Ready` | `data` contains `dueCount`, `reviewedThisWeek`, and `previewItems`. Either count can be positive. When only the weekly count is positive, `previewItems` is `[]`. |
-| `Empty` | Both counts are zero and `data` is `null`. |
+| `Ready` | `data` contains the separate and total due counts, `dueCount`, `reviewedThisWeek` and `previewItems`. |
+| `Empty` | All due counts are zero, no weekly completions are reported and `data` is `null`. |
 | `Unavailable` | The Vocabulary projection is absent. `data` is `null` and `reasonCode` is `TRACKING_NOT_IMPLEMENTED`. |
 
-`dueCount` includes overdue vocabulary cards. Each preview item has `reviewId`, `word`,
-nullable `paraphrase`, and `dueDate`. `reviewedThisWeek` counts completed Vocabulary review
-events, including correct and incorrect answers and genuine repeat reviews, from local Monday
-midnight through `context.generatedAt`, inclusive. Counts begin when Vocabulary records events.
+`dueVocabularyCount` uses the selected learner timezone and is also returned under the
+legacy `dueCount` field. `dueParaphraseCount` uses the UTC date of `context.generatedAt`
+and the Trainer's eligibility rules, including published links and complete, approved,
+nonwithdrawn content. Both include overdue reviews. `totalDueCount` is their sum.
+Each vocabulary preview item has `reviewId`, `word`, nullable `paraphrase` and `dueDate`.
+Use `reviewedThisWeek` only with `capabilities.reviewHistory`. The current schema stores the
+latest completion per review and cannot reconstruct all events or repeat reviews in a week.
+The production projection keeps the integer field at zero for compatibility.
 
 Dashboard calls `IVocabularyDashboardQueries.GetReviewsAsync` with the learner ID, local date,
 UTC week start, UTC cutoff, and a preview limit of four. Vocabulary owns the production
-implementation and service registration. Use its existing due eligibility for the queue,
-summary and projection. Return the due count and preview from the same snapshot, ordered
-for the preview by due date then review ID. The summary uses the existing Vocabulary activity
-read so review-history query failures stay isolated to the widget.
+implementation and service registration. Both due counts and the vocabulary preview come
+from one snapshot. The preview is ordered by due date then review ID. The summary uses the
+same eligibility queries to decide whether to offer each action.
 
 See the [ready](examples/reviews-ready.json), [empty](examples/reviews-empty.json), and
 [unavailable](examples/reviews-unavailable.json) response examples.
@@ -411,7 +416,7 @@ Phase 4 uses the existing configuration and schema.
 | GET /api/vocabulary/reviews/due | Optional timeZone, page and pageSize. Use page=1 and pageSize=4 for a four-item preview. totalCount counts all due cards, including overdue ones. |
 | POST /api/vocabulary/reviews/{reviewId}/complete | Optional query timeZone. JSON body `{"isCorrect":true}`. An early review returns 409. |
 | GET /api/dashboard/summary | Optional timeZone. Check nextActions for ReviewVocabulary when a card is due and the action fits the existing priority. |
-| GET /api/dashboard/reviews | Optional timeZone. Check the local week and widget state. The route returns Unavailable until the Vocabulary projection is registered. |
+| GET /api/dashboard/reviews | Optional timeZone. Compare vocabulary with its local due queue and paraphrases with the UTC Trainer queue. |
 | GET /api/dashboard/latest-writing | Optional timeZone. No body. Check latestSubmission and latestSuccessfulFeedback independently. |
 
 Omitting timeZone uses UTC. Blank, repeated or invalid values return 400 VALIDATION_ERROR.

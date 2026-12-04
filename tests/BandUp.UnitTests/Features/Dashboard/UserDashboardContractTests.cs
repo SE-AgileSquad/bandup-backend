@@ -81,7 +81,9 @@ public sealed class UserDashboardContractTests
         Assert.True(response.Capabilities.LessonProgressTracking);
         Assert.False(response.Capabilities.ReviewHistory);
         Assert.False(response.Capabilities.StudyTimeTracking);
-        Assert.False(response.Capabilities.ParaphraseReviews);
+        Assert.True(response.Capabilities.ParaphraseReviews);
+        Assert.True(response.Capabilities.ReviewSummary);
+        Assert.Equal(0, response.MistakesNeedingPracticeCount);
     }
 
     [Fact]

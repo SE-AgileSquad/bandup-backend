@@ -8,6 +8,7 @@ public sealed record MistakeRetryKey(
 
 public interface IMistakeStore
 {
+    Task<int> CountNeedingPracticeAsync(Guid owner, CancellationToken cancellationToken);
     Task<PagedResult<MistakeItem>> ListAsync(Guid owner, ListMistakesQuery query, CancellationToken cancellationToken);
     Task<MistakeDetail?> FindAsync(Guid owner, Guid attemptId, Guid questionId, CancellationToken cancellationToken);
     Task<MistakeRetryKey?> FindKeyAsync(Guid owner, Guid attemptId, Guid questionId, CancellationToken cancellationToken);

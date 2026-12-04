@@ -8,6 +8,12 @@ namespace BandUp.Infrastructure.Persistence;
 
 internal static class ParaphraseExerciseContent
 {
+    public static IQueryable<ReviewItem> DueReviews(BandUpDbContext context, Guid owner, DateOnly today) =>
+        from review in context.ReviewItems.AsNoTracking()
+        join pair in Eligible(context) on review.ParaphrasePairId equals (Guid?)pair.Id
+        where review.UserId == owner && review.ItemType == ReviewItemType.Paraphrase && review.DueDate <= today
+        select review;
+
     public static IQueryable<ParaphrasePair> Eligible(BandUpDbContext context) =>
         context.ParaphrasePairs.AsNoTracking().Where(pair =>
             pair.Status == ParaphrasePairStatus.Approved && pair.TrainerApprovedAt != null

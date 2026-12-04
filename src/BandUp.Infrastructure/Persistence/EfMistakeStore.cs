@@ -9,6 +9,10 @@ namespace BandUp.Infrastructure.Persistence;
 
 internal sealed class EfMistakeStore(BandUpDbContext context) : IMistakeStore
 {
+    public Task<int> CountNeedingPracticeAsync(Guid owner, CancellationToken cancellationToken) =>
+        WithProgress(Occurrences(owner)).CountAsync(row => row.LastIsCorrect == null || row.LastIsCorrect == false,
+            cancellationToken);
+
     public async Task<PagedResult<MistakeItem>> ListAsync(
         Guid owner, ListMistakesQuery query, CancellationToken cancellationToken)
     {

@@ -2,6 +2,7 @@ using BandUp.Api.Errors;
 using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
+using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
 using BandUp.Application.Features.Vocabulary.RecordVocabularyReview;
 using BandUp.Application.Features.Vocabulary.SaveVocabCard;
@@ -17,6 +18,7 @@ public sealed class VocabularyEndpoints : IEndpointGroup
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder vocabulary = endpoints.MapGroup("").RequireAuthorization()
+            .WithMetadata(new PrivateLearnerResponse())
             .WithMetadata(new ProducesResponseTypeMetadata(StatusCodes.Status401Unauthorized, typeof(void), []));
 
         vocabulary.MapPost("/cards", SaveCardAsync)
@@ -26,7 +28,6 @@ public sealed class VocabularyEndpoints : IEndpointGroup
 
         vocabulary.MapGet("/reviews/due", ListDueAsync)
             .WithName("Vocabulary_ListDueReviews").Produces<PagedResult<DueVocabularyReviewDto>>()
-            .WithMetadata(new PrivateLearnerResponse())
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status500InternalServerError);
 
@@ -34,6 +35,14 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             .WithName("Vocabulary_CompleteReview").Produces<VocabularyReviewDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        vocabulary.MapGet("/cards", ListCardsAsync)
+            .WithName("Vocabulary_ListCards").Produces<PagedResult<VocabCardDto>>();
+
+        vocabulary.MapDelete("/cards/{cardId:guid}", DeleteCardAsync)
+            .WithName("Vocabulary_DeleteCard").Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .WithDescription("Send {} as application/json with X-Requested-With: bandup for cookie sessions.");
     }
 
     private static async Task<IResult> SaveCardAsync(
@@ -45,8 +54,24 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             return zone.ToProblem(http);
         }
         Result<SavedVocabCardDto> result = await dispatcher.SendAsync<SaveVocabCardCommand, SavedVocabCardDto>(
-            new(input.Word, input.ContextSentence, input.SourceQuestionId, zone.Value), http.RequestAborted);
+            new(input.Word, input.ContextSentence, input.SourceQuestionId, zone.Value, input.Meaning), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Created((string?)null, result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> ListCardsAsync(
+        int? page, int? pageSize, IDispatcher dispatcher, HttpContext http)
+    {
+        ListVocabCardsQuery query = new(new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize));
+        Result<PagedResult<VocabCardDto>> result = await dispatcher
+            .QueryAsync<ListVocabCardsQuery, PagedResult<VocabCardDto>>(query, http.RequestAborted);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> DeleteCardAsync(Guid cardId, IDispatcher dispatcher, HttpContext http)
+    {
+        Result<bool> result = await dispatcher.SendAsync<DeleteVocabCardCommand, bool>(
+            new(cardId), http.RequestAborted);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem(http);
     }
 
     private static async Task<IResult> ListDueAsync(
@@ -77,6 +102,6 @@ public sealed class VocabularyEndpoints : IEndpointGroup
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 
-    public sealed record SaveVocabCardInput(string Word, string ContextSentence, Guid? SourceQuestionId);
+    public sealed record SaveVocabCardInput(string Word, string ContextSentence, Guid? SourceQuestionId, string? Meaning = null);
     public sealed record ReviewOutcomeInput(bool? IsCorrect);
 }

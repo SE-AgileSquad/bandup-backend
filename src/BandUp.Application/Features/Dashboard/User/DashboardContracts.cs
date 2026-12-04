@@ -50,7 +50,10 @@ public sealed record DashboardWidgetDto<T> where T : class
 }
 
 public enum DashboardExperienceState { NewLearner, Active }
-public enum DashboardActionKind { StartLesson, StartReading, ResumeReading, ReviewReadingResult, ReviewVocabulary }
+public enum DashboardActionKind
+{
+    StartLesson, StartReading, ResumeReading, ReviewReadingResult, ReviewVocabulary, ReviewParaphrases, PracticeMistakes
+}
 public enum DashboardLessonReason { Starter, ReadingMistakes }
 
 public sealed record DashboardLearnerDto(Guid Id, string DisplayName);
@@ -74,7 +77,10 @@ public sealed record DashboardCapabilitiesDto(
     bool ReviewHistory,
     bool StudyTimeTracking,
     bool ParaphraseReviews,
-    bool WritingSubmissionEnabled);
+    bool WritingSubmissionEnabled)
+{
+    public bool ReviewSummary { get; init; }
+}
 
 public sealed record DashboardSummaryDto(
     DashboardContextDto Context,
@@ -85,7 +91,10 @@ public sealed record DashboardSummaryDto(
     DashboardExperienceState ExperienceState,
     DashboardCapabilitiesDto Capabilities,
     IReadOnlyList<DashboardNextActionDto> NextActions,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DashboardSuggestedLessonDto? SuggestedLesson);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DashboardSuggestedLessonDto? SuggestedLesson)
+{
+    public int MistakesNeedingPracticeCount { get; init; }
+}
 
 public sealed record DashboardReviewsResponse(
     DashboardContextDto Context,

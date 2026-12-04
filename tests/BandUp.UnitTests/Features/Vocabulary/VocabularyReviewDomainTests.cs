@@ -34,6 +34,20 @@ public sealed class VocabularyReviewDomainTests
     }
 
     [Fact]
+    public void Optional_Meaning_Is_Trimmed_Without_Changing_The_Saved_Context_Or_Review()
+    {
+        const string context = " The birds build nests. ";
+        VocabCard card = VocabCard.Create(UserId, "nest", context, Now, meaning: " a bird's home ");
+
+        card.ContextSentence.ShouldBe(context);
+        card.Meaning.ShouldBe("a bird's home");
+        ReviewItem.ScheduleVocabulary(card, Today).DueDate.ShouldBe(Today.AddDays(1));
+        VocabCard.Create(UserId, "nest", context, Now, meaning: " ").Meaning.ShouldBeNull();
+        Should.Throw<DomainException>(() =>
+            VocabCard.Create(UserId, "nest", context, Now, meaning: new string('x', VocabCard.MaxMeaningLength + 1)));
+    }
+
+    [Fact]
     public void A_Paraphrase_Must_Be_Approved_To_Schedule_A_Review()
     {
         ParaphrasePair pair = ParaphrasePair.CreateDraft(

@@ -14,11 +14,9 @@ internal sealed class EfParaphraseTrainerStore(BandUpDbContext context) : IParap
             && attempt.SubmittedAt != null && attempt.RawScore != null, ct);
 
     public async Task<IReadOnlyList<TrainerCandidate>> SelectDueAsync(Guid userId, DateOnly today, CancellationToken ct) =>
-        await (from review in Reviews(userId)
-               join pair in ParaphraseExerciseContent.Eligible(context) on review.ParaphrasePairId equals (Guid?)pair.Id
-               where review.DueDate <= today
-               orderby review.DueDate, pair.Id
-               select new TrainerCandidate(pair.Id, review.DueDate))
+        await ParaphraseExerciseContent.DueReviews(context, userId, today)
+            .OrderBy(review => review.DueDate).ThenBy(review => review.ParaphrasePairId)
+            .Select(review => new TrainerCandidate(review.ParaphrasePairId!.Value, review.DueDate))
             .Take(ParaphraseTrainerSession.MaxExercises).ToListAsync(ct);
 
     public async Task<IReadOnlyList<TrainerCandidate>> SelectGeneralAsync(Guid userId, CancellationToken ct) =>

@@ -1,8 +1,10 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Identity;
+using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
 using BandUp.Application.Features.Vocabulary.RecordVocabularyReview;
 using BandUp.Application.Features.Vocabulary.SaveVocabCard;
@@ -10,7 +12,10 @@ using BandUp.Domain.Content;
 using BandUp.Domain.Identity;
 using BandUp.Infrastructure.Persistence;
 using BandUp.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Shouldly;
 
 namespace BandUp.IntegrationTests;
@@ -114,13 +119,162 @@ public sealed class VocabularyTests(BandUpTestEnvironment environment)
         using HttpResponseMessage secondResult = await second;
         HttpStatusCode[] statuses = [firstResult.StatusCode, secondResult.StatusCode];
         statuses.Order().ShouldBe(new[] { HttpStatusCode.Created, HttpStatusCode.Conflict });
+        var savedCards = await client.GetFromJsonAsync<PagedResult<VocabCardDto>>(cardsPath);
+        Assert.Equal(question.Id, Assert.Single(savedCards!.Items).SourceQuestionId);
 
         clock.AdvanceDays(1);
         (await ReadDueAsync(client)).Items.ShouldHaveSingleItem();
     }
 
-    private BandUpApiFactory CreateFactory(ReviewClock clock) =>
-        new(environment, configureServices: services => services.AddSingleton<TimeProvider>(clock));
+    [Fact]
+    public async Task Cards_Can_Be_Listed_And_Deleted_Only_By_Owner_With_Concurrent_Review()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        const string cards = "/api/vocabulary/cards";
+        ReviewClock clock = new();
+        User owner = CreateUser();
+        User other = CreateUser();
+        ReviewDeleteGate gate = new();
+        await using (var db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString))
+        {
+            db.AddRange(owner, other);
+            await db.SaveChangesAsync(ct);
+        }
+        await using var factory = CreateFactory(clock, gate);
+        using HttpClient client = CreateClient(factory, owner);
+        using HttpClient foreign = CreateClient(factory, other);
+
+        using var tooLong = await client.PostAsJsonAsync(cards,
+            new { word = "nest", contextSentence = "The birds build nests.", meaning = new string('x', 501) }, ct);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        var first = await SaveAsync(" nest ", "  a bird's home  ");
+        clock.AdvanceDays(1);
+        var second = await SaveAsync("spring", "  ");
+        Assert.Null(second.Meaning);
+        using var duplicate = await client.PostAsJsonAsync(cards,
+            new { word = "nest", contextSentence = "A replacement context.", meaning = "replacement" }, ct);
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        using var pageOneResponse = await client.GetAsync(cards + "?pageSize=1", ct);
+        Assert.True(pageOneResponse.Headers.CacheControl!.NoStore);
+        var pageOne = await pageOneResponse.Content.ReadFromJsonAsync<PagedResult<VocabCardDto>>(ct);
+        Assert.Equal(2, pageOne!.TotalCount);
+        Assert.Equal(second.Id, Assert.Single(pageOne.Items).Id);
+        var pageTwo = await client.GetFromJsonAsync<PagedResult<VocabCardDto>>(cards + "?page=2&pageSize=1", ct);
+        var listed = Assert.Single(pageTwo!.Items);
+        Assert.Equal(first.Id, listed.Id);
+        Assert.Equal("nest", listed.Word);
+        Assert.Equal("The birds build nests.", listed.ContextSentence);
+        Assert.Equal("a bird's home", listed.Meaning);
+        Assert.Equal(listed.Meaning, first.Meaning);
+        Assert.Empty((await foreign.GetFromJsonAsync<PagedResult<VocabCardDto>>(cards, ct))!.Items);
+        using var foreignDelete = await DeleteAsync(foreign, first.Id);
+        Assert.Equal(HttpStatusCode.NotFound, foreignDelete.StatusCode);
+
+        var reviewPath = $"/api/vocabulary/reviews/{first.ReviewId}/complete";
+        gate.Arm();
+        Task<HttpResponseMessage> review = client.PostAsJsonAsync(reviewPath, new { isCorrect = true }, ct);
+        Task<HttpResponseMessage> deletion;
+        try
+        {
+            int reviewerPid = await gate.ReviewLocked.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+            deletion = DeleteAsync(client, first.Id);
+            int deletePid = await gate.DeleteStarted.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+            await WaitForBlockedDeleteAsync(reviewerPid, deletePid);
+        }
+        finally
+        {
+            gate.ResumeReview.TrySetResult();
+        }
+
+        using var reviewed = await review;
+        using var deleted = await deletion;
+        Assert.Equal(HttpStatusCode.OK, reviewed.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.True(deleted.Headers.CacheControl!.NoStore);
+        using var stale = await client.PostAsJsonAsync(reviewPath, new { isCorrect = true }, ct);
+        Assert.Equal(HttpStatusCode.NotFound, stale.StatusCode);
+        await using var verification = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
+        Assert.False(await verification.VocabCards.AnyAsync(card => card.Id == first.Id, ct));
+        Assert.False(await verification.ReviewItems.AnyAsync(item => item.Id == first.ReviewId, ct));
+        Assert.Equal(second.Id, Assert.Single((await client.GetFromJsonAsync<PagedResult<VocabCardDto>>(cards, ct))!.Items).Id);
+
+        async Task<SavedVocabCardDto> SaveAsync(string word, string meaning)
+        {
+            using var response = await client.PostAsJsonAsync(cards,
+                new { word, contextSentence = "The birds build nests.", meaning }, ct);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<SavedVocabCardDto>(ct))!;
+        }
+
+        async Task<HttpResponseMessage> DeleteAsync(HttpClient caller, Guid id)
+        {
+            using HttpRequestMessage request = new(HttpMethod.Delete, $"{cards}/{id}") { Content = JsonContent.Create(new { }) };
+            return await caller.SendAsync(request, ct);
+        }
+
+        async Task WaitForBlockedDeleteAsync(int reviewerPid, int deletePid)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await using var connection = new NpgsqlConnection(environment.MigratedConnectionString);
+            await connection.OpenAsync(timeout.Token);
+            await using var command = new NpgsqlCommand(
+                "SELECT @reviewer = ANY(pg_blocking_pids(@deleter))", connection);
+            command.Parameters.AddWithValue("reviewer", reviewerPid);
+            command.Parameters.AddWithValue("deleter", deletePid);
+            while (await command.ExecuteScalarAsync(timeout.Token) is not true)
+            {
+                timeout.Token.ThrowIfCancellationRequested();
+            }
+        }
+    }
+
+    private BandUpApiFactory CreateFactory(ReviewClock clock, ReviewDeleteGate? gate = null) =>
+        new(environment, configureServices: services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            if (gate is not null)
+            {
+                services.ConfigureDbContext<BandUpDbContext>(options => options.AddInterceptors(gate));
+            }
+        });
+
+    private sealed class ReviewDeleteGate : DbCommandInterceptor
+    {
+        private int _armed;
+        public TaskCompletionSource<int> ReviewLocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<int> DeleteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ResumeReview { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command,
+            CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (Volatile.Read(ref _armed) == 1
+                && command.Connection is NpgsqlConnection connection
+                && command.CommandText.Contains("DELETE FROM vocabulary.vocab_cards", StringComparison.Ordinal))
+            {
+                DeleteStarted.TrySetResult(connection.ProcessID);
+            }
+            return new(result);
+        }
+
+        public override async ValueTask<int> NonQueryExecutedAsync(DbCommand command,
+            CommandExecutedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (Volatile.Read(ref _armed) == 1
+                && command.Connection is NpgsqlConnection connection
+                && command.CommandText.Contains("FROM vocabulary.review_items", StringComparison.Ordinal)
+                && command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal)
+                && ReviewLocked.TrySetResult(connection.ProcessID))
+            {
+                await ResumeReview.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+            return result;
+        }
+    }
 
     private static User CreateUser() =>
         User.Create($"{Guid.NewGuid():N}@example.test", "Learner", "test-hash", DateTimeOffset.UtcNow);

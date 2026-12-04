@@ -4,6 +4,7 @@ using BandUp.Application.Features.Vocabulary;
 using BandUp.Domain.Vocabulary;
 using BandUp.IntegrationTests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 
 namespace BandUp.IntegrationTests;
@@ -16,7 +17,7 @@ public sealed partial class UserDashboardTests
     public async Task Reviews_Without_Vocabulary_Projection_Are_Unavailable_And_Require_Authentication()
     {
         var owner = await SeedUserAsync();
-        await using var factory = Factory();
+        await using var factory = Factory(configure: services => services.RemoveAll<IVocabularyDashboardQueries>());
         using HttpClient client = Client(factory, owner);
         using HttpClient anonymous = factory.CreateClient();
 
@@ -52,6 +53,7 @@ public sealed partial class UserDashboardTests
         await db.SaveChangesAsync(Ct);
 
         IVocabularyDashboardQueries vocabulary = Substitute.For<IVocabularyDashboardQueries>();
+        vocabulary.HasReviewHistory.Returns(true);
         vocabulary.GetReviewsAsync(owner.Id, Arg.Any<DateOnly>(), Arg.Any<DateTimeOffset>(),
                 Arg.Any<DateTimeOffset>(), 4, Arg.Any<CancellationToken>())
             .Returns(new VocabularyDashboardReviewsDto(1, 0, [new(item.Id, card.Word, null, item.DueDate)]));
@@ -85,7 +87,7 @@ public sealed partial class UserDashboardTests
         Assert.Equal((await DueAsync(client, TehranQuery)).TotalCount, ready.Reviews.Data.DueCount);
         DashboardSummaryDto summary = await SummaryAsync(client, Url + TehranQuery);
         Assert.True(summary.Capabilities.ReviewHistory);
-        Assert.False(summary.Capabilities.ParaphraseReviews);
+        Assert.True(summary.Capabilities.ParaphraseReviews);
         Assert.Contains(summary.NextActions, action => action.Kind == DashboardActionKind.ReviewVocabulary);
 
         DashboardReviewsResponse historyOnly = await ReviewsAsync(otherClient, TehranQuery);
@@ -106,6 +108,7 @@ public sealed partial class UserDashboardTests
     {
         var owner = await SeedUserAsync();
         IVocabularyDashboardQueries vocabulary = Substitute.For<IVocabularyDashboardQueries>();
+        vocabulary.HasReviewHistory.Returns(true);
         vocabulary.GetReviewsAsync(owner.Id, Arg.Any<DateOnly>(), Arg.Any<DateTimeOffset>(),
                 Arg.Any<DateTimeOffset>(), 4, Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromException<VocabularyDashboardReviewsDto>(new InvalidOperationException()));

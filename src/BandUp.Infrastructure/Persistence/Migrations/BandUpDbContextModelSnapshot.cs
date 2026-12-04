@@ -1539,6 +1539,11 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Meaning")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("meaning");
+
                     b.Property<Guid?>("SourceQuestionId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_question_id");

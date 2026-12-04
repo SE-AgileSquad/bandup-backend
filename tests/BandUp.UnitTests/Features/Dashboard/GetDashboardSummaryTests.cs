@@ -3,6 +3,7 @@ using BandUp.Application.Common;
 using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Dashboard.User.GetDashboardSummary;
 using BandUp.Application.Features.Exams;
+using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Reading;
@@ -139,6 +140,26 @@ public sealed class GetDashboardSummaryTests
     }
 
     [Fact]
+    public async Task Review_Queues_And_Mistakes_Respect_The_Action_Limit()
+    {
+        var reviews = Substitute.For<IVocabularyDashboardQueries>();
+        var mistakes = Substitute.For<IMistakeStore>();
+        reviews.CountDueParaphrasesAsync(_learner.Id, Now, Arg.Any<CancellationToken>()).Returns(2);
+        mistakes.CountNeedingPracticeAsync(_learner.Id, Arg.Any<CancellationToken>()).Returns(4);
+        _vocabulary.GetDashboardActivityAsync(_learner.Id, new DateOnly(2026, 12, 2), Now, Arg.Any<CancellationToken>())
+            .Returns(new VocabularyDashboardActivityDto(true, true));
+        SetLessonProgress(new(0, new(Guid.NewGuid(), "Lesson", QuestionType.TrueFalseNotGiven, 1), []));
+
+        var result = (await HandleAsync(reviews: reviews, mistakes: mistakes)).Value;
+        Assert.True(result.Capabilities.ReviewSummary);
+        Assert.False(result.Capabilities.ReviewHistory);
+        Assert.Equal(4, result.MistakesNeedingPracticeCount);
+        Assert.Equal(new[] { DashboardActionKind.ReviewParaphrases, DashboardActionKind.ReviewVocabulary,
+            DashboardActionKind.PracticeMistakes }, result.NextActions.Select(action => action.Kind));
+        Assert.NotNull(result.SuggestedLesson);
+    }
+
+    [Fact]
     public async Task DASH_25_Empty_Catalog_Produces_No_Fabricated_Actions()
     {
         DashboardSummaryDto result = (await HandleAsync()).Value;
@@ -152,8 +173,9 @@ public sealed class GetDashboardSummaryTests
         _lessons.GetDashboardProgressAsync(_learner.Id, Now, Arg.Any<IReadOnlyCollection<QuestionType>>(),
             Arg.Any<CancellationToken>()).Returns(progress);
 
-    private Task<Result<DashboardSummaryDto>> HandleAsync(bool writingEnabled = false) =>
+    private Task<Result<DashboardSummaryDto>> HandleAsync(bool writingEnabled = false,
+        IVocabularyDashboardQueries? reviews = null, IMistakeStore? mistakes = null) =>
         new GetDashboardSummaryHandler(_caller, _users, _credits, _attempts, _lessons,
-            _reading, _vocabulary, _writing, new(writingEnabled))
+            _reading, _vocabulary, _writing, new(writingEnabled), reviews, mistakes)
             .HandleAsync(new(DashboardCalendar.Create("Asia/Tehran", Now).Value), TestContext.Current.CancellationToken);
 }

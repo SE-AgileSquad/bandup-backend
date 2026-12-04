@@ -33,7 +33,8 @@ public sealed class SaveVocabCardHandler(IVocabularyStore store, ICurrentUser cu
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        VocabCard card = VocabCard.Create(userId, command.Word, command.ContextSentence, now, command.SourceQuestionId);
+        VocabCard card = VocabCard.Create(userId, command.Word, command.ContextSentence, now,
+            command.SourceQuestionId, command.Meaning);
         if (await store.WordExistsAsync(userId, card.Word, cancellationToken))
         {
             return Result<SavedVocabCardDto>.Failure(Error.Conflict("This word is already in your vocabulary."));
@@ -41,6 +42,9 @@ public sealed class SaveVocabCardHandler(IVocabularyStore store, ICurrentUser cu
 
         ReviewItem review = ReviewItem.ScheduleVocabulary(card, LearnerTimeZone.DateAt(now, zone.Value));
         store.Add(card, review);
-        return Result<SavedVocabCardDto>.Success(new SavedVocabCardDto(card.Id, review.Id, review.DueDate));
+        return Result<SavedVocabCardDto>.Success(new SavedVocabCardDto(card.Id, review.Id, review.DueDate)
+        {
+            Meaning = card.Meaning,
+        });
     }
 }

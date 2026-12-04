@@ -1,14 +1,38 @@
+using System.Data;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
+using BandUp.Application.Features.Vocabulary.Trainer;
 using BandUp.Domain.Content;
 using BandUp.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
 
 namespace BandUp.Infrastructure.Persistence;
 
-public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStore
+public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStore, IVocabularyDashboardQueries
 {
+    public bool HasReviewHistory => false;
+
+    public Task<int> CountDueParaphrasesAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        ParaphraseExerciseContent.DueReviews(context, userId, ParaphraseReviewCalendar.DateAt(now))
+            .CountAsync(cancellationToken);
+
+    public async Task<VocabularyDashboardReviewsDto> GetReviewsAsync(Guid userId, DateOnly localToday,
+        DateTimeOffset weekStartUtc, DateTimeOffset cutoffUtc, int previewLimit, CancellationToken cancellationToken)
+    {
+        await using var snapshot = await context.Database.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, cancellationToken);
+        var due = DueReviews(userId, localToday, cutoffUtc);
+        int vocabulary = await due.CountAsync(cancellationToken);
+        int paraphrases = await CountDueParaphrasesAsync(userId, cutoffUtc, cancellationToken);
+        var preview = await due.Take(previewLimit)
+            .Select(item => new VocabularyDashboardReviewItemDto(item.Id, item.Word, null, item.DueDate))
+            .ToListAsync(cancellationToken);
+        await snapshot.CommitAsync(cancellationToken);
+        // Only the latest review is stored, so exact weekly completion history is unavailable.
+        return new(vocabulary, 0, preview) { DueParaphraseCount = paraphrases };
+    }
+
     public async Task<VocabularyDashboardActivityDto> GetDashboardActivityAsync(
         Guid userId, DateOnly today, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -42,6 +66,25 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
         context.VocabCards.Add(card);
         context.ReviewItems.Add(review);
     }
+
+    public async Task<PagedResult<VocabCardDto>> ListCardsAsync(
+        Guid userId, PageRequest page, CancellationToken cancellationToken)
+    {
+        await using var snapshot = await context.Database.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, cancellationToken);
+        var result = await EfStoreOperations.ReadPageAsync(context.VocabCards.AsNoTracking()
+            .Where(card => card.UserId == userId)
+            .OrderByDescending(card => card.CreatedAt).ThenByDescending(card => card.Id)
+            .Select(card => new VocabCardDto(card.Id, card.Word, card.ContextSentence, card.SourceQuestionId,
+                card.Meaning, card.CreatedAt)), page, cancellationToken);
+        await snapshot.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<bool> DeleteCardAsync(Guid userId, Guid cardId, CancellationToken cancellationToken) =>
+        // The composite foreign key cascades to the review and waits for a concurrent review lock.
+        await context.VocabCards.Where(card => card.UserId == userId && card.Id == cardId)
+            .ExecuteDeleteAsync(cancellationToken) == 1;
 
     public Task<PagedResult<DueVocabularyReviewDto>> ListDueAsync(
         Guid userId, DateOnly today, DateTimeOffset now, PageRequest page, CancellationToken cancellationToken) =>

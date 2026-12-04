@@ -16,7 +16,8 @@
     "lessonProgressTracking": true,
     "reviewHistory": false,
     "studyTimeTracking": false,
-    "paraphraseReviews": false,
+    "paraphraseReviews": true,
+    "reviewSummary": true,
     "writingSubmissionEnabled": false
   },
   "nextActions": [
@@ -39,6 +40,7 @@
       "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce3"
     }
   ],
+  "mistakesNeedingPracticeCount": 0,
   "suggestedLesson": {
     "lessonId": "018fa525-5529-7770-8df2-b455acbf0ce2",
     "title": "True, False and Not Given",

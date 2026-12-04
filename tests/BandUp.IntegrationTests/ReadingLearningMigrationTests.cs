@@ -18,6 +18,7 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
             "20261204075717_AddReadingMistakeRetries",
             "20261204081944_AddParaphraseExerciseMetadata",
             "20261204085301_AddParaphraseTrainerSessions",
+            "20261204092034_AddVocabularyCardMeaning",
         ];
 
         string database = $"bandup_reading_upgrade_{Guid.NewGuid():N}";
@@ -51,6 +52,10 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
         }
 
         Assert.Equal(before, await ReadLegacyRowsAsync(connection, ct));
+        await using var legacyCard = new NpgsqlCommand(
+            "SELECT meaning IS NULL FROM vocabulary.vocab_cards WHERE id = '00000000-0000-0000-0000-000000000008'",
+            connection);
+        Assert.True(Assert.IsType<bool>(await legacyCard.ExecuteScalarAsync(ct)));
         await using var legacyPair = new NpgsqlCommand(
             """
             SELECT status = 'Approved'
@@ -81,7 +86,7 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
                     'distractor_one', 'distractor_two', 'exercise_explanation', 'lesson_id',
                     'trainer_approved_at', 'trainer_approved_by', 'trainer_withdrawn_at', 'trainer_withdrawn_by'
                 ] FROM vocabulary.paraphrase_pairs p),
-                'card', (SELECT to_jsonb(c) FROM vocabulary.vocab_cards c),
+                'card', (SELECT to_jsonb(c) - 'meaning' FROM vocabulary.vocab_cards c),
                 'reviews', (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM vocabulary.review_items r)
             )::text
             """, connection);

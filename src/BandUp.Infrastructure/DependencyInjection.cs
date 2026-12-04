@@ -202,6 +202,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUserRepository, EfUserRepository>();
         services.AddScoped<IVocabularyStore, EfVocabularyStore>();
+        services.AddScoped<IVocabularyDashboardQueries, EfVocabularyStore>();
         services.AddScoped<IAdminParaphraseExerciseStore, EfAdminParaphraseExerciseStore>();
         services.AddScoped<IParaphraseTrainerStore, EfParaphraseTrainerStore>();
         services.AddScoped<IAdminPassageStore, EfAdminPassageStore>();
