@@ -5,22 +5,33 @@ using BandUp.Domain.Writing;
 namespace BandUp.Application.Features.Writing.Finalization;
 
 /// <summary>A claim owns only the submission lock. It never acquires a financial lock.</summary>
-internal sealed class ClaimWritingHandler(IWritingSubmissionStore store, IWritingMutationWriter mutationWriter, TimeProvider clock) : ICommandHandler<ClaimWriting, bool>
+internal sealed class ClaimWritingHandler(IWritingSubmissionStore store, IWritingMutationWriter mutationWriter,
+    TimeProvider clock, WritingProcessingOptions settings) : ICommandHandler<ClaimWriting, WritingProcessingClaim>
 {
-    public async Task<Result<bool>> HandleAsync(ClaimWriting command, CancellationToken ct)
+    public async Task<Result<WritingProcessingClaim>> HandleAsync(ClaimWriting command, CancellationToken ct)
     {
         var submission = await store.LockSubmissionAsync(command.SubmissionId, ct);
         if (submission is null)
         {
-            return Result<bool>.Failure(Error.NotFound("Writing submission not found."));
+            return Result<WritingProcessingClaim>.Failure(Error.NotFound("Writing submission not found."));
         }
         var now = clock.GetUtcNow();
-        if (submission.Status != WritingEvaluationStatus.Queued || now < submission.SubmittedAt || now >= submission.QueueDeadline)
+        var persistedNow = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+        if (!submission.TryStartProcessing(persistedNow, settings.TotalDeadline, settings.LeaseDuration,
+                settings.RequiredAttemptBudget, settings.MaxAttempts))
         {
-            return Result<bool>.Failure(Error.Conflict("Submission is not claimable."));
+            // These codes describe the row read under lock and can guide the delivery disposition.
+            var error = submission.Status switch
+            {
+                WritingEvaluationStatus.Processing or WritingEvaluationStatus.Succeeded or WritingEvaluationStatus.Failed =>
+                    new Error(WritingExecutionErrors.AlreadyDurable, "Submission is already recoverable or terminal.", ErrorType.Conflict),
+                WritingEvaluationStatus.Queued when now >= submission.QueueDeadline =>
+                    new Error(WritingExecutionErrors.QueueDeadlineElapsed, "Submission queue deadline elapsed.", ErrorType.Conflict),
+                _ => Error.Conflict("Submission is not claimable.")
+            };
+            return Result<WritingProcessingClaim>.Failure(error);
         }
-        submission.StartProcessing(now);
         mutationWriter.AuthorizeLifecycleChange(submission);
-        return Result<bool>.Success(true);
+        return Result<WritingProcessingClaim>.Success(new(submission));
     }
 }

@@ -33,11 +33,11 @@ public sealed class WritingPersistenceTests(BandUpTestEnvironment environment) :
         using var operation = Scope(factory, owner);
         var id = (await Send(operation, command)).Value.SubmissionId;
         var dispatcher = operation.ServiceProvider.GetRequiredService<IDispatcher>();
-        Assert.True((await dispatcher.SendAsync<ClaimWriting, bool>(new(id), Ct)).Value);
+        var claim = (await dispatcher.SendAsync<ClaimWriting, WritingProcessingClaim>(new(id), Ct)).Value;
         var tr = new CriterionFeedback(6, "Position", ["Clear"], [], ["Expand"], [new WritingEvidence("cafe\u0301", "Observation")]);
         var other = new CriterionFeedback(6.5m, "Structure", [], [], ["Revise"]);
         var feedback = new WritingFeedback(id, "Summary", tr, other, other, other);
-        Assert.True((await dispatcher.SendAsync<CompleteWriting, bool>(new(id, feedback), Ct)).Value);
+        Assert.True((await dispatcher.SendAsync<CompleteWriting, bool>(new(id, claim.LeaseId, feedback), Ct)).Value);
         await using var db = Context();
         var submission = await db.WritingSubmissions.SingleAsync(s => s.Id == id);
         var prompt = await db.WritingPrompts.SingleAsync(p => p.Id == command.PromptId);

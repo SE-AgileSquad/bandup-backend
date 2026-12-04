@@ -22,9 +22,32 @@ internal sealed class WritingSubmissionConfiguration : IEntityTypeConfiguration<
                   OR (status = 'Succeeded' AND started_at IS NOT NULL AND completed_at IS NOT NULL)
                   OR (status = 'Failed' AND completed_at IS NOT NULL AND (started_at IS NOT NULL OR completed_at >= queue_deadline)))
                 """);
+            table.HasCheckConstraint("writing_submission_processing_budget", """
+                (processing_attempts = 0 AND processing_deadline IS NULL)
+                OR (processing_attempts > 0 AND started_at IS NOT NULL
+                    AND processing_deadline IS NOT NULL AND processing_deadline > started_at)
+                """);
+            table.HasCheckConstraint("writing_submission_processing_ownership", """
+                (processing_lease_id IS NULL) = (processing_lease_expires_at IS NULL)
+                AND (
+                    (processing_lease_id IS NULL AND next_processing_attempt_at IS NULL
+                        AND (status <> 'Processing' OR processing_deadline IS NULL))
+                    OR (status = 'Processing' AND processing_deadline IS NOT NULL AND (
+                        (processing_lease_id IS NOT NULL
+                            AND processing_lease_id <> '00000000-0000-0000-0000-000000000000'
+                            AND processing_lease_expires_at > started_at
+                            AND processing_lease_expires_at <= processing_deadline
+                            AND next_processing_attempt_at IS NULL)
+                        OR (processing_lease_id IS NULL AND next_processing_attempt_at IS NOT NULL
+                            AND next_processing_attempt_at > started_at
+                            AND next_processing_attempt_at < processing_deadline)
+                    ))
+                )
+                """);
         });
         builder.HasKey(s => s.Id);
         builder.Property(s => s.Status).HasConversion<string>();
+        builder.Property(s => s.ProcessingAttempts).HasDefaultValue(0);
         builder.Ignore(s => s.PromptSnapshot);
         builder.Property<string>("PromptTitle").IsRequired();
         builder.Property<string>("PromptText").IsRequired();
@@ -32,5 +55,9 @@ internal sealed class WritingSubmissionConfiguration : IEntityTypeConfiguration<
         builder.HasOne<WritingPrompt>().WithMany().HasForeignKey(s => s.PromptId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(s => new { s.UserId, s.IdempotencyKey }).IsUnique();
         builder.HasIndex(s => new { s.UserId, s.SubmittedAt, s.Id }).IsDescending(false, true, true);
+        builder.HasIndex(s => new { s.ProcessingLeaseExpiresAt, s.Id })
+            .HasFilter("status = 'Processing' AND processing_lease_expires_at IS NOT NULL");
+        builder.HasIndex(s => new { s.NextProcessingAttemptAt, s.Id })
+            .HasFilter("status = 'Processing' AND next_processing_attempt_at IS NOT NULL");
     }
 }

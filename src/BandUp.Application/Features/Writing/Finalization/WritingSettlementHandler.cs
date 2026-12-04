@@ -11,23 +11,35 @@ namespace BandUp.Application.Features.Writing.Finalization;
 /// A successful false result means an identical terminal outcome was already recorded.</summary>
 internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IWritingMutationWriter mutationWriter,
     ICreditLedgerRepository ledger,
-    CreditService credits, TimeProvider clock) :
+    CreditService credits, TimeProvider clock, WritingProcessingOptions settings) :
     CreditService.WritingSettlement(credits), ICommandHandler<CompleteWriting, bool>,
-    ICommandHandler<FailWriting, bool>, ICommandHandler<ExpireWriting, bool>
+    ICommandHandler<FailWriting, bool>, ICommandHandler<ExpireWriting, bool>,
+    ICommandHandler<RetryWriting, bool>, ICommandHandler<RecoverWriting, bool>
 {
     public Task<Result<bool>> HandleAsync(CompleteWriting command, CancellationToken ct) =>
-        SettleAsync(command.SubmissionId, Outcome.Success, command.Feedback, ct);
+        SettleAsync(command.SubmissionId, Outcome.Success, command.LeaseId, command.Feedback, ct);
 
     public Task<Result<bool>> HandleAsync(FailWriting command, CancellationToken ct) =>
-        SettleAsync(command.SubmissionId, Outcome.Failure, null, ct);
+        SettleAsync(command.SubmissionId, Outcome.Failure, command.LeaseId, null, ct);
+
+    public Task<Result<bool>> HandleAsync(RetryWriting command, CancellationToken ct) =>
+        SettleAsync(command.SubmissionId, Outcome.Retry, command.LeaseId, null, ct, command.ProviderDelay);
+
+    public Task<Result<bool>> HandleAsync(RecoverWriting command, CancellationToken ct) =>
+        SettleAsync(command.SubmissionId, Outcome.Recovery, null, null, ct);
 
     public Task<Result<bool>> HandleAsync(ExpireWriting command, CancellationToken ct) =>
-        SettleAsync(command.SubmissionId, Outcome.Expiry, null, ct);
+        SettleAsync(command.SubmissionId, Outcome.Expiry, null, null, ct);
 
-    private enum Outcome { Success, Failure, Expiry }
+    private enum Outcome { Success, Failure, Expiry, Retry, Recovery }
 
-    private async Task<Result<bool>> SettleAsync(Guid id, Outcome outcome, WritingFeedback? feedback, CancellationToken ct)
+    private async Task<Result<bool>> SettleAsync(Guid id, Outcome outcome, Guid? leaseId, WritingFeedback? feedback,
+        CancellationToken ct, TimeSpan? providerDelay = null)
     {
+        if (leaseId == Guid.Empty)
+        {
+            return Conflict("A processing lease is required.");
+        }
         var owner = await store.FindOwnerAsync(id, ct);
         if (owner is null)
         {
@@ -47,7 +59,7 @@ internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IW
         }
         var refund = await ledger.FindAsync(CreditLedgerEntry.WritingRefundReason, id, ct);
         var saved = await store.FindFeedbackAsync(id, ct);
-        // A terminal replay has no claim on the headroom remaining for the owner's other submissions.
+        // Terminal replays are read-only even after the lease is cleared or expires.
         if (submission.Status == WritingEvaluationStatus.Succeeded)
         {
             return outcome == Outcome.Success && saved is not null && refund is null && saved.MatchesFeedback(feedback)
@@ -55,8 +67,9 @@ internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IW
         }
         if (submission.Status == WritingEvaluationStatus.Failed)
         {
-            var recorded = submission.StartedAt.HasValue ? Outcome.Failure : Outcome.Expiry;
-            return outcome == recorded && saved is null && refund is { Delta: 1 } && refund.UserId == owner
+            bool matchesFailure = submission.StartedAt.HasValue
+                ? outcome is Outcome.Failure or Outcome.Recovery : outcome == Outcome.Expiry;
+            return matchesFailure && saved is null && refund is { Delta: 1 } && refund.UserId == owner
                 ? Result<bool>.Success(false) : Conflict("A different or inconsistent terminal outcome is recorded.");
         }
         if (refund is not null || saved is not null || account.ReservedRefundCapacity < 1 ||
@@ -73,9 +86,39 @@ internal sealed class WritingSettlementHandler(IWritingSubmissionStore store, IW
                 return Conflict("Only an expired queued submission can expire.");
             }
         }
-        else if (submission.Status != WritingEvaluationStatus.Processing || submission.StartedAt is null || now < submission.StartedAt)
+        else if (outcome == Outcome.Recovery)
         {
-            return Conflict("Only a processing submission can be finalized.");
+            if (!submission.NeedsProcessingFailure(now, settings.RequiredAttemptBudget, settings.MaxAttempts))
+            {
+                if (submission.CanReclaimProcessing(now, settings.RequiredAttemptBudget, settings.MaxAttempts))
+                {
+                    return Result<bool>.Failure(new Error(WritingExecutionErrors.RecoveryAttemptAvailable,
+                        "Submission is eligible for another attempt.", ErrorType.Conflict));
+                }
+                return Conflict("The submission is not eligible for recovery settlement.");
+            }
+        }
+        else if (leaseId is not { } currentLease || !submission.OwnsProcessingLease(currentLease, now))
+        {
+            return Conflict("The processing lease is stale or expired.");
+        }
+
+        if (outcome == Outcome.Retry)
+        {
+            var delay = providerDelay is { } requested && requested > settings.RetryDelay ? requested : settings.RetryDelay;
+            var requiredBudget = settings.RequiredAttemptBudget;
+            var remaining = submission.ProcessingDeadline!.Value - now;
+            // Compare durations before adding Retry-After to a timestamp. Provider delays can be arbitrarily large.
+            if (delay <= remaining - requiredBudget)
+            {
+                var next = now.Add(delay);
+                var nextAttempt = next.AddTicks(-(next.Ticks % TimeSpan.TicksPerMicrosecond));
+                if (submission.TryScheduleProcessingRetry(nextAttempt, requiredBudget, settings.MaxAttempts))
+                {
+                    mutationWriter.AuthorizeLifecycleChange(submission);
+                    return Result<bool>.Success(true);
+                }
+            }
         }
 
         if (outcome == Outcome.Success)

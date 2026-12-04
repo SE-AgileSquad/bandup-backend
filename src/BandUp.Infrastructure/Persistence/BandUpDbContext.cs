@@ -86,8 +86,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
         return saved;
     }
 
-    // Claim and settlement authorize exact tracked values for this context's next save.
-    // Recovery metadata is independent of the protected lifecycle columns.
+    // Claim and settlement authorize exact tracked lifecycle and processing values for the next save.
     internal void AllowWritingLifecycleChange(WritingSubmission submission)
     {
         ChangeTracker.DetectChanges();
@@ -110,7 +109,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
             {
                 EntityState.Added => !_writingSubmissionInserts.TryGetValue(entry.Entity, out var accepted) ||
                     accepted != AcceptedWritingValues.Read(entry.Entity) || change.Status != WritingEvaluationStatus.Queued ||
-                    change.StartedAt is not null || change.CompletedAt is not null,
+                    change.StartedAt is not null || change.CompletedAt is not null || !change.Processing.IsEmpty,
                 EntityState.Modified => entry.Properties.Any(property => property.IsModified &&
                     !IsMutableWritingProperty(property.Metadata.Name)) ||
                     (change.HasProtectedWrites &&
@@ -148,12 +147,15 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     private static (Guid, WritingFeedbackContent, string, decimal) FeedbackValues(WritingFeedback feedback) =>
         (feedback.Id, feedback.Content, feedback.SchemaVersion, feedback.EstimatedOverallBand);
 
-    // Existing rows may write only recovery metadata or explicitly authorized lifecycle columns.
+    // Publication metadata is independent of the protected processing lifecycle.
     private static bool IsMutableWritingProperty(string name) => name is
         nameof(WritingSubmission.PublishAttempts) or nameof(WritingSubmission.NextPublishAttemptAt) or
         nameof(WritingSubmission.PublishLeaseId) or nameof(WritingSubmission.PublishLeaseExpiresAt) or
         nameof(WritingSubmission.PublishedAt) or nameof(WritingSubmission.Status) or
-        nameof(WritingSubmission.StartedAt) or nameof(WritingSubmission.CompletedAt);
+        nameof(WritingSubmission.StartedAt) or nameof(WritingSubmission.CompletedAt) or
+        nameof(WritingSubmission.ProcessingAttempts) or nameof(WritingSubmission.ProcessingLeaseId) or
+        nameof(WritingSubmission.ProcessingLeaseExpiresAt) or nameof(WritingSubmission.NextProcessingAttemptAt) or
+        nameof(WritingSubmission.ProcessingDeadline);
 
     private readonly record struct AcceptedWritingValues(
         Guid Id, Guid Owner, Guid Key, WritingPromptSnapshot Prompt, string Essay,
@@ -166,14 +168,31 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
 
     private readonly record struct WritingLifecycleChange(
         WritingEvaluationStatus Status, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt,
-        bool WritesStatus, bool WritesStartedAt, bool WritesCompletedAt)
+        bool WritesStatus, bool WritesStartedAt, bool WritesCompletedAt, WritingProcessingChange Processing)
     {
-        public bool HasProtectedWrites => WritesStatus || WritesStartedAt || WritesCompletedAt;
+        public bool HasProtectedWrites => WritesStatus || WritesStartedAt || WritesCompletedAt || Processing.HasWrites;
 
         public static WritingLifecycleChange Read(EntityEntry<WritingSubmission> entry) =>
             new(entry.Entity.Status, entry.Entity.StartedAt, entry.Entity.CompletedAt,
                 entry.Property(s => s.Status).IsModified, entry.Property(s => s.StartedAt).IsModified,
-                entry.Property(s => s.CompletedAt).IsModified);
+                entry.Property(s => s.CompletedAt).IsModified, WritingProcessingChange.Read(entry));
+    }
+
+    private readonly record struct WritingProcessingChange(
+        int Attempts, Guid? LeaseId, DateTimeOffset? LeaseExpiresAt, DateTimeOffset? NextAttemptAt, DateTimeOffset? Deadline,
+        bool WritesAttempts, bool WritesLeaseId, bool WritesLeaseExpiry, bool WritesNextAttempt, bool WritesDeadline)
+    {
+        public bool IsEmpty => Attempts == 0 && LeaseId is null && LeaseExpiresAt is null &&
+            NextAttemptAt is null && Deadline is null;
+
+        public bool HasWrites => WritesAttempts || WritesLeaseId || WritesLeaseExpiry || WritesNextAttempt || WritesDeadline;
+
+        public static WritingProcessingChange Read(EntityEntry<WritingSubmission> entry) =>
+            new(entry.Entity.ProcessingAttempts, entry.Entity.ProcessingLeaseId, entry.Entity.ProcessingLeaseExpiresAt,
+                entry.Entity.NextProcessingAttemptAt, entry.Entity.ProcessingDeadline,
+                entry.Property(s => s.ProcessingAttempts).IsModified, entry.Property(s => s.ProcessingLeaseId).IsModified,
+                entry.Property(s => s.ProcessingLeaseExpiresAt).IsModified,
+                entry.Property(s => s.NextProcessingAttemptAt).IsModified, entry.Property(s => s.ProcessingDeadline).IsModified);
     }
 
     internal void MarkPassageUpdated(Guid passageId)
