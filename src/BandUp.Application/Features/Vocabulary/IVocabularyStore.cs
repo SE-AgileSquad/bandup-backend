@@ -1,4 +1,5 @@
 using BandUp.Application.Common;
+using BandUp.Application.Features.Vocabulary.ListCards;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
 using BandUp.Domain.Vocabulary;
 
@@ -19,6 +20,7 @@ public interface IVocabularyStore
     Task<ReviewItem?> LoadReviewForUpdateAsync(Guid userId, Guid reviewId, CancellationToken cancellationToken);
     Task<ReviewEvent?> FindReviewEventAsync(Guid userId, string key, CancellationToken cancellationToken);
     void AddReviewEvent(ReviewEvent reviewEvent);
+    Task<PagedResult<VocabularyCardDto>> ListCardsAsync(Guid userId, DateTimeOffset now, PageRequest page, CancellationToken cancellationToken);
 }
 
 public sealed record OwnedVocabularyCard(VocabCard Card, ReviewItem Review);

@@ -1,11 +1,12 @@
 using BandUp.Application.Common;
 using BandUp.Application.Features.Vocabulary;
+using BandUp.Application.Features.Vocabulary.ListCards;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
 using BandUp.Domain.Content;
-using BandUp.Domain.Vocabulary;
 using BandUp.Domain.Exams;
-using System.Data;
+using BandUp.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace BandUp.Infrastructure.Persistence;
 
@@ -117,4 +118,28 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
             review => review.Id == reviewId && review.UserId == userId && review.ItemType == ReviewItemType.Vocab,
             cancellationToken);
     }
+
+    public Task<PagedResult<VocabularyCardDto>> ListCardsAsync(Guid userId, DateTimeOffset now,
+    PageRequest page, CancellationToken cancellationToken) =>
+    EfStoreOperations.ReadPageAsync(
+        from card in context.VocabCards.AsNoTracking()
+        join review in context.ReviewItems.AsNoTracking()
+            on new { card.UserId, Id = (Guid?)card.Id }
+            equals new { review.UserId, Id = review.VocabCardId }
+        where card.UserId == userId
+            && review.ItemType == ReviewItemType.Vocab
+            && card.CreatedAt <= now
+        orderby card.CreatedAt descending, card.Id
+        select new VocabularyCardDto(
+            card.Id,
+            review.Id,
+            card.Word,
+            card.ContextSentence,
+            card.Paraphrase,
+            card.CreatedAt,
+            review.DueDate,
+            review.LeitnerBox,
+            review.StreakCorrect),
+        page,
+        cancellationToken);
 }

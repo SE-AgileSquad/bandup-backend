@@ -1,10 +1,12 @@
-using BandUp.Api.Errors;
 using BandUp.Api.Endpoints.Dashboard;
+using BandUp.Api.Errors;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
+using BandUp.Application.Features.Vocabulary.ListCards;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
 using BandUp.Application.Features.Vocabulary.RecordVocabularyReview;
 using BandUp.Application.Features.Vocabulary.SaveVocabCard;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BandUp.Api.Endpoints.Vocabulary;
@@ -35,6 +37,12 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             .WithDescription("Optionally send one nonblank Idempotency-Key up to 100 characters. Reuse it with the same review, outcome and timezone to replay the original response without changing the schedule or weekly count. A different request with the same key returns 409. Without a key, each due completion records a new event.")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
+
+        vocabulary.MapGet("/cards", ListCardsAsync)
+            .WithName("Vocabulary_ListCards")
+            .Produces<PagedResult<VocabularyCardDto>>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status500InternalServerError);
     }
 
     private static async Task<IResult> SaveCardAsync(
@@ -84,6 +92,27 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             .SendAsync<RecordVocabularyReviewCommand, VocabularyReviewDto>(
                 new RecordVocabularyReviewCommand(reviewId, input.IsCorrect, zone.Value, idempotencyKey), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> ListCardsAsync(
+        int? page,
+        int? pageSize,
+        IDispatcher dispatcher,
+        HttpContext http)
+    {
+        ListVocabularyCardsQuery query = new(
+            new PageRequest(
+                page ?? 1,
+                pageSize ?? PageRequest.DefaultPageSize));
+
+        Result<PagedResult<VocabularyCardDto>> result = await dispatcher
+            .QueryAsync<ListVocabularyCardsQuery, PagedResult<VocabularyCardDto>>(
+                query,
+                http.RequestAborted);
+
+        return result.IsSuccess
+            ? TypedResults.Ok(result.Value)
+            : result.ToProblem(http);
     }
 
     public sealed record SaveVocabCardInput(string? Word = null, string? ContextSentence = null, Guid? SourceQuestionId = null,
