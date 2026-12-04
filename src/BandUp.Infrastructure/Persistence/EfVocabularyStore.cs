@@ -1,23 +1,32 @@
+using System.Data;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
+using BandUp.Application.Features.Vocabulary.Trainer;
 using BandUp.Domain.Content;
 using BandUp.Domain.Vocabulary;
 using BandUp.Domain.Exams;
-using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace BandUp.Infrastructure.Persistence;
 
 public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStore, IVocabularyDashboardQueries
 {
+    public bool HasReviewHistory => true;
+
+    public Task<int> CountDueParaphrasesAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        ParaphraseExerciseContent.DueReviews(context, userId, ParaphraseReviewCalendar.DateAt(now))
+            .CountAsync(cancellationToken);
+
     public async Task<VocabularyDashboardActivityDto> GetDashboardActivityAsync(
         Guid userId, DateOnly today, DateTimeOffset now, CancellationToken cancellationToken)
     {
         bool hasDue = await DueReviews(userId, today, now).AnyAsync(cancellationToken);
         bool hasCards = hasDue || await context.VocabCards.AsNoTracking()
             .AnyAsync(card => card.UserId == userId && card.CreatedAt <= now, cancellationToken);
-        return new(hasCards, hasDue);
+        bool hasActivity = hasCards || await context.ReviewEvents.AsNoTracking()
+            .AnyAsync(completion => completion.UserId == userId && completion.ReviewedAtUtc <= now, cancellationToken);
+        return new(hasActivity, hasDue);
     }
 
     public async Task<bool> LockOwnerAsync(Guid userId, CancellationToken cancellationToken)
@@ -32,9 +41,11 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
 
     public Task<OwnedVocabularyCard?> FindCardAsync(Guid userId, string word, CancellationToken cancellationToken) =>
         (from card in context.VocabCards
-         join review in context.ReviewItems on new { card.UserId, Id = (Guid?)card.Id }
-             equals new { review.UserId, Id = review.VocabCardId }
-         where card.UserId == userId && card.Word == word && review.ItemType == ReviewItemType.Vocab
+         join review in context.ReviewItems.Where(item => item.ItemType == ReviewItemType.Vocab)
+             on new { card.UserId, Id = (Guid?)card.Id }
+             equals new { review.UserId, Id = review.VocabCardId } into reviews
+         from review in reviews.DefaultIfEmpty()
+         where card.UserId == userId && card.Word == word
          select new OwnedVocabularyCard(card, review)).SingleOrDefaultAsync(cancellationToken);
 
     public async Task<ApprovedVocabularySource?> GetApprovedSourceAsync(Guid userId, Guid pairId, CancellationToken cancellationToken)
@@ -62,11 +73,34 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
              && passage.Status == PassageStatus.Published
          select question.Id).AnyAsync(cancellationToken);
 
-    public void Add(VocabCard card, ReviewItem review)
+    public void AddCard(VocabCard card) => context.VocabCards.Add(card);
+
+    public void AddReview(ReviewItem review) => context.ReviewItems.Add(review);
+
+    public async Task<PagedResult<VocabCardDto>> ListCardsAsync(
+        Guid userId, PageRequest page, CancellationToken cancellationToken)
     {
-        context.VocabCards.Add(card);
-        context.ReviewItems.Add(review);
+        await using var snapshot = await context.Database.BeginTransactionAsync(
+            IsolationLevel.RepeatableRead, cancellationToken);
+        var result = await EfStoreOperations.ReadPageAsync(context.VocabCards.AsNoTracking()
+            .Where(card => card.UserId == userId)
+            .OrderByDescending(card => card.CreatedAt).ThenByDescending(card => card.Id)
+            .Select(card => new VocabCardDto(card.Id, card.Word, card.ContextSentence, card.SourceQuestionId,
+                card.Meaning, card.CreatedAt, card.Paraphrase)), page, cancellationToken);
+        await snapshot.CommitAsync(cancellationToken);
+        return result;
     }
+
+    public async Task<bool> DeleteCardAsync(Guid userId, Guid cardId, CancellationToken cancellationToken) =>
+        // Serialize with saves and completions. The cascade removes the schedule and detaches its history.
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH locked_owner AS MATERIALIZED (
+                SELECT id FROM identity.users WHERE id = {userId} AND is_active FOR NO KEY UPDATE
+            )
+            DELETE FROM vocabulary.vocab_cards AS card
+            USING locked_owner
+            WHERE card.user_id = locked_owner.id AND card.id = {cardId}
+            """, cancellationToken) == 1;
 
     public Task<PagedResult<DueVocabularyReviewDto>> ListDueAsync(
         Guid userId, DateOnly today, DateTimeOffset now, PageRequest page, CancellationToken cancellationToken) =>
@@ -89,13 +123,14 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
         IQueryable<DueVocabularyReviewDto> due = DueReviews(userId, localToday, cutoffUtc);
         int dueCount = await due.CountAsync(cancellationToken);
+        int dueParaphrases = await CountDueParaphrasesAsync(userId, cutoffUtc, cancellationToken);
         List<VocabularyDashboardReviewItemDto> preview = await due.Take(Math.Clamp(previewLimit, 0, 4))
             .Select(item => new VocabularyDashboardReviewItemDto(item.Id, item.Word, item.Paraphrase, item.DueDate))
             .ToListAsync(cancellationToken);
         int reviewed = await context.ReviewEvents.AsNoTracking().CountAsync(completion => completion.UserId == userId
             && completion.ReviewedAtUtc >= weekStartUtc && completion.ReviewedAtUtc <= cutoffUtc, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new(dueCount, reviewed, preview);
+        return new(dueCount, reviewed, preview) { DueParaphraseCount = dueParaphrases };
     }
 
     public Task<ReviewEvent?> FindReviewEventAsync(Guid userId, string key, CancellationToken cancellationToken) =>

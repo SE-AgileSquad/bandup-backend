@@ -39,7 +39,7 @@ public sealed class SubmitAttemptHandler(
             return Result<AttemptResultDto>.Failure(ExamErrors.AttemptNotFound());
         }
 
-        AttemptResultBuilder resultBuilder = new(answerKeyQueries, lessonQueries, attemptQueries);
+        AttemptResultBuilder resultBuilder = new(answerKeyQueries, lessonQueries, attemptQueries, timeProvider);
 
         if (attempt.Status == AttemptStatus.Submitted)
         {

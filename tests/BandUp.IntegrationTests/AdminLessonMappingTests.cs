@@ -4,6 +4,7 @@ using BandUp.Application.Abstractions;
 using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Learning.Admin.Mappings;
 using BandUp.Domain.Content;
+using BandUp.Domain.Exams;
 using BandUp.Domain.Identity;
 using BandUp.Domain.Learning;
 using BandUp.Infrastructure;
@@ -155,6 +156,51 @@ public sealed class AdminLessonMappingTests(BandUpTestEnvironment environment)
             response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
         }
         (await GetAsync(client)).ShouldAllBe(item => !item.IsEnabled && item.SelectedLesson == null);
+    }
+
+    [Fact]
+    public async Task Pattern_Patches_Validate_Keys_And_Preserve_Legacy_Default_Saves()
+    {
+        await using BandUpApiFactory factory = new(environment);
+        using HttpClient client = await ClientAsync(factory, Role.Admin);
+        const QuestionType type = QuestionType.TrueFalseNotGiven;
+        Lesson fallback = MakeLesson(type);
+        Lesson exact = MakeLesson(type);
+        Lesson archived = MakeLesson(type);
+        archived.Archive();
+        await using BandUpDbContext db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
+        db.Lessons.AddRange(fallback, exact, archived);
+        await db.SaveChangesAsync();
+
+        var selection = new LessonMappingSelection(type, exact.Id, ReadingErrorPattern.TrueAsFalse);
+        await SavePatternsAsync([selection], HttpStatusCode.NoContent);
+        await SaveAsync(client, fallback.Id, null);
+        LessonMappingRow row = (await GetAsync(client)).Single(item => item.QuestionType == type);
+        row.SelectedLesson!.Id.ShouldBe(fallback.Id);
+        row.SupportedErrorPatterns.ShouldNotContain(ReadingErrorPattern.Unanswered);
+        PatternLessonMapping mapped = row.PatternMappings.Single(item => item.ErrorPattern == ReadingErrorPattern.TrueAsFalse);
+        mapped.SelectedLesson.Id.ShouldBe(exact.Id);
+
+        await SavePatternsAsync([selection, selection with { LessonId = null }], HttpStatusCode.BadRequest);
+        await SavePatternsAsync([selection with { ErrorPattern = ReadingErrorPattern.Unanswered }], HttpStatusCode.BadRequest);
+        await SavePatternsAsync([selection with { ErrorPattern = ReadingErrorPattern.IncorrectCompletion }],
+            HttpStatusCode.BadRequest);
+        await SavePatternsAsync([selection with { LessonId = Guid.NewGuid() }], HttpStatusCode.BadRequest);
+        await SavePatternsAsync([selection with { LessonId = archived.Id }], HttpStatusCode.BadRequest);
+        (await GetAsync(client)).Single(item => item.QuestionType == type).PatternMappings
+            .Single(item => item.ErrorPattern == ReadingErrorPattern.TrueAsFalse).SelectedLesson.Id.ShouldBe(exact.Id);
+
+        await SavePatternsAsync([selection with { LessonId = null }], HttpStatusCode.NoContent);
+        row = (await GetAsync(client)).Single(item => item.QuestionType == type);
+        row.SelectedLesson!.Id.ShouldBe(fallback.Id);
+        row.PatternMappings.ShouldNotContain(item => item.ErrorPattern == ReadingErrorPattern.TrueAsFalse);
+
+        async Task SavePatternsAsync(LessonMappingSelection[] selections, HttpStatusCode expected)
+        {
+            using HttpResponseMessage response = await client.PutAsJsonAsync(Path,
+                new SaveLessonMappingsInput(PatternMappings: selections));
+            response.StatusCode.ShouldBe(expected, await response.Content.ReadAsStringAsync());
+        }
     }
 
     private static Lesson MakeLesson(QuestionType type, bool publish = true)

@@ -1,6 +1,6 @@
 # Vocabulary and Reading save integration
 
-All routes require an active signed-in learner's access cookie. For browser mutations send
+Vocabulary routes use the active signed-in learner and return Cache-Control: no-store. For browser mutations send
 `Content-Type: application/json` and `X-Requested-With: bandup`, using `credentials: 'include'`
 when API and frontend origins differ. No user ID is accepted from the client. Saved cards,
 queues, completion keys, events and dashboard statistics are scoped to the signed-in owner.
@@ -9,12 +9,13 @@ queues, completion keys, events and dashboard statistics are scoped to the signe
 
 `POST /api/vocabulary/cards?timeZone=Asia%2FTehran`
 
-Manual saves retain the existing fields and accept an optional paraphrase:
+Manual saves accept optional meaning and paraphrase fields.
 
 ```json
 {
   "word": "laid off",
   "contextSentence": "Some staff were laid off when the factory closed.",
+  "meaning": "dismissed from a job",
   "paraphrase": "made redundant"
 }
 ```
@@ -23,7 +24,9 @@ Manual saves retain the existing fields and accept an optional paraphrase:
 question in a currently Published passage. `paraphrase` may be omitted, null or blank;
 blank values normalize to null. The expression is trimmed, compared case-insensitively
 within the owner, and stored with its original display casing. Do not collapse internal
-whitespace or apply different client-side deduplication rules.
+whitespace or apply different client-side deduplication rules. Manual words and context sentences
+are limited to 200 and 4000 characters. Meaning is limited to 500 characters, trimmed when
+nonblank and treated as absent when omitted, null or blank.
 
 Reading results and dashboard latest-reading previews expose only Approved paraphrase
 pairs in `questions[].paraphrasePairs` / `mistakes[].paraphrasePairs`. Each pair now includes
@@ -40,7 +43,7 @@ passage. Use the stable pair ID for Save:
 For this mode, word/contextSentence/paraphrase may be omitted. The backend reads the approved
 source and copies sourceSentence into word, equivalentSentence into paraphrase, and the exact
 version's passage body into contextSentence. Supplied copies of those fields are ignored.
-If sourceQuestionId is supplied too, it must match the pair. Save is available even when
+Meaning can be supplied independently. If sourceQuestionId is supplied too, it must match the pair. Save is available even when
 evidenceSentence is absent, including Not Given questions; an evidence sentence is not the
 source of this approved content.
 
@@ -55,14 +58,47 @@ A successful save returns 201, including a duplicate save, with:
 {
   "id": "018fa525-5529-7770-8df2-b455acbf0ce1",
   "reviewId": "018fa525-5529-7770-8df2-b455acbf0ce2",
-  "dueDate": "2026-12-02"
+  "dueDate": "2026-12-02",
+  "meaning": "dismissed from a job"
 }
 ```
 
-Repeated/concurrent saves resolve to the same owner/card and review IDs. A duplicate with a
-nonblank paraphrase fills a missing paraphrase only; it never replaces an existing one,
-changes the saved context, resets a Leitner box/streak, changes dueDate or creates history.
-New cards retain the existing initial one-day scheduling rule in the supplied learner timezone.
+Repeated or concurrent saves return the same card and review IDs and the current due date.
+A duplicate can fill a missing paraphrase or meaning. Attempting to replace a different stored
+meaning returns 409. Successful duplicates preserve the stored word, context, source question
+and schedule. New cards start with the one-day schedule in the supplied learner timezone.
+Read the optional meaning in the response when present. Reading Learning Loop clients that used
+409 to detect every duplicate must now treat 201 as a successful save of either a new or existing card.
+
+## List and delete cards
+
+`GET /api/vocabulary/cards?page=1&pageSize=20` returns the existing paging envelope, ordered
+by creation time and then ID, both descending. Page size is bounded from 1 to 100. For example:
+
+```json
+{
+  "items": [
+    {
+      "id": "018fa525-5529-7770-8df2-b455acbf0ce5",
+      "word": "nest",
+      "contextSentence": "Birds build nests.",
+      "meaning": "a bird's home",
+      "paraphrase": "a shelter birds build",
+      "createdAt": "2026-12-01T10:00:00+00:00"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "totalCount": 1
+}
+```
+
+`DELETE /api/vocabulary/cards/{cardId}` accepts `{}` for the cookie CSRF check.
+It returns 204 and atomically removes the card and its schedule. A missing or foreign card
+returns 404. A concurrent completion that commits first remains in weekly history.
+After deletion, a fresh completion returns 404, while a matching retry with the original
+Idempotency-Key still returns its saved receipt. Saving the expression again creates a fresh card
+and schedule. Reload the lists and queues for the current learner after refreshing or signing in.
 
 ## Queue and review completion
 
@@ -97,24 +133,26 @@ the current schedule. There is no replay flag or new history entry. Calls withou
 keep the existing behavior: only due reviews can complete, so an immediate duplicate gets
 409. A new review of the same card after its next due date is counted as another completion.
 
-Each accepted completion updates the schedule and inserts ReviewEvent atomically. Failed
-transactions change neither. Idempotency and history begin with this migration; no count
-is inferred or backfilled from the old last-reviewed timestamp.
+Each accepted completion updates the schedule and records an event in one transaction. Trainer
+answers also create one event when they apply SRS, including first enrollment. Regular practice
+on an existing schedule, stale answers, replays and failed requests leave history unchanged.
+Trainer answer keys remain session-scoped. The Vocabulary idempotency key is owner-scoped.
 
 ## Dashboard
 
 `capabilities.reviewHistory` is true with the live Vocabulary projection registered.
-`GET /api/dashboard/reviews` supplies dueCount (including overdue cards), reviewedThisWeek
-(both outcomes and genuine repeats, excluding retries), and up to four previewItems ordered
-by dueDate then reviewId. Count and preview use the same PostgreSQL repeatable-read snapshot
-and the exact queue eligibility. The weekly range is inclusive on both ends:
+`GET /api/dashboard/reviews` supplies separate vocabulary and paraphrase due counts and their sum.
+The legacy dueCount still means vocabulary only. reviewedThisWeek includes persisted SRS
+completions from both queues, with both outcomes and genuine repeats counted once. Up to four
+vocabulary preview items are ordered by dueDate then reviewId. Both due counts, the preview and
+weekly history use the same PostgreSQL repeatable-read snapshot. The weekly range is inclusive on both ends:
 `ReviewedAtUtc >= weekStartUtc && ReviewedAtUtc <= cutoffUtc`. The cutoff is the response's
 `context.generatedAt`; timezone/week boundaries are owned by Dashboard.
 
-Ready means either count is positive. If dueCount is zero but reviewedThisWeek is positive,
-previewItems is `[]`. Empty means both counts are zero and widget data is null. A failure
-reading this widget does not require querying history from the dashboard summary. The
-summary keeps using the existing activity read to select ReviewVocabulary when cards are due.
+Ready means totalDueCount or reviewedThisWeek is positive. With zero vocabulary due items,
+previewItems is `[]`. Empty means both queues and weekly history are empty and widget data is null. A failure
+reading this widget does not require querying history from the dashboard summary. Next actions
+use the relevant due queue. A history-only widget does not itself produce a review action.
 
 ## Migration and validation
 
@@ -124,7 +162,12 @@ case/space variants are merged into the oldest card and its stable review ID. It
 is copied from the most recently reviewed variant; if the oldest card lacks a review, one
 existing duplicate review is reassigned first. Other users' cards are independent. Redundant
 legacy card/review rows are removed; Down cannot recreate those duplicates. No existing
-review events are synthesized. New and duplicate saves preserve a valid existing schedule.
+review events are synthesized from legacy schedule timestamps or Trainer answer receipts.
+On an upgrade from Reading Learning Loop, a preparatory migration fills a missing canonical
+meaning from the oldest variant with a meaning before the original deduplication runs.
+The final migration keeps the original event review ID and owner, with a nullable link to the
+current schedule. Deletion clears that link. Rollback to the old constraint requires all
+event review IDs to still have their original schedule.
 The legacy merge takes table locks before reading schedules, so concurrent old-version
 writes cannot change the captured schedule during the merge. Run it through the coordinated
 deployment migration step; these tables are locked until that migration transaction commits.

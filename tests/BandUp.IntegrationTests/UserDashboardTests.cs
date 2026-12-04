@@ -56,9 +56,16 @@ public sealed partial class UserDashboardTests(BandUpTestEnvironment environment
         Assert.Equal("Asia/Tehran", result.Context.TimeZone);
         Assert.Equal(DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(_now, "Asia/Tehran").DateTime),
             result.Context.Today);
-        Assert.Equal(new(true, true, false, false, false), result.Capabilities);
+        Assert.Equal(new DashboardCapabilitiesDto(true, true, false, true, false) { ReviewSummary = true },
+            result.Capabilities);
         Assert.Collection(result.NextActions,
-            action => Assert.Equal(new(DashboardActionKind.StartLesson, lesson.Title, lesson.Id), action),
+            action =>
+            {
+                Assert.Equal(DashboardActionKind.StartLesson, action.Kind);
+                Assert.Equal(lesson.Title, action.Title);
+                Assert.Equal(lesson.Id, action.ResourceId);
+                Assert.Equal(result.SuggestedLesson!.Recommendation, action.Recommendation);
+            },
             action => Assert.Equal(new(DashboardActionKind.StartReading, passage.Title, passage.Id), action));
         Assert.Equal("UTC", (await SummaryAsync(client)).Context.TimeZone);
 

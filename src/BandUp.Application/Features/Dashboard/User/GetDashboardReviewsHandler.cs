@@ -33,7 +33,7 @@ public sealed class GetDashboardReviewsHandler(
         (DateTimeOffset weekStartUtc, _) = query.Calendar.UtcBounds(period);
         VocabularyDashboardReviewsDto data = await vocabulary.GetReviewsAsync(
             userId, context.Today, weekStartUtc, context.GeneratedAt, PreviewLimit, cancellationToken);
-        DashboardWidgetDto<VocabularyDashboardReviewsDto> widget = data.DueCount == 0 && data.ReviewedThisWeek == 0
+        DashboardWidgetDto<VocabularyDashboardReviewsDto> widget = data.TotalDueCount == 0 && data.ReviewedThisWeek == 0
             ? DashboardWidgetDto<VocabularyDashboardReviewsDto>.Empty()
             : DashboardWidgetDto<VocabularyDashboardReviewsDto>.Ready(data);
         return Result<DashboardReviewsResponse>.Success(new(context, period, widget));

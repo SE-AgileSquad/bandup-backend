@@ -7,6 +7,6 @@ public interface IAdminLessonMappingStore
     Task<IReadOnlyList<LessonMappingRow>> GetAsync(CancellationToken cancellationToken);
     Task LockChangesAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<Lesson>> LoadLessonsForUpdateAsync(Guid[] ids, CancellationToken cancellationToken);
-    Task SetDefaultsAsync(IReadOnlyList<LessonMappingSelection> selections,
+    Task SetMappingsAsync(IReadOnlyList<LessonMappingSelection> selections,
         IReadOnlyList<Lesson> lessons, CancellationToken cancellationToken);
 }

@@ -17,7 +17,7 @@ public static class ContentTestData
 {
     private const string Password = "aaaaaaaaa1";
 
-    public sealed record TestUser(Guid Id, string AccessCookie);
+    public sealed record TestUser(Guid Id, string AccessCookie, string Email);
 
     public sealed record SeededPassage(
         Guid PassageId,
@@ -51,7 +51,14 @@ public static class ContentTestData
         register.EnsureSuccessStatusCode();
 
         Guid userId = (await RegistrationTestData.CompleteAsync(factory, client, register)).GetProperty("id").GetGuid();
+        return await LoginAsync(client, userId, email);
+    }
 
+    public static Task<TestUser> LoginAgainAsync(HttpClient client, TestUser user) =>
+        LoginAsync(client, user.Id, user.Email);
+
+    private static async Task<TestUser> LoginAsync(HttpClient client, Guid userId, string email)
+    {
         using HttpRequestMessage loginRequest = new(HttpMethod.Post, "/api/auth/login")
         {
             Content = JsonContent.Create(new
@@ -70,7 +77,7 @@ public static class ContentTestData
             .Select(header => header.Split(';')[0].Trim())
             .First(pair => pair.StartsWith("bu_at=", StringComparison.Ordinal));
 
-        return new TestUser(userId, cookie);
+        return new TestUser(userId, cookie, email);
     }
 
     public static HttpRequestMessage Get(string url, TestUser? user = null)

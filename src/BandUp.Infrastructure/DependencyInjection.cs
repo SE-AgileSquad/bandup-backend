@@ -1,5 +1,7 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Features.Vocabulary;
+using BandUp.Application.Features.Vocabulary.Admin;
+using BandUp.Application.Features.Vocabulary.Trainer;
 using BandUp.Application.Features.Content.Admin;
 using BandUp.Application.Features.Media.Admin;
 using BandUp.Infrastructure.Media;
@@ -8,6 +10,7 @@ using BandUp.Application.Features.Billing;
 using BandUp.Application.Features.Dashboard.Admin;
 using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Exams;
+using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Learning.Admin.Mappings;
@@ -210,6 +213,8 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, EfUserRepository>();
         services.AddScoped<IVocabularyStore, EfVocabularyStore>();
         services.AddScoped<IVocabularyDashboardQueries, EfVocabularyStore>();
+        services.AddScoped<IAdminParaphraseExerciseStore, EfAdminParaphraseExerciseStore>();
+        services.AddScoped<IParaphraseTrainerStore, EfParaphraseTrainerStore>();
         services.AddScoped<IAdminPassageStore, EfAdminPassageStore>();
         services.AddScoped<IAdminLessonStore, EfAdminLessonStore>();
         services.AddScoped<IAdminLessonMappingStore, EfAdminLessonMappingStore>();
@@ -263,6 +268,7 @@ public static class DependencyInjection
         services.AddScoped<IAttemptRepository, EfAttemptRepository>();
         services.AddScoped<IAnswerKeyQueries, AnswerKeyQueries>();
         services.AddScoped<IAttemptQueries, AttemptQueries>();
+        services.AddScoped<IMistakeStore, EfMistakeStore>();
         services.AddScoped<IExamDashboardQueries, ExamDashboardQueries>();
         services.AddScoped<IReadingQueries, ReadingQueries>();
         services.AddScoped<ILessonQueries, LessonQueries>();

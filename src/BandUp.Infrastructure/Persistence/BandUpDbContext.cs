@@ -53,6 +53,10 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
 
     public DbSet<ParaphrasePair> ParaphrasePairs => Set<ParaphrasePair>();
 
+    public DbSet<ParaphraseTrainerSession> ParaphraseTrainerSessions => Set<ParaphraseTrainerSession>();
+
+    public DbSet<ParaphraseTrainerExercise> ParaphraseTrainerExercises => Set<ParaphraseTrainerExercise>();
+
     public DbSet<VocabCard> VocabCards => Set<VocabCard>();
 
     public DbSet<ReviewItem> ReviewItems => Set<ReviewItem>();
@@ -61,6 +65,8 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public DbSet<Attempt> Attempts => Set<Attempt>();
 
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
+
+    public DbSet<MistakeRetry> MistakeRetries => Set<MistakeRetry>();
 
     public DbSet<WritingPrompt> WritingPrompts => Set<WritingPrompt>();
     public DbSet<MediaImage> MediaImages => Set<MediaImage>();

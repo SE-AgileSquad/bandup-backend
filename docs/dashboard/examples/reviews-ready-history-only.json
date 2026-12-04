@@ -12,6 +12,9 @@
     "state": "Ready",
     "data": {
       "dueCount": 0,
+      "dueVocabularyCount": 0,
+      "dueParaphraseCount": 0,
+      "totalDueCount": 0,
       "reviewedThisWeek": 1,
       "previewItems": []
     }

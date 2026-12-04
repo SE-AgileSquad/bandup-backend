@@ -47,14 +47,29 @@ public sealed class SaveVocabCardHandler(IVocabularyStore store, ICurrentUser cu
         OwnedVocabularyCard? existing = await store.FindCardAsync(userId, word, cancellationToken);
         if (existing is not null)
         {
+            if (!existing.Card.TryFillMeaning(command.Meaning))
+            {
+                return Result<SavedVocabCardDto>.Failure(Error.Conflict("This card already has a different meaning."));
+            }
+
             existing.Card.EnrichParaphrase(paraphrase);
-            return Result<SavedVocabCardDto>.Success(new(existing.Card.Id, existing.Review.Id, existing.Review.DueDate));
+            ReviewItem existingReview = existing.Review ?? Schedule(existing.Card);
+            return Result<SavedVocabCardDto>.Success(Describe(existing.Card, existingReview));
         }
 
         VocabCard card = VocabCard.Create(userId, word, source?.ContextSentence ?? command.ContextSentence!, now,
-            source?.QuestionId ?? command.SourceQuestionId, paraphrase);
-        ReviewItem review = ReviewItem.ScheduleVocabulary(card, LearnerTimeZone.DateAt(now, zone.Value));
-        store.Add(card, review);
-        return Result<SavedVocabCardDto>.Success(new SavedVocabCardDto(card.Id, review.Id, review.DueDate));
+            source?.QuestionId ?? command.SourceQuestionId, command.Meaning, paraphrase);
+        store.AddCard(card);
+        return Result<SavedVocabCardDto>.Success(Describe(card, Schedule(card)));
+
+        ReviewItem Schedule(VocabCard savedCard)
+        {
+            ReviewItem review = ReviewItem.ScheduleVocabulary(savedCard, LearnerTimeZone.DateAt(now, zone.Value));
+            store.AddReview(review);
+            return review;
+        }
     }
+
+    private static SavedVocabCardDto Describe(VocabCard card, ReviewItem review) =>
+        new(card.Id, review.Id, review.DueDate) { Meaning = card.Meaning };
 }

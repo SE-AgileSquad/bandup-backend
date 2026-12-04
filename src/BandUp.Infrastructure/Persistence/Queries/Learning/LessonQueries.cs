@@ -19,11 +19,7 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
             .Where(lesson => !completed.Any(progress => progress.LessonId == lesson.Id));
         IQueryable<LessonSummaryDto> starters = InCatalogOrder(eligible)
             .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder));
-        QuestionType[] types = [.. mistakeTypes];
-        var mappings = from map in context.LessonMaps.AsNoTracking()
-                       join lesson in eligible on map.LessonId equals lesson.Id
-                       where map.ErrorPattern == null && types.Contains(map.QuestionType)
-                       select new LessonDashboardMappingDto(map.QuestionType, lesson.Id, lesson.Title);
+        var mappings = RecommendationMappings(completed, [.. mistakeTypes]);
 
         // Read the count and candidates in one statement so concurrent completions cannot split them.
         return context.Users.AsNoTracking()
@@ -33,11 +29,14 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
     }
 
     public async Task<PagedResult<LessonSummaryDto>> ListPublishedLessonsAsync(
+        Guid userId,
+        DateTimeOffset cutoff,
         QuestionType? questionType,
         PageRequest page,
         CancellationToken cancellationToken)
     {
         IQueryable<Lesson> lessons = PublishedLessons();
+        IQueryable<LessonProgress> completed = CompletedBy(userId, cutoff);
 
         if (questionType is { } type)
         {
@@ -49,16 +48,34 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
         List<LessonSummaryDto> items = await InCatalogOrder(lessons)
             .Skip(page.Skip)
             .Take(page.PageSize)
-            .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder))
+            .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder)
+            {
+                CompletedAt = completed.Where(progress => progress.LessonId == lesson.Id)
+                    .Select(progress => (DateTimeOffset?)progress.CompletedAt).SingleOrDefault(),
+            })
             .ToListAsync(cancellationToken);
 
         return PagedResult<LessonSummaryDto>.Create(items, page, totalCount);
+    }
+
+    public async Task<IReadOnlyList<LessonDashboardMappingDto>> GetRecommendationMappingsAsync(
+        Guid userId, DateTimeOffset cutoff, IReadOnlyCollection<QuestionType> mistakeTypes,
+        CancellationToken cancellationToken)
+    {
+        if (mistakeTypes.Count == 0)
+        {
+            return [];
+        }
+
+        return await RecommendationMappings(CompletedBy(userId, cutoff), [.. mistakeTypes])
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<LessonDto?> GetPublishedLessonAsync(
         Guid userId, Guid lessonId, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
         IQueryable<LessonProgress> completed = CompletedBy(userId, cutoff);
+        var practice = ParaphraseExerciseContent.EligibleForLesson(context, lessonId);
         var header = await PublishedLessons()
             .Where(lesson => lesson.Id == lessonId)
             .Select(lesson => new
@@ -68,6 +85,7 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
                 lesson.Body,
                 lesson.QuestionType,
                 lesson.SortOrder,
+                HasPracticeExercises = practice.Any(),
                 CompletedAt = completed.Where(progress => progress.LessonId == lesson.Id)
                     .Select(progress => (DateTimeOffset?)progress.CompletedAt)
                     .SingleOrDefault(),
@@ -94,7 +112,10 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
             header.QuestionType,
             header.SortOrder,
             examples,
-            header.CompletedAt);
+            header.CompletedAt)
+        {
+            HasPracticeExercises = header.HasPracticeExercises,
+        };
     }
 
     public async Task<IReadOnlyDictionary<QuestionType, Guid>> GetDefaultLessonIdsAsync(
@@ -118,6 +139,15 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
                 select new { map.QuestionType, map.LessonId })
             .ToDictionaryAsync(row => row.QuestionType, row => row.LessonId, cancellationToken);
     }
+
+    private IQueryable<LessonDashboardMappingDto> RecommendationMappings(
+        IQueryable<LessonProgress> completed, QuestionType[] types) =>
+        from map in context.LessonMaps.AsNoTracking()
+        join lesson in PublishedLessons() on map.LessonId equals lesson.Id
+        where types.Contains(map.QuestionType) && lesson.QuestionType == map.QuestionType
+        select new LessonDashboardMappingDto(map.QuestionType, lesson.Id, lesson.Title, map.ErrorPattern,
+            completed.Where(progress => progress.LessonId == lesson.Id)
+                .Select(progress => (DateTimeOffset?)progress.CompletedAt).SingleOrDefault());
 
     private IQueryable<LessonProgress> CompletedBy(Guid userId, DateTimeOffset cutoff) =>
         context.LessonProgressEntries.AsNoTracking()

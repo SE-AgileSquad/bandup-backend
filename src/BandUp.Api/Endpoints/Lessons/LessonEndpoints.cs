@@ -23,6 +23,7 @@ public sealed class LessonEndpoints : IEndpointGroup
     {
         endpoints.MapGet("/", ListLessonsAsync)
             .WithName("Lessons_List")
+            .WithMetadata(new PrivateLearnerResponse())
             .RequireAuthorization()
             .Produces<PagedResult<LessonSummaryDto>>()
             .ProducesProblem(StatusCodes.Status401Unauthorized);

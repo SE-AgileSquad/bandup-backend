@@ -2,13 +2,14 @@ using BandUp.Domain.Common;
 
 namespace BandUp.Domain.Vocabulary;
 
-/// <summary>One committed vocabulary completion and its immutable response snapshot.</summary>
+/// <summary>One committed SRS completion and its immutable response snapshot.</summary>
 public sealed class ReviewEvent : Entity
 {
     private ReviewEvent() { }
 
     public Guid UserId { get; private set; }
     public Guid ReviewItemId { get; private set; }
+    public Guid? ActiveReviewItemId { get; private set; }
     public bool IsCorrect { get; private set; }
     public DateTimeOffset ReviewedAtUtc { get; private set; }
     public string TimeZoneId { get; private set; } = null!;
@@ -20,9 +21,9 @@ public sealed class ReviewEvent : Entity
     public static ReviewEvent Create(ReviewItem review, bool isCorrect, string timeZoneId, string? idempotencyKey)
     {
         ArgumentNullException.ThrowIfNull(review);
-        if (review.ItemType != ReviewItemType.Vocab || review.LastReviewedAt is not { } reviewedAt)
+        if (review.LastReviewedAt is not { } reviewedAt)
         {
-            throw new DomainException("A vocabulary review must be completed before recording its event.");
+            throw new DomainException("A review must be completed before recording its event.");
         }
         if (string.IsNullOrWhiteSpace(timeZoneId) || timeZoneId.Length > 100
             || idempotencyKey is not null && (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 100))
@@ -31,7 +32,7 @@ public sealed class ReviewEvent : Entity
         }
         return new ReviewEvent
         {
-            UserId = review.UserId, ReviewItemId = review.Id, IsCorrect = isCorrect,
+            UserId = review.UserId, ReviewItemId = review.Id, ActiveReviewItemId = review.Id, IsCorrect = isCorrect,
             ReviewedAtUtc = reviewedAt.ToUniversalTime(), TimeZoneId = timeZoneId, IdempotencyKey = idempotencyKey,
             LeitnerBox = review.LeitnerBox, DueDate = review.DueDate, StreakCorrect = review.StreakCorrect,
         };

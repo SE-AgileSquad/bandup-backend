@@ -55,6 +55,7 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         JsonElement body = await ReadJsonAsync(response);
         body.GetProperty("passageTitle").GetString().ShouldBe("EX-28 passage");
         body.GetProperty("rawScore").GetInt32().ShouldBe(1);
+        body.GetProperty("questions")[1].GetProperty("errorPattern").GetString().ShouldBe("IncorrectCompletion");
 
         // One of two scales to 20 of 40, which the published table puts at band 5.5.
         body.GetProperty("approxBand").GetDecimal().ShouldBe(5.5m);
@@ -233,7 +234,7 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
     public async Task EX_38_Review_Keeps_The_Submitted_Passage_And_Evidence_After_A_Revision_Is_Published()
     {
         const string originalBody = "Birds build nests in spring.\n\nThe nests are woven from dry grass.";
-        const string newBody = "This edition adds an introductory sentence.\n\n" + originalBody;
+        const string newBody = "The birds migrate in spring.\n\n" + originalBody;
         const string evidence = "Birds build nests in spring.";
         const string unspecifiedPart = "The season in which the birds migrate.";
         const string notGivenExplanation = "The passage describes nesting and does not state when the birds migrate.";
@@ -248,8 +249,13 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         supported.SetExplanation("The passage states this directly.", evidence);
         Question notGiven = passage.AddQuestion(QuestionType.TrueFalseNotGiven, "The birds migrate in autumn.", 2);
         notGiven.SetAnswerKey("Not Given");
-        notGiven.SetExplanation(notGivenExplanation, unspecifiedPart: unspecifiedPart);
-        Question completion = passage.AddQuestion(QuestionType.SentenceCompletion, "The nests are woven from ___.", 3);
+        notGiven.SetExplanation(notGivenExplanation, misleadingSentence: evidence, unspecifiedPart: unspecifiedPart);
+        Question secondNotGiven = passage.AddQuestion(
+            QuestionType.TrueFalseNotGiven, "The birds migrate every year.", 3);
+        secondNotGiven.SetAnswerKey("Not Given");
+        secondNotGiven.SetExplanation("The passage does not describe migration frequency.",
+            unspecifiedPart: "How frequently the birds migrate.");
+        Question completion = passage.AddQuestion(QuestionType.SentenceCompletion, "The nests are woven from ___.", 4);
         completion.SetAnswerKey("dry grass");
         completion.SetExplanation("The passage names the material.", "The nests are woven from dry grass.");
         foreach (Question question in passage.Questions)
@@ -266,11 +272,14 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         }
 
         Guid attemptId = await StartAsync(client, user, passage.Id);
-        using HttpResponseMessage response = await SubmitAsync(client, user, attemptId, new[]
+        string key = Guid.NewGuid().ToString();
+        var answers = new[]
         {
             new { questionId = supported.Id, selectedAnswer = "True" },
-            new { questionId = notGiven.Id, selectedAnswer = "False" },
-        });
+            new { questionId = notGiven.Id, selectedAnswer = " false " },
+            new { questionId = secondNotGiven.Id, selectedAnswer = "False" },
+        };
+        using HttpResponseMessage response = await SubmitAsync(client, user, attemptId, answers, key);
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         JsonElement submitted = await ReadJsonAsync(response);
 
@@ -282,6 +291,10 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
                 .ThenInclude(question => question.AnswerKey).SingleAsync(item => item.Id == passage.Id);
             Passage revision = original.CreateRevision(user.Id);
             revision.EditDraft("EX-38 revised", newBody, original.SourceNote, original.UsageBasis);
+            Question revisedQuestion = revision.Questions.Single(question => question.SortOrder == notGiven.SortOrder);
+            revisedQuestion.SetAnswerKey("False");
+            revisedQuestion.SetExplanation("The new edition supplies the migration season.",
+                "The birds migrate in spring.");
             foreach (Question question in revision.Questions)
             {
                 question.VerifyAnswerKey(user.Id, clock.GetUtcNow());
@@ -301,6 +314,10 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         published.GetProperty("version").GetInt32().ShouldBe(2);
         published.GetProperty("body").GetString().ShouldBe(newBody);
 
+        using HttpResponseMessage replay = await SubmitAsync(client, user, attemptId, answers, key);
+        replay.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonElement.DeepEquals(submitted, await ReadJsonAsync(replay)).ShouldBeTrue();
+
         JsonElement review = await GetJsonAsync(client, user, $"{AttemptsUrl}/{attemptId}/result");
         JsonElement.DeepEquals(submitted, review).ShouldBeTrue();
         review.GetProperty("passageId").GetGuid().ShouldBe(passage.Id);
@@ -308,19 +325,78 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         review.GetProperty("passageVersion").GetInt32().ShouldBe(1);
         review.GetProperty("passageBody").GetString().ShouldBe(originalBody);
         review.GetProperty("rawScore").GetInt32().ShouldBe(1);
-        review.GetProperty("totalQuestions").GetInt32().ShouldBe(3);
+        review.GetProperty("totalQuestions").GetInt32().ShouldBe(4);
 
         JsonElement questions = review.GetProperty("questions");
         questions[0].GetProperty("isCorrect").GetBoolean().ShouldBeTrue();
         questions[0].GetProperty("evidenceSentence").GetString().ShouldBe(evidence);
-        questions[1].GetProperty("selectedAnswer").GetString().ShouldBe("False");
+        questions[0].GetProperty("errorPattern").ValueKind.ShouldBe(JsonValueKind.Null);
+        questions[0].GetProperty("misleadingSentence").ValueKind.ShouldBe(JsonValueKind.Null);
+        questions[1].GetProperty("selectedAnswer").GetString().ShouldBe("false");
         questions[1].GetProperty("isCorrect").GetBoolean().ShouldBeFalse();
         questions[1].GetProperty("correctAnswer").GetString().ShouldBe("Not Given");
         questions[1].GetProperty("explanation").GetString().ShouldBe(notGivenExplanation);
         questions[1].GetProperty("unspecifiedPart").GetString().ShouldBe(unspecifiedPart);
         questions[1].GetProperty("evidenceSentence").ValueKind.ShouldBe(JsonValueKind.Null);
-        questions[2].GetProperty("selectedAnswer").ValueKind.ShouldBe(JsonValueKind.Null);
-        questions[2].GetProperty("isCorrect").GetBoolean().ShouldBeFalse();
+        questions[1].GetProperty("misleadingSentence").GetString().ShouldBe(evidence);
+        questions[1].GetProperty("errorPattern").GetString().ShouldBe("NotGivenAsFalse");
+        questions[3].GetProperty("selectedAnswer").ValueKind.ShouldBe(JsonValueKind.Null);
+        questions[3].GetProperty("isCorrect").GetBoolean().ShouldBeFalse();
+        questions[3].GetProperty("errorPattern").GetString().ShouldBe("Unanswered");
+
+        using JsonDocument expectedPerformance = JsonDocument.Parse("""
+            [
+              {"questionType":"TrueFalseNotGiven","totalQuestions":3,"correctCount":1,
+               "incorrectAnsweredCount":2,"unansweredCount":0,"accuracyPercent":33.3},
+              {"questionType":"SentenceCompletion","totalQuestions":1,"correctCount":0,
+               "incorrectAnsweredCount":0,"unansweredCount":1,"accuracyPercent":0}
+            ]
+            """);
+        JsonElement.DeepEquals(review.GetProperty("questionTypePerformance"), expectedPerformance.RootElement)
+            .ShouldBeTrue();
+
+        using JsonDocument expectedPatterns = JsonDocument.Parse("""
+            [
+              {"questionType":"TrueFalseNotGiven","pattern":"NotGivenAsFalse","count":2},
+              {"questionType":"SentenceCompletion","pattern":"Unanswered","count":1}
+            ]
+            """);
+        JsonElement.DeepEquals(review.GetProperty("errorPatterns"), expectedPatterns.RootElement).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Review_Counts_Invalid_Tfng_As_Answered_And_Omits_Absent_Question_Types()
+    {
+        const string evidence = "Birds build nests in spring.";
+        TestClock clock = new();
+        await using BandUpApiFactory factory = CreateFactory(clock);
+        using HttpClient client = ContentTestData.CreateClient(factory);
+        ContentTestData.TestUser user = await ContentTestData.RegisterAndLoginAsync(factory, client, "exdiagnostics");
+        Passage passage = Passage.CreateDraft("TFNG-only passage", evidence, "Test source", "Test fixture", user.Id);
+        Question question = passage.AddQuestion(QuestionType.TrueFalseNotGiven, evidence, 1);
+        question.SetAnswerKey("True");
+        question.SetExplanation("The passage states this directly.", evidence);
+        question.VerifyAnswerKey(user.Id, clock.GetUtcNow());
+        passage.Publish(clock.GetUtcNow());
+
+        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        {
+            BandUpDbContext context = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
+            context.Passages.Add(passage);
+            await context.SaveChangesAsync();
+        }
+
+        Guid attemptId = await StartAsync(client, user, passage.Id);
+        using HttpResponseMessage response = await SubmitAsync(client, user, attemptId,
+            new[] { new { questionId = question.Id, selectedAnswer = "NG" } });
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        JsonElement result = await ReadJsonAsync(response);
+
+        result.GetProperty("questions")[0].GetProperty("errorPattern").GetString().ShouldBe("InvalidTfngAnswer");
+        JsonElement performance = result.GetProperty("questionTypePerformance").EnumerateArray().Single();
+        performance.GetProperty("questionType").GetString().ShouldBe("TrueFalseNotGiven");
+        performance.GetProperty("incorrectAnsweredCount").GetInt32().ShouldBe(1);
+        performance.GetProperty("unansweredCount").GetInt32().ShouldBe(0);
     }
 
     private static async Task SeedParaphrasePairsAsync(IServiceProvider services, Guid authorId, Guid questionId)
@@ -371,14 +447,15 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
         HttpClient client,
         ContentTestData.TestUser user,
         Guid attemptId,
-        object? answers = null)
+        object? answers = null,
+        string? idempotencyKey = null)
     {
         using HttpRequestMessage request = ContentTestData.Send(
             HttpMethod.Post,
             $"{AttemptsUrl}/{attemptId}/submit",
             user,
             new { answers = answers ?? Array.Empty<object>() });
-        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        request.Headers.Add("Idempotency-Key", idempotencyKey ?? Guid.NewGuid().ToString());
 
         return await client.SendAsync(request);
     }

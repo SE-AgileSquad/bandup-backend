@@ -16,7 +16,8 @@
     "lessonProgressTracking": true,
     "reviewHistory": true,
     "studyTimeTracking": false,
-    "paraphraseReviews": false,
+    "paraphraseReviews": true,
+    "reviewSummary": true,
     "writingSubmissionEnabled": false
   },
   "nextActions": [
@@ -25,7 +26,9 @@
       "kind": "ReviewReadingResult",
       "title": "Review your latest reading result",
       "resourceId": "018fa525-5529-7770-8df2-b455acbf0ce4"
-    }
+    },
+    { "kind": "PracticeMistakes", "title": "Practice Reading mistakes" }
   ],
-  "suggestedLesson": null
+  "suggestedLesson": null,
+  "mistakesNeedingPracticeCount": 3
 }

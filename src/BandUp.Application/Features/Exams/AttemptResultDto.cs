@@ -24,11 +24,14 @@ public sealed record AttemptResultDto(
     string PassageBody,
     int PassageVersion)
 {
+    public IReadOnlyList<QuestionTypePerformanceDto> QuestionTypePerformance { get; init; } = [];
+
+    public IReadOnlyList<ErrorPatternCountDto> ErrorPatterns { get; init; } = [];
+
     public static AttemptResultDto From(
         Attempt attempt,
         AttemptResultPassage passage,
         IReadOnlyList<QuestionReview> review,
-        IReadOnlyDictionary<QuestionType, Guid> lessonsByType,
         IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>> paraphrasesByQuestion)
     {
         ArgumentNullException.ThrowIfNull(attempt);
@@ -58,10 +61,18 @@ public sealed record AttemptResultDto(
                     item.Explanation,
                     item.EvidenceSentence,
                     item.UnspecifiedPart,
-                    !isCorrect && lessonsByType.TryGetValue(item.Type, out Guid lessonId) ? lessonId : null,
-                    pairs);
+                    null,
+                    pairs)
+                {
+                    ErrorPattern = ReadingErrorClassifier.Classify(
+                        item.Type, item.CorrectAnswer, answer?.SelectedAnswer, isCorrect),
+                    MisleadingSentence = item.MisleadingSentence,
+                };
             }),
         ];
+
+        ReadingAttemptDiagnostics diagnostics = ReadingAttemptDiagnostics.From(
+            questions.Select(question => (question.Type, question.IsCorrect, question.ErrorPattern)));
 
         DateTimeOffset submittedAt = attempt.SubmittedAt ?? attempt.ExpiresAt;
         int durationSeconds = (int)Math.Round((attempt.ExpiresAt - attempt.StartedAt).TotalSeconds);
@@ -82,6 +93,20 @@ public sealed record AttemptResultDto(
             durationSeconds,
             questions,
             passage.Body,
-            passage.Version);
+            passage.Version)
+        {
+            QuestionTypePerformance = diagnostics.QuestionTypePerformance,
+            ErrorPatterns = diagnostics.ErrorPatterns,
+        };
     }
 }
+
+public sealed record QuestionTypePerformanceDto(
+    QuestionType QuestionType,
+    int TotalQuestions,
+    int CorrectCount,
+    int IncorrectAnsweredCount,
+    int UnansweredCount,
+    decimal AccuracyPercent);
+
+public sealed record ErrorPatternCountDto(QuestionType QuestionType, ReadingErrorPattern Pattern, int Count);

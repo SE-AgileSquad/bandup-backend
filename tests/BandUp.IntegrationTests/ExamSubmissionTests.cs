@@ -78,6 +78,8 @@ public sealed class ExamSubmissionTests(BandUpTestEnvironment environment)
         questions[0].GetProperty("explanation").GetString().ShouldNotBeNullOrWhiteSpace();
         questions[1].GetProperty("isCorrect").GetBoolean().ShouldBeTrue();
         questions[1].GetProperty("correctAnswer").GetString().ShouldBe("nests");
+        questions[1].GetProperty("errorPattern").ValueKind.ShouldBe(JsonValueKind.Null);
+        body.GetProperty("errorPatterns").GetArrayLength().ShouldBe(0);
 
         JsonElement state = await GetJsonAsync(client, user, $"{AttemptsUrl}/{attemptId}");
         state.GetProperty("status").GetString().ShouldBe("Submitted");
@@ -243,6 +245,10 @@ public sealed class ExamSubmissionTests(BandUpTestEnvironment environment)
         (ContentTestData.TestUser user, _, Guid attemptId) = await StartNewAsync(client, factory, "ex21a");
         ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(factory, client, "ex21b");
 
+        JsonElement state = await GetJsonAsync(client, user, $"{AttemptsUrl}/{attemptId}");
+        state.TryGetProperty("questionTypePerformance", out _).ShouldBeFalse();
+        state.TryGetProperty("errorPatterns", out _).ShouldBeFalse();
+
         using HttpRequestMessage early = ContentTestData.Get($"{AttemptsUrl}/{attemptId}/result", user);
         HttpResponseMessage earlyResponse = await client.SendAsync(early);
         await SubmitAsync(client, user, attemptId, Guid.NewGuid().ToString());
@@ -255,10 +261,14 @@ public sealed class ExamSubmissionTests(BandUpTestEnvironment environment)
         earlyBody.GetProperty("code").GetString().ShouldBe("ATTEMPT_NOT_SUBMITTED");
         earlyBody.TryGetProperty("passageBody", out _).ShouldBeFalse();
         earlyBody.TryGetProperty("questions", out _).ShouldBeFalse();
+        earlyBody.TryGetProperty("questionTypePerformance", out _).ShouldBeFalse();
+        earlyBody.TryGetProperty("errorPatterns", out _).ShouldBeFalse();
         foreignResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         JsonElement foreignBody = await ReadJsonAsync(foreignResponse);
         foreignBody.TryGetProperty("passageBody", out _).ShouldBeFalse();
         foreignBody.TryGetProperty("questions", out _).ShouldBeFalse();
+        foreignBody.TryGetProperty("questionTypePerformance", out _).ShouldBeFalse();
+        foreignBody.TryGetProperty("errorPatterns", out _).ShouldBeFalse();
         anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 

@@ -4,6 +4,7 @@ namespace BandUp.Domain.Vocabulary;
 
 public sealed class VocabCard : Entity
 {
+    public const int MaxMeaningLength = 500;
     private VocabCard()
     {
     }
@@ -12,6 +13,7 @@ public sealed class VocabCard : Entity
     public Guid? SourceQuestionId { get; private set; }
     public string Word { get; private set; } = null!;
     public string ContextSentence { get; private set; } = null!;
+    public string? Meaning { get; private set; }
     public string? Paraphrase { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -21,6 +23,7 @@ public sealed class VocabCard : Entity
         string contextSentence,
         DateTimeOffset createdAt,
         Guid? sourceQuestionId = null,
+        string? meaning = null,
         string? paraphrase = null)
     {
         if (userId == Guid.Empty || sourceQuestionId == Guid.Empty)
@@ -32,8 +35,7 @@ public sealed class VocabCard : Entity
         {
             throw new DomainException("A vocabulary card requires a word and a context sentence.");
         }
-
-        return new VocabCard
+        var card = new VocabCard
         {
             UserId = userId,
             SourceQuestionId = sourceQuestionId,
@@ -42,6 +44,8 @@ public sealed class VocabCard : Entity
             Paraphrase = string.IsNullOrWhiteSpace(paraphrase) ? null : paraphrase.Trim(),
             CreatedAt = createdAt,
         };
+        card.TryFillMeaning(meaning);
+        return card;
     }
 
     public void EnrichParaphrase(string? paraphrase)
@@ -50,5 +54,22 @@ public sealed class VocabCard : Entity
         {
             Paraphrase = paraphrase.Trim();
         }
+    }
+
+    public bool TryFillMeaning(string? meaning)
+    {
+        if (meaning is { Length: > MaxMeaningLength })
+        {
+            throw new DomainException("The vocabulary meaning is too long.");
+        }
+
+        if (string.IsNullOrWhiteSpace(meaning))
+        {
+            return true;
+        }
+
+        string normalized = meaning.Trim();
+        Meaning ??= normalized;
+        return Meaning == normalized;
     }
 }
