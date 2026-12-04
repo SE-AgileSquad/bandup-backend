@@ -57,6 +57,10 @@ public static class BandUpLoggerConfiguration
 
     private static bool IsUnsafeWritingEvent(LogEvent entry)
     {
+        if (entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingEvaluation))
+        {
+            return true;
+        }
         if (!entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingRequest) &&
             !entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingPublication) &&
             !entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingExpiration))

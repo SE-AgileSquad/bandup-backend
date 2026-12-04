@@ -9,7 +9,12 @@
 .vs/
 .vscode/
 .idea/
-docs/
+docs/*
+!docs/writing/
+docs/writing/*
+!docs/writing/schemas/
+docs/writing/schemas/*
+!docs/writing/schemas/writing-feedback.model.v1.schema.json
 infra/
 tests/
 *.md

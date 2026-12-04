@@ -36,8 +36,8 @@ public sealed partial class WritingEndpointTests
         using (var settle = factory.Services.CreateScope())
         {
             var dispatch = settle.ServiceProvider.GetRequiredService<IDispatcher>();
-            Assert.True((await dispatch.SendAsync<ClaimWriting, bool>(new(id), CancellationToken.None)).Value);
-            await CompleteForRead(dispatch, id);
+            var claim = (await dispatch.SendAsync<ClaimWriting, WritingProcessingClaim>(new(id), CancellationToken.None)).Value;
+            await CompleteForRead(dispatch, claim);
         }
 
         using (var anonymousHistory = await Fetch(client, Submissions))
@@ -83,11 +83,11 @@ public sealed partial class WritingEndpointTests
         using (var settle = setup.Services.CreateScope())
         {
             var dispatch = settle.ServiceProvider.GetRequiredService<IDispatcher>();
-            Assert.True((await dispatch.SendAsync<ClaimWriting, bool>(new(failed), CancellationToken.None)).Value);
-            Assert.True((await dispatch.SendAsync<FailWriting, bool>(new(failed), CancellationToken.None)).Value);
-            Assert.True((await dispatch.SendAsync<ClaimWriting, bool>(new(processing), CancellationToken.None)).Value);
-            Assert.True((await dispatch.SendAsync<ClaimWriting, bool>(new(succeeded), CancellationToken.None)).Value);
-            await CompleteForRead(dispatch, succeeded);
+            var failedClaim = (await dispatch.SendAsync<ClaimWriting, WritingProcessingClaim>(new(failed), CancellationToken.None)).Value;
+            Assert.True((await dispatch.SendAsync<FailWriting, bool>(new(failed, failedClaim.LeaseId), CancellationToken.None)).Value);
+            Assert.True((await dispatch.SendAsync<ClaimWriting, WritingProcessingClaim>(new(processing), CancellationToken.None)).IsSuccess);
+            var succeededClaim = (await dispatch.SendAsync<ClaimWriting, WritingProcessingClaim>(new(succeeded), CancellationToken.None)).Value;
+            await CompleteForRead(dispatch, succeededClaim);
 
             // The frozen clock gives every submission the same acceptance timestamp.
             queued = await AcceptForRead(setupClient, owner, prompt);
@@ -196,11 +196,12 @@ public sealed partial class WritingEndpointTests
         return (await ReadJson(response)).GetProperty("submissionId").GetGuid();
     }
 
-    private static async Task CompleteForRead(IDispatcher dispatch, Guid id)
+    private static async Task CompleteForRead(IDispatcher dispatch, WritingProcessingClaim claim)
     {
         var criterion = new CriterionFeedback(6.5m, "Explanation", [], [], ["Add an example."]);
-        var feedback = new WritingFeedback(id, "Summary", criterion, criterion, criterion, criterion);
-        Assert.True((await dispatch.SendAsync<CompleteWriting, bool>(new(id, feedback), CancellationToken.None)).Value);
+        var feedback = new WritingFeedback(claim.SubmissionId, "Summary", criterion, criterion, criterion, criterion);
+        Assert.True((await dispatch.SendAsync<CompleteWriting, bool>(
+            new(claim.SubmissionId, claim.LeaseId, feedback), CancellationToken.None)).Value);
     }
 
     private static async Task<HttpResponseMessage> Fetch(HttpClient client, string path, ContentTestData.TestUser? owner = null)
