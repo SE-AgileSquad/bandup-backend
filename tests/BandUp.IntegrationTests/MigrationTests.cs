@@ -51,6 +51,27 @@ public sealed class MigrationTests(BandUpTestEnvironment environment)
     }
 
     [Fact]
+    public async Task Clean_Migration_Creates_The_Complete_Merged_Model()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string connectionString = await environment.CreateIsolatedMigratedDatabaseAsync(ct);
+        await using var db = BandUpTestEnvironment.CreateContext(connectionString);
+        Assert.False(db.Database.HasPendingModelChanges());
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync(ct));
+
+        // Materialize the mapped columns so this also detects missing schema outside the snapshot comparison.
+        Assert.Empty(await db.VocabCards.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.ReviewEvents.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.ParaphraseTrainerSessions.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.ParaphraseTrainerExercises.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.MistakeRetries.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.Passages.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.Lessons.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.WritingPrompts.Take(1).ToListAsync(ct));
+        Assert.Empty(await db.MediaImages.Take(1).ToListAsync(ct));
+    }
+
+    [Fact]
     public async Task INF_10_Api_Migrate_Argument_Applies_The_Schema_And_Exits()
     {
         string databaseName = "bandup_cli_" + Guid.CreateVersion7().ToString("N");

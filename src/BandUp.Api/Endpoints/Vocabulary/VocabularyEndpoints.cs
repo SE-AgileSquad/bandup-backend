@@ -33,6 +33,7 @@ public sealed class VocabularyEndpoints : IEndpointGroup
 
         vocabulary.MapPost("/reviews/{reviewId:guid}/complete", CompleteReviewAsync)
             .WithName("Vocabulary_CompleteReview").Produces<VocabularyReviewDto>()
+            .WithDescription("Optionally send one nonblank Idempotency-Key up to 100 characters. Reuse it with the same review, outcome and timezone to replay the original response without changing the schedule or weekly count. A different request with the same key returns 409. Without a key, each due completion records a new event.")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
@@ -54,7 +55,8 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             return zone.ToProblem(http);
         }
         Result<SavedVocabCardDto> result = await dispatcher.SendAsync<SaveVocabCardCommand, SavedVocabCardDto>(
-            new(input.Word, input.ContextSentence, input.SourceQuestionId, zone.Value, input.Meaning), http.RequestAborted);
+            new(input.Word, input.ContextSentence, input.SourceQuestionId, zone.Value,
+                input.Meaning, input.Paraphrase, input.SourceParaphrasePairId), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Created((string?)null, result.Value) : result.ToProblem(http);
     }
 
@@ -89,8 +91,15 @@ public sealed class VocabularyEndpoints : IEndpointGroup
     }
 
     private static async Task<IResult> CompleteReviewAsync(
-        Guid reviewId, ReviewOutcomeInput input, [FromQuery] string? timeZone, IDispatcher dispatcher, HttpContext http)
+        Guid reviewId, ReviewOutcomeInput input, [FromQuery] string? timeZone,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, IDispatcher dispatcher, HttpContext http)
     {
+        if (http.Request.Headers.TryGetValue("Idempotency-Key", out var keys)
+            && (keys.Count != 1 || string.IsNullOrWhiteSpace(keys[0]) || keys[0]!.Length > 100))
+        {
+            return Error.Validation(new Dictionary<string, string[]>
+                { ["Idempotency-Key"] = ["Send one nonblank Idempotency-Key up to 100 characters, or omit the header."] }).ToProblem(http);
+        }
         Result<string?> zone = TimeZoneQueryParameter.Read(http.Request, timeZone);
         if (zone.IsFailure)
         {
@@ -98,10 +107,11 @@ public sealed class VocabularyEndpoints : IEndpointGroup
         }
         Result<VocabularyReviewDto> result = await dispatcher
             .SendAsync<RecordVocabularyReviewCommand, VocabularyReviewDto>(
-                new RecordVocabularyReviewCommand(reviewId, input.IsCorrect, zone.Value), http.RequestAborted);
+                new RecordVocabularyReviewCommand(reviewId, input.IsCorrect, zone.Value, idempotencyKey), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 
-    public sealed record SaveVocabCardInput(string Word, string ContextSentence, Guid? SourceQuestionId, string? Meaning = null);
+    public sealed record SaveVocabCardInput(string? Word = null, string? ContextSentence = null, Guid? SourceQuestionId = null,
+        string? Meaning = null, string? Paraphrase = null, Guid? SourceParaphrasePairId = null);
     public sealed record ReviewOutcomeInput(bool? IsCorrect);
 }

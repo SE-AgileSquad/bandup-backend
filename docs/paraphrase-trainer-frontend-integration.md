@@ -125,6 +125,8 @@ due at midnight UTC and use the shared Leitner intervals of 1, 2, 4, 8 and 16 da
 reviews retain their existing learner-local calendar. A correct answer
 moves up one box to the cap, and an incorrect answer resets to box 1 and zero streak.
 For extra practice, `scheduling.applied` is false and the other scheduling fields are null.
+An answer with `scheduling.applied: true` contributes one event to Dashboard weekly SRS history.
+Replaying the answer leaves that count unchanged. History starts when event recording is deployed.
 
 Retry an ambiguous submission with the exact same key, instance and option. That returns the
 same `answer` and schedule snapshot after expiry or withdrawal. The outer `status` and

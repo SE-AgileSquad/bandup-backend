@@ -76,14 +76,29 @@ public sealed class AdminParaphraseExerciseTests(BandUpTestEnvironment environme
         Assert.Single(page.Items);
         await PutExpectAsync(editor, id, edited with { EquivalentSentence = "A replacement answer." }, HttpStatusCode.Conflict);
 
-        Guid attemptId = await SubmitAsync(learner, owner, passage.PassageId);
+        Guid unapprovedId = await CreateAsync(editor, input with { EquivalentSentence = "In spring, birds assemble nests." });
+        Assert.Equal(ParaphrasePairStatus.Draft, (await ReadAsync(editor, unapprovedId)).Status);
+
+        Guid attemptId = await StartAsync(learner, owner, passage.PassageId);
+        using (HttpRequestMessage openResult = ContentTestData.Get($"/api/attempts/{attemptId}/result", owner))
+        using (HttpResponseMessage hidden = await learner.SendAsync(openResult, Ct))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, hidden.StatusCode);
+        }
+
+        await SubmitAsync(learner, owner, attemptId);
         JsonElement pairs = await ReviewPairsAsync(learner, owner, attemptId, passage.TrueFalseQuestionId);
         Assert.Equal(2, pairs.GetArrayLength());
-        Assert.Contains(pairs.EnumerateArray(), pair =>
-            pair.GetProperty("equivalentSentence").GetString() == legacy.EquivalentSentence);
-        Assert.Contains(pairs.EnumerateArray(), pair =>
-            pair.GetProperty("equivalentSentence").GetString() == input.EquivalentSentence);
-        Assert.All(pairs.EnumerateArray(), pair => Assert.Equal(2, pair.EnumerateObject().Count()));
+        Assert.DoesNotContain(pairs.EnumerateArray(), pair => pair.GetProperty("id").GetGuid() == unapprovedId);
+        AssertPair(legacy.Id, legacy.SourceSentence, legacy.EquivalentSentence);
+        AssertPair(id, input.SourceSentence, input.EquivalentSentence);
+
+        ContentTestData.TestUser other = await ContentTestData.RegisterAndLoginAsync(factory, learner, "other-paraphrase");
+        using (HttpRequestMessage foreignResult = ContentTestData.Get($"/api/attempts/{attemptId}/result", other))
+        using (HttpResponseMessage hidden = await learner.SendAsync(foreignResult, Ct))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        }
 
         Lesson linkedLesson = await db.Lessons.SingleAsync(item => item.Id == lesson, Ct);
         linkedLesson.Archive();
@@ -101,6 +116,15 @@ public sealed class AdminParaphraseExerciseTests(BandUpTestEnvironment environme
         await PutExpectAsync(editor, id, edited, HttpStatusCode.Conflict);
         Assert.True(JsonElement.DeepEquals(pairs,
             await ReviewPairsAsync(learner, owner, attemptId, passage.TrueFalseQuestionId)));
+
+        void AssertPair(Guid pairId, string sourceSentence, string equivalentSentence)
+        {
+            JsonElement pair = Assert.Single(pairs.EnumerateArray(), item => item.GetProperty("id").GetGuid() == pairId);
+            Assert.Equal(new[] { "equivalentSentence", "id", "sourceSentence" },
+                pair.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(sourceSentence, pair.GetProperty("sourceSentence").GetString());
+            Assert.Equal(equivalentSentence, pair.GetProperty("equivalentSentence").GetString());
+        }
     }
 
     [Fact]
@@ -193,17 +217,20 @@ public sealed class AdminParaphraseExerciseTests(BandUpTestEnvironment environme
     private static async Task<ParaphraseExerciseDetails> ReadAsync(HttpClient client, Guid id) =>
         (await client.GetFromJsonAsync<ParaphraseExerciseDetails>($"{Url}/{id}", JsonSerialization.Options, Ct))!;
 
-    private static async Task<Guid> SubmitAsync(HttpClient client, ContentTestData.TestUser owner, Guid passageId)
+    private static async Task<Guid> StartAsync(HttpClient client, ContentTestData.TestUser owner, Guid passageId)
     {
         using HttpRequestMessage start = ContentTestData.Send(HttpMethod.Post, "/api/attempts", owner, new { passageId });
         using HttpResponseMessage started = await client.SendAsync(start, Ct);
         started.EnsureSuccessStatusCode();
-        Guid id = (await started.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
-        using HttpRequestMessage submit = ContentTestData.Send(HttpMethod.Post, $"/api/attempts/{id}/submit", owner, new { });
+        return (await started.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("id").GetGuid();
+    }
+
+    private static async Task SubmitAsync(HttpClient client, ContentTestData.TestUser owner, Guid attemptId)
+    {
+        using HttpRequestMessage submit = ContentTestData.Send(HttpMethod.Post, $"/api/attempts/{attemptId}/submit", owner, new { });
         submit.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         using HttpResponseMessage submitted = await client.SendAsync(submit, Ct);
         submitted.EnsureSuccessStatusCode();
-        return id;
     }
 
     private static async Task<JsonElement> ReviewPairsAsync(

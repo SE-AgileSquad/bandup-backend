@@ -24,7 +24,13 @@ DOTNET_ENVIRONMENT=Development ASPNETCORE_ENVIRONMENT=Development ConnectionStri
 
 New passages, lessons and exercises are drafts. Answer keys have no verifier and exercises have
 no recorded approval. Lesson mapping rows are stored, but the learner queries ignore mappings
-to draft lessons.
+to draft lessons. The pack leaves media empty and uses the default Reading duration for new
+passages. The seeder preserves Admin-managed media and duration on existing draft records.
+
+The local HTTP importer uses the unified Admin question request to create or repair drafts
+with `isVerified: false`. During reviewed publication it sends the full question with
+`isVerified: true` after the existing reviewer checks and pack confirmation.
+See the [Admin passage contract](admin-passages-api.md).
 
 A learner demo using standard Reading and Trainer routes requires published passages with
 verified keys and approved exercises. The current model has no demo provenance that can satisfy

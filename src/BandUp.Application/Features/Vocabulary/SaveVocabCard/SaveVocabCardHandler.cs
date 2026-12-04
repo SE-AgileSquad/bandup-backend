@@ -21,30 +21,55 @@ public sealed class SaveVocabCardHandler(IVocabularyStore store, ICurrentUser cu
             return Result<SavedVocabCardDto>.Failure(zone.Error!);
         }
 
-        if (!await store.LockCardCreationAsync(userId, cancellationToken))
+        if (!await store.LockOwnerAsync(userId, cancellationToken))
         {
             return Result<SavedVocabCardDto>.Failure(Error.Forbidden("An active account is required."));
         }
 
-        if (command.SourceQuestionId is { } questionId
+        ApprovedVocabularySource? source = null;
+        if (command.SourceParaphrasePairId is { } pairId)
+        {
+            source = await store.GetApprovedSourceAsync(userId, pairId, cancellationToken);
+            if (source is null || command.SourceQuestionId is { } suppliedQuestion && suppliedQuestion != source.QuestionId)
+            {
+                return Result<SavedVocabCardDto>.Failure(Error.NotFound("Approved reading source not found in your submitted results."));
+            }
+        }
+        if (source is null && command.SourceQuestionId is { } questionId
             && !await store.PublishedQuestionExistsAsync(questionId, cancellationToken))
         {
             return Result<SavedVocabCardDto>.Failure(Error.NotFound("Published source question not found."));
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        VocabCard card = VocabCard.Create(userId, command.Word, command.ContextSentence, now,
-            command.SourceQuestionId, command.Meaning);
-        if (await store.WordExistsAsync(userId, card.Word, cancellationToken))
+        string word = (source?.Word ?? command.Word!).Trim();
+        string? paraphrase = source?.Paraphrase ?? command.Paraphrase;
+        OwnedVocabularyCard? existing = await store.FindCardAsync(userId, word, cancellationToken);
+        if (existing is not null)
         {
-            return Result<SavedVocabCardDto>.Failure(Error.Conflict("This word is already in your vocabulary."));
+            if (!existing.Card.TryFillMeaning(command.Meaning))
+            {
+                return Result<SavedVocabCardDto>.Failure(Error.Conflict("This card already has a different meaning."));
+            }
+
+            existing.Card.EnrichParaphrase(paraphrase);
+            ReviewItem existingReview = existing.Review ?? Schedule(existing.Card);
+            return Result<SavedVocabCardDto>.Success(Describe(existing.Card, existingReview));
         }
 
-        ReviewItem review = ReviewItem.ScheduleVocabulary(card, LearnerTimeZone.DateAt(now, zone.Value));
-        store.Add(card, review);
-        return Result<SavedVocabCardDto>.Success(new SavedVocabCardDto(card.Id, review.Id, review.DueDate)
+        VocabCard card = VocabCard.Create(userId, word, source?.ContextSentence ?? command.ContextSentence!, now,
+            source?.QuestionId ?? command.SourceQuestionId, command.Meaning, paraphrase);
+        store.AddCard(card);
+        return Result<SavedVocabCardDto>.Success(Describe(card, Schedule(card)));
+
+        ReviewItem Schedule(VocabCard savedCard)
         {
-            Meaning = card.Meaning,
-        });
+            ReviewItem review = ReviewItem.ScheduleVocabulary(savedCard, LearnerTimeZone.DateAt(now, zone.Value));
+            store.AddReview(review);
+            return review;
+        }
     }
+
+    private static SavedVocabCardDto Describe(VocabCard card, ReviewItem review) =>
+        new(card.Id, review.Id, review.DueDate) { Meaning = card.Meaning };
 }

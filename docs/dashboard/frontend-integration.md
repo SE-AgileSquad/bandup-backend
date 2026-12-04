@@ -115,15 +115,36 @@ Vocabulary uses the selected learner timezone. Paraphrases use the server UTC da
 the same content eligibility as Trainer. Both counts include overdue reviews.
 
 `previewItems` still contains up to four vocabulary reviews ordered by due date and review ID.
-Use its `reviewId` to complete a review through the [Vocabulary API](../vocabulary-frontend-integration.md).
-`Empty` means all due counts are zero and `data` is null. A paraphrase-only queue is `Ready`
-with an empty vocabulary preview. See the [ready](examples/reviews-ready.json),
+Display `paraphrase` when present, and use `reviewId` to complete a vocabulary review.
+Open Trainer in `DueReviews` mode for paraphrases. A paraphrase-only queue or history-only
+week is `Ready` with an empty vocabulary preview. `Empty` means both queues and weekly
+history are empty and `data` is null. Retry a widget HTTP error independently.
+See the [ready](examples/reviews-ready.json), [history-only](examples/reviews-ready-history-only.json),
 [empty](examples/reviews-empty.json) and [unavailable](examples/reviews-unavailable.json) examples.
 
-Gate the weekly completion widget on `capabilities.reviewHistory`, which is currently false.
-`reviewedThisWeek` is a compatibility placeholder while exact event history is unavailable.
+Gate the weekly total on `capabilities.reviewHistory`, which is true with the live projection.
+Label it as SRS reviews this week. Both Vocabulary outcomes and Trainer answers that apply
+SRS count. The total excludes replays and unrecorded legacy activity. Deleting a vocabulary
+card preserves its recorded completions. With `Unavailable` / `TRACKING_NOT_IMPLEMENTED`,
+use the paginated Vocabulary queue for due cards and hide the weekly total.
+
 `mistakesNeedingPracticeCount` counts both `NotPracticed` and `NeedsPractice` occurrences.
 Corrected occurrences stay in My Mistakes history.
+
+For joint acceptance, save the same approved pair twice and confirm both responses identify
+one card and review. For a due card, complete its review, then retry with the original
+`Idempotency-Key` and identical outcome/timezone. Refresh the queue and reviews widget.
+Verify that dueCount dropped by one and reviewedThisWeek increased by one; the retry must
+not change either count or the schedule. Both correct and incorrect completions count.
+The header remains optional for existing callers; without it, a request is a new completion
+and must pass the normal due check. Use a fresh key for a genuine later review.
+
+Approved Reading paraphrase pairs now include a stable `id`. Show Save for those items even
+when the question has no evidenceSentence. Send `POST /api/vocabulary/cards` with
+`{"sourceParaphrasePairId":"…"}`. The backend checks approval and that the learner has a
+submitted attempt for that passage, then uses the approved expression, paraphrase and exact
+passage body; do not infer Save availability from evidenceSentence. See the
+[Vocabulary integration contract](../vocabulary-frontend-integration.md) for all save and retry cases.
 
 ## Active study time
 

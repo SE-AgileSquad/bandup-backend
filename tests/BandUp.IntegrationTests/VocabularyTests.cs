@@ -21,7 +21,7 @@ using Shouldly;
 namespace BandUp.IntegrationTests;
 
 [Collection(BandUpCollection.Name)]
-public sealed class VocabularyTests(BandUpTestEnvironment environment)
+public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
 {
     [Fact]
     public async Task Saving_And_Reviewing_A_Word_Uses_The_Owners_Queue_And_The_Server_Clock()
@@ -85,7 +85,7 @@ public sealed class VocabularyTests(BandUpTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_Card_Can_Link_To_A_Published_Question_And_Concurrent_Duplicates_Are_Rejected()
+    public async Task A_Card_Can_Link_To_A_Published_Question_And_Concurrent_Duplicates_Resolve_To_The_Same_Card()
     {
         ReviewClock clock = new();
         User owner = CreateUser();
@@ -113,12 +113,15 @@ public sealed class VocabularyTests(BandUpTestEnvironment environment)
 
         object input = new { word = "nest", contextSentence = published.Body, sourceQuestionId = question.Id };
         Task<HttpResponseMessage> first = client.PostAsJsonAsync(cardsPath, input);
-        Task<HttpResponseMessage> second = client.PostAsJsonAsync(cardsPath, input);
+        Task<HttpResponseMessage> second = client.PostAsJsonAsync(cardsPath,
+            new { word = "  NEST  ", contextSentence = published.Body, sourceQuestionId = question.Id });
         await Task.WhenAll(first, second);
         using HttpResponseMessage firstResult = await first;
         using HttpResponseMessage secondResult = await second;
         HttpStatusCode[] statuses = [firstResult.StatusCode, secondResult.StatusCode];
-        statuses.Order().ShouldBe(new[] { HttpStatusCode.Created, HttpStatusCode.Conflict });
+        statuses.ShouldAllBe(status => status == HttpStatusCode.Created);
+        (await firstResult.Content.ReadFromJsonAsync<SavedVocabCardDto>())
+            .ShouldBe(await secondResult.Content.ReadFromJsonAsync<SavedVocabCardDto>());
         var savedCards = await client.GetFromJsonAsync<PagedResult<VocabCardDto>>(cardsPath);
         Assert.Equal(question.Id, Assert.Single(savedCards!.Items).SourceQuestionId);
 
@@ -173,7 +176,8 @@ public sealed class VocabularyTests(BandUpTestEnvironment environment)
 
         var reviewPath = $"/api/vocabulary/reviews/{first.ReviewId}/complete";
         gate.Arm();
-        Task<HttpResponseMessage> review = client.PostAsJsonAsync(reviewPath, new { isCorrect = true }, ct);
+        using HttpRequestMessage original = Completion();
+        Task<HttpResponseMessage> review = client.SendAsync(original, ct);
         Task<HttpResponseMessage> deletion;
         try
         {
@@ -194,10 +198,25 @@ public sealed class VocabularyTests(BandUpTestEnvironment environment)
         Assert.True(deleted.Headers.CacheControl!.NoStore);
         using var stale = await client.PostAsJsonAsync(reviewPath, new { isCorrect = true }, ct);
         Assert.Equal(HttpStatusCode.NotFound, stale.StatusCode);
+        using HttpRequestMessage retry = Completion();
+        using var replayed = await client.SendAsync(retry, ct);
+        Assert.Equal(HttpStatusCode.OK, replayed.StatusCode);
+        Assert.Equal(await reviewed.Content.ReadAsStringAsync(ct), await replayed.Content.ReadAsStringAsync(ct));
         await using var verification = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
         Assert.False(await verification.VocabCards.AnyAsync(card => card.Id == first.Id, ct));
         Assert.False(await verification.ReviewItems.AnyAsync(item => item.Id == first.ReviewId, ct));
+        var history = await verification.ReviewEvents.SingleAsync(item => item.UserId == owner.Id, ct);
+        Assert.Equal(first.ReviewId, history.ReviewItemId);
+        Assert.Null(history.ActiveReviewItemId);
         Assert.Equal(second.Id, Assert.Single((await client.GetFromJsonAsync<PagedResult<VocabCardDto>>(cards, ct))!.Items).Id);
+        Assert.NotEqual(first.ReviewId, (await SaveAsync("nest", "a bird's home")).ReviewId);
+
+        HttpRequestMessage Completion()
+        {
+            HttpRequestMessage request = new(HttpMethod.Post, reviewPath) { Content = JsonContent.Create(new { isCorrect = true }) };
+            request.Headers.Add("Idempotency-Key", "review-before-delete");
+            return request;
+        }
 
         async Task<SavedVocabCardDto> SaveAsync(string word, string meaning)
         {
@@ -299,5 +318,6 @@ public sealed class VocabularyTests(BandUpTestEnvironment environment)
         public override DateTimeOffset GetUtcNow() => _now;
 
         public void AdvanceDays(int days) => _now = _now.AddDays(days);
+        public void SetUtc(DateTimeOffset now) => _now = now;
     }
 }

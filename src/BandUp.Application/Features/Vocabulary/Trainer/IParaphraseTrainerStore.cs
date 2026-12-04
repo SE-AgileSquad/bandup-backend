@@ -22,4 +22,5 @@ public interface IParaphraseTrainerStore
     Task<ReviewItem?> LockReviewAsync(Guid userId, Guid pairId, CancellationToken ct);
     void AddSession(ParaphraseTrainerSession session);
     void AddReview(ReviewItem review);
+    void AddReviewEvent(ReviewEvent completion);
 }

@@ -91,7 +91,13 @@ public sealed class SubmitTrainerAnswerHandler(
             store.AddReview(applied);
         }
 
-        applied?.RecordReview(exercise.CorrectOptionId == command.OptionId, now);
+        if (applied is not null)
+        {
+            bool isCorrect = exercise.CorrectOptionId == command.OptionId;
+            applied.RecordReview(isCorrect, now);
+            // The session exercise owns Trainer idempotency; Vocabulary keys are owner-scoped.
+            store.AddReviewEvent(ReviewEvent.Create(applied, isCorrect, TimeZoneInfo.Utc.Id, null));
+        }
         exercise.RecordAnswer(command.OptionId, command.IdempotencyKey, now, applied);
         // Flush both changes in the dispatcher transaction before reading the updated state.
         await unitOfWork.SaveChangesAsync(ct);

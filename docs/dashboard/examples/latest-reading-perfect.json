@@ -1,0 +1,21 @@
+{
+  "context": {
+    "generatedAt": "2026-12-01T10:00:00+00:00",
+    "timeZone": "Asia/Tehran",
+    "today": "2026-12-01"
+  },
+  "latestReading": {
+    "state": "Ready",
+    "data": {
+      "attemptId": "018fa525-5529-7770-8df2-b455acbf0ce4",
+      "passageId": "018fa525-5529-7770-8df2-b455acbf0ce3",
+      "passageTitle": "A practice passage",
+      "submittedAt": "2026-12-01T09:00:00+00:00",
+      "rawScore": 10,
+      "totalQuestions": 10,
+      "estimatedBand": 9,
+      "mistakes": [],
+      "scoreLabel": "estimated"
+    }
+  }
+}

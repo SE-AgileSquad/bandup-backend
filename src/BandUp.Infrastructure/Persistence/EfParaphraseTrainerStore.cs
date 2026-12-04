@@ -147,6 +147,8 @@ internal sealed class EfParaphraseTrainerStore(BandUpDbContext context) : IParap
 
     public void AddReview(ReviewItem review) => context.ReviewItems.Add(review);
 
+    public void AddReviewEvent(ReviewEvent completion) => context.ReviewEvents.Add(completion);
+
     private IQueryable<TrainerCandidate> ProjectCandidates(Guid userId, IQueryable<ParaphrasePair> pairs)
     {
         var reviews = Reviews(userId);

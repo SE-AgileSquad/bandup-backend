@@ -1,6 +1,8 @@
 using BandUp.Infrastructure.Persistence;
 using BandUp.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -9,19 +11,32 @@ namespace BandUp.IntegrationTests;
 [Collection(BandUpCollection.Name)]
 public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environment)
 {
+    private const string CommonParentHead = "20261203080934_AddStudyActivityTracking";
+    private const string PreserveMeaning = "20261203111215_PreserveMeaningBeforeVocabularyDeduplication";
+    private const string ReviewHistory = "20261203111216_AddVocabularyReviewHistory";
+    private const string DetachHistory = "20261204100000_DetachDeletedReviewHistory";
+    private const string LessonPractice = "20261204093736_AddTrainerLessonPractice";
+    private static readonly string[] ReadingMigrations =
+    [
+        "20261204075717_AddReadingMistakeRetries",
+        "20261204081944_AddParaphraseExerciseMetadata",
+        "20261204085301_AddParaphraseTrainerSessions",
+        "20261204092034_AddVocabularyCardMeaning",
+        LessonPractice,
+    ];
+    private static readonly string[] DevelopmentMigrations =
+    [
+        "20261127105201_AddPassageAndWritingDurationMinutes",
+        "20261127131837_AddContentPhotos",
+        "20261127165133_AddLessonPhoto",
+        ReviewHistory,
+    ];
+
     [Fact]
     public async Task Reading_Learning_Upgrades_Preserve_Existing_Data_And_Constraints()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        const string baseline = "20261203080934_AddStudyActivityTracking";
-        const string lessonPractice = "20261204093736_AddTrainerLessonPractice";
-        string[] upgrades =
-        [
-            "20261204075717_AddReadingMistakeRetries",
-            "20261204081944_AddParaphraseExerciseMetadata",
-            "20261204085301_AddParaphraseTrainerSessions",
-            "20261204092034_AddVocabularyCardMeaning",
-        ];
+        string[] upgrades = [PreserveMeaning, ReviewHistory, .. ReadingMigrations[..^1]];
 
         string database = $"bandup_reading_upgrade_{Guid.NewGuid():N}";
         await using (var admin = new NpgsqlConnection(environment.MigratedConnectionString))
@@ -36,9 +51,9 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
             Database = database,
         }.ConnectionString;
         await using var context = BandUpTestEnvironment.CreateContext(connectionString);
-        await context.Database.MigrateAsync(baseline, ct);
+        await context.Database.MigrateAsync(CommonParentHead, ct);
         string[] applied = [.. await context.Database.GetAppliedMigrationsAsync(ct)];
-        Assert.Equal(baseline, applied[^1]);
+        Assert.Equal(CommonParentHead, applied[^1]);
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(ct);
@@ -71,8 +86,8 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
         await using var seedTrainer = new NpgsqlCommand(SeedHistoricalTrainerRows, connection);
         await seedTrainer.ExecuteNonQueryAsync(ct);
         string trainerBefore = await ReadTrainerRowsAsync(connection, ct);
-        await context.Database.MigrateAsync(lessonPractice, ct);
-        applied = [.. applied, lessonPractice];
+        await context.Database.MigrateAsync(LessonPractice, ct);
+        applied = [.. applied, LessonPractice];
         Assert.Equal(applied, (await context.Database.GetAppliedMigrationsAsync(ct)).ToArray());
         Assert.Equal(trainerBefore, await ReadTrainerRowsAsync(connection, ct));
         await using var legacySessions = new NpgsqlCommand(
@@ -84,6 +99,177 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
         await AssertDuplicateReviewRejectedAsync(connection, "Vocab", "ix_review_items_user_id_vocab_card_id", ct);
         await AssertDuplicateReviewRejectedAsync(connection, "Paraphrase", "ix_review_items_user_id_paraphrase_pair_id", ct);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Both_Parent_Schemas_Upgrade_With_Their_Existing_Data(bool readingParent)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string database = $"bandup_parent_upgrade_{Guid.NewGuid():N}";
+        await using var admin = new NpgsqlConnection(environment.MigratedConnectionString);
+        await admin.OpenAsync(ct);
+        await using var create = new NpgsqlCommand($"CREATE DATABASE {database}", admin);
+        await create.ExecuteNonQueryAsync(ct);
+        try
+        {
+            string connectionString = new NpgsqlConnectionStringBuilder(environment.MigratedConnectionString)
+            {
+                Database = database,
+            }.ConnectionString;
+            await using var context = BandUpTestEnvironment.CreateContext(connectionString);
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(ct);
+            string[] migrations = [.. context.Database.GetMigrations()];
+            int commonHeadIndex = Array.IndexOf(migrations, CommonParentHead);
+            Assert.True(commonHeadIndex >= 0);
+            string[] commonMigrations = [.. migrations[..(commonHeadIndex + 1)].Except(DevelopmentMigrations, StringComparer.Ordinal)];
+            string[] parentMigrations = [.. commonMigrations, .. (readingParent ? ReadingMigrations : DevelopmentMigrations)];
+            string[] missing = [.. (readingParent ? DevelopmentMigrations : ReadingMigrations), PreserveMeaning, DetachHistory];
+            IMigrator migrator = context.GetService<IMigrator>();
+            // Replay the common ancestor first. Development merged the older media and duration IDs later.
+            foreach (string migration in parentMigrations)
+            {
+                int index = Array.IndexOf(migrations, migration);
+                // Use the previous ID in the merged list to generate only this migration and its history entry.
+                await ExecuteAsync(migrator.GenerateScript(index == 0 ? "0" : migrations[index - 1], migration));
+            }
+
+            // The first connection bootstrapped the shared Npgsql type cache on the empty database.
+            // Initial created citext through raw SQL, so refresh the catalog before EF opens its connection.
+            await connection.ReloadTypesAsync(ct);
+            Assert.Equal(parentMigrations.Order(StringComparer.Ordinal),
+                await context.Database.GetAppliedMigrationsAsync(ct));
+            Assert.Equal(migrations.Where(migration => missing.Contains(migration, StringComparer.Ordinal)),
+                await context.Database.GetPendingMigrationsAsync(ct));
+            await AssertWordTypeAsync(readingParent ? "text" : "citext");
+
+            await ExecuteAsync(SeedHistoricalRows);
+            await ExecuteAsync(SeedWritingPrompt);
+            string? trainerBefore = null;
+            if (readingParent)
+            {
+                await ExecuteAsync(SeedHistoricalTrainerRows);
+                await ExecuteAsync("""
+                    INSERT INTO vocabulary.vocab_cards (id, user_id, word, context_sentence, created_at, meaning)
+                    SELECT gen_random_uuid(), user_id, ' NEST ', context_sentence, created_at + interval '1 day',
+                           'A bird shelter'
+                    FROM vocabulary.vocab_cards;
+
+                    INSERT INTO exams.mistake_retries
+                        (id, attempt_id, question_id, selected_answer, is_correct, retried_at, idempotency_key)
+                    VALUES (gen_random_uuid(), '00000000-0000-0000-0000-00000000000c',
+                            '00000000-0000-0000-0000-000000000003', 'True', true, '2026-11-08T10:01:00Z', 'kept-retry');
+
+                    UPDATE vocabulary.paraphrase_trainer_sessions
+                    SET mode = 'LessonPractice', lesson_id = '00000000-0000-0000-0000-00000000000b'
+                    WHERE mode = 'GeneralPractice';
+                    """);
+                trainerBefore = await ReadTrainerRowsAsync(connection, ct);
+            }
+            else
+            {
+                await ExecuteAsync("""
+                    INSERT INTO learning.lessons (id, title, body, question_type, sort_order, status)
+                    VALUES ('00000000-0000-0000-0000-00000000000b', 'Practice lesson', 'Compare meanings.',
+                            'TrueFalseNotGiven', 1, 'Published');
+
+                    INSERT INTO media.images (id, storage_key, format, content_type, size_bytes, uploaded_by, created_at)
+                    VALUES ('00000000-0000-0000-0000-00000000000d', 'upgrade-image', 'png', 'image/png', 100,
+                            '00000000-0000-0000-0000-000000000001', '2026-11-08T10:00:00Z');
+                    UPDATE content.passages SET duration_minutes = 27, photo_id = '00000000-0000-0000-0000-00000000000d';
+                    UPDATE writing.writing_prompts SET duration_minutes = 53, photo_id = '00000000-0000-0000-0000-00000000000d';
+                    UPDATE learning.lessons SET photo_id = '00000000-0000-0000-0000-00000000000d';
+                    UPDATE vocabulary.vocab_cards SET paraphrase = 'Bird shelter';
+
+                    INSERT INTO vocabulary.review_events
+                        (id, user_id, review_item_id, is_correct, reviewed_at_utc, time_zone_id,
+                         idempotency_key, leitner_box, due_date, streak_correct)
+                    SELECT '00000000-0000-0000-0000-00000000000e', user_id, id, true, last_reviewed_at, 'UTC',
+                           'kept-key', leitner_box, due_date, streak_correct
+                    FROM vocabulary.review_items WHERE item_type = 'Vocab';
+                    """);
+            }
+
+            await context.Database.MigrateAsync(ct);
+            Assert.Empty(await context.Database.GetPendingMigrationsAsync(ct));
+            Assert.Equal(migrations, (await context.Database.GetAppliedMigrationsAsync(ct)).ToArray());
+            Assert.False(context.Database.HasPendingModelChanges());
+            await AssertWordTypeAsync("citext");
+
+            var card = await context.VocabCards.SingleAsync(ct);
+            Assert.Equal(Guid.Parse("00000000-0000-0000-0000-000000000008"), card.Id);
+            Assert.Equal("nest", card.Word);
+            var schedule = await context.ReviewItems.SingleAsync(item => item.VocabCardId == card.Id, ct);
+            Assert.Equal(Guid.Parse("00000000-0000-0000-0000-000000000009"), schedule.Id);
+            Assert.Equal(3, schedule.LeitnerBox);
+            Assert.Equal(new DateOnly(2026, 11, 12), schedule.DueDate);
+            var passage = await context.Passages.SingleAsync(ct);
+            var writing = await context.WritingPrompts.SingleAsync(ct);
+            var lesson = await context.Lessons.SingleAsync(ct);
+            Assert.Equal("Compare meanings.", lesson.Body);
+            Assert.Equal("Birds build nests in spring.", passage.Body);
+            if (readingParent)
+            {
+                Assert.Equal("A bird shelter", card.Meaning);
+                Assert.Equal(trainerBefore, await ReadTrainerRowsAsync(connection, ct));
+                Assert.Equal(lesson.Id, (await context.ParaphraseTrainerSessions.SingleAsync(row => row.LessonId != null, ct)).LessonId);
+                Assert.Equal("kept-retry", (await context.MistakeRetries.SingleAsync(ct)).IdempotencyKey);
+                Assert.False(await context.ReviewEvents.AnyAsync(ct));
+                Assert.Equal(20, passage.DurationMinutes);
+                Assert.Equal(40, writing.DurationMinutes);
+                Assert.Null(passage.PhotoId);
+                Assert.Null(writing.PhotoId);
+                Assert.Null(lesson.PhotoId);
+            }
+            else
+            {
+                Assert.Null(card.Meaning);
+                Assert.Equal("Bird shelter", card.Paraphrase);
+                var completion = await context.ReviewEvents.SingleAsync(ct);
+                Assert.Equal(Guid.Parse("00000000-0000-0000-0000-00000000000e"), completion.Id);
+                Assert.Equal(schedule.Id, completion.ReviewItemId);
+                Assert.Equal(schedule.Id, completion.ActiveReviewItemId);
+                Assert.Equal(schedule.DueDate, completion.DueDate);
+                Assert.Equal("kept-key", completion.IdempotencyKey);
+                var image = await context.MediaImages.SingleAsync(ct);
+                Assert.Equal("upgrade-image", image.StorageKey);
+                Assert.Equal(image.Id, passage.PhotoId);
+                Assert.Equal(image.Id, writing.PhotoId);
+                Assert.Equal(image.Id, lesson.PhotoId);
+                Assert.Equal(27, passage.DurationMinutes);
+                Assert.Equal(53, writing.DurationMinutes);
+                Assert.False(await context.ParaphraseTrainerSessions.AnyAsync(ct));
+                Assert.False(await context.MistakeRetries.AnyAsync(ct));
+            }
+
+            async Task ExecuteAsync(string sql)
+            {
+                await using var command = new NpgsqlCommand(sql, connection);
+                await command.ExecuteNonQueryAsync(ct);
+            }
+
+            async Task AssertWordTypeAsync(string expected)
+            {
+                await using var command = new NpgsqlCommand("SELECT word FROM vocabulary.vocab_cards LIMIT 0", connection);
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                Assert.Equal(expected, reader.GetPostgresType(0).Name);
+            }
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP DATABASE {database} WITH (FORCE)", admin);
+            await drop.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+    }
+
+    private const string SeedWritingPrompt =
+        """
+        INSERT INTO writing.writing_prompts
+            (id, title, task_text, essay_type, min_words, max_words, status, created_by, created_at, updated_at)
+        VALUES (gen_random_uuid(), 'Upgrade writing', 'Write an essay.', 'Opinion', 100, 350, 'Draft',
+                '00000000-0000-0000-0000-000000000001', '2026-11-08T10:00:00Z', '2026-11-08T10:00:00Z');
+        """;
 
     private static async Task<string> ReadTrainerRowsAsync(NpgsqlConnection connection, CancellationToken ct)
     {
@@ -155,7 +341,7 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
                     'distractor_one', 'distractor_two', 'exercise_explanation', 'lesson_id',
                     'trainer_approved_at', 'trainer_approved_by', 'trainer_withdrawn_at', 'trainer_withdrawn_by'
                 ] FROM vocabulary.paraphrase_pairs p),
-                'card', (SELECT to_jsonb(c) - 'meaning' FROM vocabulary.vocab_cards c),
+                'card', (SELECT to_jsonb(c) - ARRAY['meaning', 'paraphrase'] FROM vocabulary.vocab_cards c),
                 'reviews', (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM vocabulary.review_items r)
             )::text
             """, connection);

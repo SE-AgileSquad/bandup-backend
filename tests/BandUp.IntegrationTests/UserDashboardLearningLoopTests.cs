@@ -78,9 +78,44 @@ public sealed partial class UserDashboardTests
         var summary = await SummaryAsync(client, Url + positive);
         Assert.True(summary.Capabilities.ReviewSummary);
         Assert.True(summary.Capabilities.ParaphraseReviews);
-        Assert.False(summary.Capabilities.ReviewHistory);
+        Assert.True(summary.Capabilities.ReviewHistory);
         Assert.Equal(new[] { DashboardActionKind.ReviewParaphrases, DashboardActionKind.ReviewVocabulary },
             summary.NextActions.Select(action => action.Kind));
+
+        TrainerExerciseDto exercise = Assert.Single(trainer.Exercises);
+        var option = Assert.Single(exercise.Options, item => item.Text == "Equivalent");
+        string trainerPath = $"/api/me/paraphrase-trainer/sessions/{trainer.Id}/answers";
+        string vocabularyPath = $"/api/vocabulary/reviews/{Assert.Single(before.PreviewItems).ReviewId}/complete{positive}";
+        await CompleteAsync(trainerPath, new { exerciseId = exercise.Id, optionId = option.Id });
+        await CompleteAsync(vocabularyPath, new { isCorrect = false });
+        var historyOnly = await ReviewsAsync(client, positive, "reviews-ready-history-only");
+        Assert.Equal(DashboardWidgetState.Ready, historyOnly.Reviews.State);
+        Assert.Equal((0, 0, 0), Counts(historyOnly.Reviews.Data!));
+        Assert.Equal(2, historyOnly.Reviews.Data!.ReviewedThisWeek);
+        Assert.Equal(0, (await ReviewsAsync(foreign, positive)).Reviews.Data!.ReviewedThisWeek);
+
+        using var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/vocabulary/cards/{card.Id}")
+        {
+            Content = JsonContent.Create(new { }),
+        };
+        using var deleted = await client.SendAsync(delete, Ct);
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(2, (await ReviewsAsync(client, positive)).Reviews.Data!.ReviewedThisWeek);
+        var afterDeletion = await SummaryAsync(client, Url + positive);
+        Assert.Equal(DashboardExperienceState.Active, afterDeletion.ExperienceState);
+        Assert.DoesNotContain(afterDeletion.NextActions,
+            action => action.Kind is DashboardActionKind.ReviewVocabulary or DashboardActionKind.ReviewParaphrases);
+
+        async Task CompleteAsync(string path, object payload)
+        {
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                using HttpRequestMessage request = new(HttpMethod.Post, path) { Content = JsonContent.Create(payload) };
+                request.Headers.Add("Idempotency-Key", "shared-key-value");
+                using HttpResponseMessage response = await client.SendAsync(request, Ct);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }
+        }
 
         ParaphrasePair Exercise(string source, Guid? questionId = null)
         {

@@ -79,10 +79,10 @@ completedReadingAttempts is a lifetime count of Submitted attempts at the cutoff
 individually; do not relabel this as unique passages. Exclude InProgress and Expired attempts.
 Deadline-finalized submissions count exactly like manually submitted attempts.
 
-NewLearner means no started Reading attempt, saved VocabCard, due paraphrase review, Writing
-submission or recorded lesson progress exists at the cutoff. Otherwise use Active, even if the learner has no scored
-reading result yet. Login, signup credits and opening the dashboard do not establish learning
-activity. Lack of lesson telemetry is not evidence that a lesson was completed.
+NewLearner means no started Reading attempt, saved card, due paraphrase review, recorded SRS
+completion, Writing submission or recorded lesson progress exists at the cutoff. Any of those
+signals makes the learner Active. Login, signup credits and opening the dashboard do not
+establish learning activity. Recorded completions still count as activity after card deletion.
 
 Return at most three nextActions, without duplicates, in this priority: an eligible active
 Reading attempt, due paraphrases, due vocabulary, latest Reading result with mistakes,
@@ -108,7 +108,7 @@ retry remain available in My Mistakes history.
 
 Capabilities describe actual implemented workflows. `lessonProgressTracking` is true.
 `reviewSummary` and `paraphraseReviews` are true with the live review projection.
-`reviewHistory` is false while exact review event history is unavailable.
+`reviewHistory` is true with the live review event projection.
 `studyTimeTracking` follows
 `Features:StudyTimeTrackingEnabled`, which defaults to false until frontend integration is verified.
 Both study APIs are available for integration testing regardless of this summary flag.
@@ -190,15 +190,26 @@ legacy `dueCount` field. `dueParaphraseCount` uses the UTC date of `context.gene
 and the Trainer's eligibility rules, including published links and complete, approved,
 nonwithdrawn content. Both include overdue reviews. `totalDueCount` is their sum.
 Each vocabulary preview item has `reviewId`, `word`, nullable `paraphrase` and `dueDate`.
-Use `reviewedThisWeek` only with `capabilities.reviewHistory`. The current schema stores the
-latest completion per review and cannot reconstruct all events or repeat reviews in a week.
-The production projection keeps the integer field at zero for compatibility.
+Use `reviewedThisWeek` with `capabilities.reviewHistory`. The count includes committed
+events timestamped at or after local Monday midnight and at or before `context.generatedAt`.
 
+The live Vocabulary implementation is registered in DI, so summary capabilities.reviewHistory
+is true. The Unavailable fallback is retained for a deployment that omits that registration.
 Dashboard calls `IVocabularyDashboardQueries.GetReviewsAsync` with the learner ID, local date,
 UTC week start, UTC cutoff, and a preview limit of four. Vocabulary owns the production
-implementation and service registration. Both due counts and the vocabulary preview come
-from one snapshot. The preview is ordered by due date then review ID. The summary uses the
+implementation and service registration. Both due counts, the vocabulary preview and history
+come from one snapshot. The preview is ordered by due date then review ID. The summary uses the
 same eligibility queries to decide whether to offer each action.
+
+Vocabulary completions and Trainer answers that apply SRS each store one event in the same
+transaction as the schedule update. Initial Trainer enrollment counts when the answer applies
+SRS. Replays, stale answers and practice without a schedule update leave history unchanged.
+Card deletion preserves committed events, including their original review IDs. The total covers
+persisted events from each workflow since it began writing them. Older schedule timestamps and
+Trainer receipts are excluded. A history-only Ready response has previewItems `[]`.
+See [reviews-ready-history-only.json](examples/reviews-ready-history-only.json).
+The analogous perfect Reading result remains Ready with mistakes `[]`, as shown in
+[latest-reading-perfect.json](examples/latest-reading-perfect.json).
 
 See the [ready](examples/reviews-ready.json), [empty](examples/reviews-empty.json), and
 [unavailable](examples/reviews-unavailable.json) response examples.

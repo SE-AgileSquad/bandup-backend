@@ -10,10 +10,9 @@ public interface IVocabularyDashboardQueries
     Task<int> CountDueParaphrasesAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Count vocabulary completions in [weekStartUtc, cutoffUtc], including both outcomes.
-    /// Use the same due rules as the Vocabulary queue and activity read, including overdue cards.
-    /// Read the due count and preview from the same snapshot. Return at most previewLimit items
-    /// ordered by due date and then review ID.
+    /// Count committed SRS completions in [weekStartUtc, cutoffUtc], including both outcomes.
+    /// Read both queues' due counts, weekly history and the vocabulary preview from one snapshot.
+    /// Return at most previewLimit vocabulary items ordered by due date and then review ID.
     /// </summary>
     Task<VocabularyDashboardReviewsDto> GetReviewsAsync(
         Guid userId,

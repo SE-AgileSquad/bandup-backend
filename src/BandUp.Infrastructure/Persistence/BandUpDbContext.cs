@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using BandUp.Domain.Exams;
 using BandUp.Domain.Writing;
+using BandUp.Domain.Media;
 
 namespace BandUp.Infrastructure.Persistence;
 
@@ -59,6 +60,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public DbSet<VocabCard> VocabCards => Set<VocabCard>();
 
     public DbSet<ReviewItem> ReviewItems => Set<ReviewItem>();
+    public DbSet<ReviewEvent> ReviewEvents => Set<ReviewEvent>();
 
     public DbSet<Attempt> Attempts => Set<Attempt>();
 
@@ -67,6 +69,7 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public DbSet<MistakeRetry> MistakeRetries => Set<MistakeRetry>();
 
     public DbSet<WritingPrompt> WritingPrompts => Set<WritingPrompt>();
+    public DbSet<MediaImage> MediaImages => Set<MediaImage>();
 
     public DbSet<WritingSubmission> WritingSubmissions => Set<WritingSubmission>();
 

@@ -4,7 +4,7 @@ using BandUp.Application.Common;
 namespace BandUp.Application.Features.Vocabulary;
 
 public sealed record VocabCardDto(Guid Id, string Word, string ContextSentence, Guid? SourceQuestionId,
-    string? Meaning, DateTimeOffset CreatedAt);
+    string? Meaning, DateTimeOffset CreatedAt, string? Paraphrase = null);
 
 public sealed record ListVocabCardsQuery(PageRequest Page) : IQuery<PagedResult<VocabCardDto>>;
 

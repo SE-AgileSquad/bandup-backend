@@ -60,6 +60,13 @@ On incorrect or unanswered rows, `relatedLessonId` opens a published lesson, wit
 
 Submit, submission replay, and Result derive diagnostics from the stored grades and the original version's keys. They identify observable answer outcomes. A blank question contributes to the denominator even when no answer row was saved.
 
+Each approved paraphrase pair now includes a stable `id` alongside `sourceSentence` and
+`equivalentSentence`. Show Save on these pairs even when evidenceSentence is absent.
+Send `POST /api/vocabulary/cards` with `{ "sourceParaphrasePairId": "…" }`; the server copies
+the approved expression, paraphrase and exact passage body after checking the learner's
+submitted-result access. Repeated saves reuse the card and preserve its review schedule.
+See [Vocabulary integration](vocabulary-frontend-integration.md) for request and retry details.
+
 ### Frontend responsibilities
 
 - Render the timer from the server timestamps. Keep unsent changes through transient errors, confirm the number of unanswered questions, and lock inputs during Submit. Display the three TFNG options and the Sentence Completion word count or warning required by the UI.

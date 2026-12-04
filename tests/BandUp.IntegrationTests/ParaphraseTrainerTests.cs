@@ -388,6 +388,11 @@ public sealed class ParaphraseTrainerTests(BandUpTestEnvironment environment)
         Assert.Equal(vocab.Id, Assert.Single(words.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         await db.Entry(vocab).ReloadAsync(Ct);
         Assert.Null(vocab.LastReviewedAt);
+        var events = await db.ReviewEvents.Where(item => item.UserId == owner.Id)
+            .OrderBy(item => item.ReviewedAtUtc).ToArrayAsync(Ct);
+        Assert.Equal(new[] { true, true, false }, events.Select(item => item.IsCorrect));
+        Assert.Equal(new[] { today.AddDays(2), today.AddDays(6), today.AddDays(7) }, events.Select(item => item.DueDate));
+        Assert.Single(events.Select(item => item.ReviewItemId).Distinct());
     }
 
     [Theory]

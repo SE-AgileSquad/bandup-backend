@@ -42,7 +42,7 @@ public sealed class GetDashboardSummaryHandler(
             ?? throw new InvalidOperationException("An active dashboard learner is missing a credit account.");
         DateTimeOffset now = query.Calendar.Context.GeneratedAt;
         AttemptDashboardSummaryDto exams = await attempts.GetDashboardSummaryAsync(userId, now, cancellationToken);
-        VocabularyDashboardActivityDto cards = await vocabulary.GetDashboardActivityAsync(
+        VocabularyDashboardActivityDto reviews = await vocabulary.GetDashboardActivityAsync(
             userId, query.Calendar.Context.Today, now, cancellationToken);
         int dueParaphrases = vocabularyReviews is null ? 0 :
             await vocabularyReviews.CountDueParaphrasesAsync(userId, now, cancellationToken);
@@ -62,7 +62,7 @@ public sealed class GetDashboardSummaryHandler(
                 Recommendation = decision.Recommendation,
             };
         }
-        bool hasActivity = exams.HasStartedAttempts || cards.HasCards || dueParaphrases > 0
+        bool hasActivity = exams.HasStartedAttempts || reviews.HasActivity || dueParaphrases > 0
             || hasWriting || progress.CompletedLessons > 0;
 
         List<DashboardNextActionDto> actions = [];
@@ -74,7 +74,7 @@ public sealed class GetDashboardSummaryHandler(
         {
             actions.Add(new(DashboardActionKind.ReviewParaphrases, "Review due paraphrases"));
         }
-        if (cards.HasDueReviews)
+        if (reviews.HasDueReviews)
         {
             actions.Add(new(DashboardActionKind.ReviewVocabulary, "Review due vocabulary"));
         }

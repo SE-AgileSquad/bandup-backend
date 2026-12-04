@@ -34,6 +34,8 @@ public sealed class ReadingDemoSeederTests(BandUpTestEnvironment environment)
         Assert.False(author.IsActive);
         Assert.Equal(ReadingDemoSeeder.AuthorEmail, author.Email);
         Assert.Equal(PassageStatus.Draft, passage.Status);
+        Assert.Equal(Passage.DefaultDurationMinutes, passage.DurationMinutes);
+        Assert.Null(passage.PhotoId);
         Assert.Equal("nests", question.AnswerKey!.CorrectAnswer);
         Assert.Equal("a nest", Assert.Single(question.AnswerKey.AcceptedVariants));
         Assert.Equal("The text names what birds build.", question.Explanation);
@@ -44,6 +46,7 @@ public sealed class ReadingDemoSeederTests(BandUpTestEnvironment environment)
         Assert.Equal("Birds build nests.", notGiven.MisleadingSentence);
         Assert.Null(notGiven.EvidenceSentence);
         Assert.Equal(LessonStatus.Draft, lesson.Status);
+        Assert.Null(lesson.PhotoId);
         Assert.Equal("Birds make nests.", Assert.Single(lesson.Examples).Paraphrase);
         Assert.All(maps, map => Assert.Equal(lesson.Id, map.LessonId));
         Assert.Single(maps, map => map.ErrorPattern == "IncorrectCompletion");

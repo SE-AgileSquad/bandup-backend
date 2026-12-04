@@ -72,6 +72,9 @@ services:
       Captcha__SiteKey: ${CAPTCHA_SITE_KEY:-}
       Captcha__SecretKey: ${CAPTCHA_SECRET_KEY:-}
       Features__WritingSubmissionEnabled: ${Features__WritingSubmissionEnabled:-false}
+      Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
+      Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
+      Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -104,6 +107,9 @@ services:
       AI__AvalAI__Model: ${AI__AvalAI__Model:-gpt-4.1-mini}
       AI__AvalAI__BaseUrl: ${AI__AvalAI__BaseUrl:-https://api.avalai.ir/v1}
       AI__AvalAI__MaxOutputTokens: ${AI__AvalAI__MaxOutputTokens:-2500}
+      Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
+      Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
+      Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
     depends_on:
       db: { condition: service_healthy }
     networks: [backend]

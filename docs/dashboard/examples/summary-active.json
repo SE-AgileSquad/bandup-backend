@@ -14,7 +14,7 @@
   "experienceState": "Active",
   "capabilities": {
     "lessonProgressTracking": true,
-    "reviewHistory": false,
+    "reviewHistory": true,
     "studyTimeTracking": false,
     "paraphraseReviews": true,
     "reviewSummary": true,
