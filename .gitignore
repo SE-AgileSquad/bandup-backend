@@ -17,6 +17,7 @@ publish/
 *.binlog
 
 # Test results and coverage
+/output
 [Tt]est[Rr]esult*/
 TestResults/
 *.trx
@@ -49,6 +50,9 @@ _ReSharper*/
 *.pfx
 *.snk
 secrets.json
+
+# Local reference packs, review material, and import journals
+/local-reference/
 
 # Operating system
 .DS_Store

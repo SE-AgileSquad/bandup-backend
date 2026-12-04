@@ -167,6 +167,46 @@ public sealed class ParaphraseTrainerTests(BandUpTestEnvironment environment)
     }
 
     [Fact]
+    public async Task Reading_Mistake_Practice_Offers_Unenrolled_Direct_Exercises_Beyond_The_First_Five()
+    {
+        TestClock clock = new();
+        string database = await environment.CreateIsolatedMigratedDatabaseAsync(Ct);
+        await using var factory = Factory(database, clock);
+        using HttpClient client = ContentTestData.CreateClient(factory);
+        var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "trainer-direct-order");
+        var passage = await ContentTestData.SeedPublishedPassageAsync(factory.Services, owner.Id, "Direct links");
+        Guid lesson = await ContentTestData.SeedLessonAsync(factory.Services, "Mapped lesson",
+            QuestionType.TrueFalseNotGiven, 1, publish: true, mapAsDefault: true);
+        ParaphrasePair[] firstQuestion = [.. Enumerable.Range(1, 6)
+            .Select(number => Pair(owner.Id, $"First question {number}", passage.TrueFalseQuestionId))];
+        var secondQuestion = Pair(owner.Id, "Second question", passage.CompletionQuestionId);
+        await using var db = BandUpTestEnvironment.CreateContext(database);
+        db.ParaphrasePairs.AddRange(firstQuestion);
+        db.ParaphrasePairs.AddRange(secondQuestion, Pair(owner.Id, "Mapped exercise", lessonId: lesson));
+        await db.SaveChangesAsync(Ct);
+
+        Guid attemptId = await SubmitReadingAsync(client, owner, passage, correctCompletion: false);
+        var ordered = firstQuestion.OrderBy(pair => pair.Id).ToArray();
+        var first = Read<TrainerSessionDto>(await StartAsync(client, owner, "ReadingMistakes", attemptId));
+        Assert.Equal(ordered.Take(5).Select(pair => pair.SourceSentence),
+            first.Exercises.Select(item => item.SourceSentence));
+        Guid firstId = first.Id!.Value;
+        foreach (var exercise in first.Exercises)
+        {
+            var answer = await AnswerAsync(client, owner, firstId, exercise.Id, Correct(exercise), $"first-{exercise.Id}");
+            Assert.Equal(HttpStatusCode.OK, answer.Status);
+            Assert.True(Read<SubmitTrainerAnswerDto>(answer.Body).Answer.Scheduling.Applied);
+        }
+
+        var completed = Read<TrainerSessionDto>(await GetJsonAsync(client, owner, $"{Url}/{firstId}"));
+        Assert.Equal(TrainerSessionStatus.Completed, completed.Status);
+        var next = Read<TrainerSessionDto>(await StartAsync(client, owner, "ReadingMistakes", attemptId));
+        Assert.Equal(new[] { ordered[5].SourceSentence, secondQuestion.SourceSentence }
+            .Concat(ordered.Take(3).Select(pair => pair.SourceSentence)),
+            next.Exercises.Select(item => item.SourceSentence));
+    }
+
+    [Fact]
     public async Task Selection_Recovery_Ownership_And_Withdrawal_Keep_Reading_History_Intact()
     {
         TestClock clock = new();

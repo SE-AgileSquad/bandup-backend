@@ -13,8 +13,15 @@ using Microsoft.Extensions.Options;
 using Serilog;
 
 const string MigrateArgument = "--migrate";
+const string SeedArgument = "--seed-reading-content";
 
-WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+bool seed = args.Contains(SeedArgument, StringComparer.Ordinal);
+WebApplicationBuilder builder = WebApplication.CreateBuilder(seed ? [] : args);
+
+if (seed)
+{
+    return await ReadingDemoSeedCommand.RunAsync(builder, args);
+}
 
 // Read the signing key from the final configuration, not from the module initializer.
 // The test factory's in-memory configuration is applied after the module initializer,

@@ -49,6 +49,11 @@ It returns 204 and atomically removes the associated review. A missing or foreig
 returns 404. A concurrent review can succeed if it finishes first. Once deletion commits,
 reviewing that ID returns 404.
 
+After a refresh or sign-in, reload the saved card list and due queue for the current learner.
+If a save response is lost, check the saved cards before submitting again. For a lost review
+response, reload the due queue and dashboard counts before offering another completion.
+The due queue supplies review IDs for cards that are ready to practice.
+
 ## Due reviews
 
 Use `GET /api/vocabulary/reviews/due` for the paginated practice queue and

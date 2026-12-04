@@ -1,18 +1,11 @@
 # Learner dashboard contract v1
 
-## Delivery status and scope
+## Scope
 
-Phase 1 defines Application DTOs, executable calendar/accuracy rules and checked JSON examples.
-Phase 2 implements GET /api/dashboard/summary with its handler, module-owned database reads,
-OpenAPI operation and HTTP/PostgreSQL tests. Phase 3 implements Reading trend, accuracy and
-latest-result previews using the same authentication, calendar and deadline orchestration.
-Phase 4 implements the latest Writing widget and learner-local Vocabulary review dates.
-Phase 5 verifies the published examples against HTTP responses, documents the authenticated
-reads in OpenAPI and provides the [frontend handoff](frontend-integration.md).
-Phase 6 records lesson completion and adds a Suggested Lesson to the summary.
-Phase 7 adds the dashboard reviews endpoint and its Application read contract.
-Phase 8 adds active study tracking and weekly study-time totals.
-Reading & Learning Loop Phase 4C connects the live review queues and mistake practice counts.
+The learner dashboard includes a summary, Reading trend and accuracy, latest Reading and
+Writing previews, lesson progress and recommendations, due reviews, mistake practice counts,
+and active study time. The [frontend integration guide](frontend-integration.md) covers
+session handling and refresh behavior.
 Example IDs, names, credit balances and scores are synthetic, not seed data or runtime defaults.
 
 Decisions: deliver existing-data widgets first; overall accuracy means Reading only; use the
@@ -30,15 +23,15 @@ format with `code`, `traceId` and the response `X-Request-Id`. Authentication fa
 not an empty dashboard. Invalid parameters are 400 VALIDATION_ERROR. Unexpected failures are
 500 INTERNAL_ERROR, not fabricated zeros. GETs have no body.
 
-| Route | Application response | Implementation status |
-|---|---|---|
-| GET /api/dashboard/summary | DashboardSummaryDto | Implemented in phase 2 |
-| GET /api/dashboard/reading-trend | DashboardReadingTrendResponse | Implemented in phase 3 |
-| GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse | Implemented in phase 3 |
-| GET /api/dashboard/latest-reading | DashboardLatestReadingResponse | Implemented in phase 3 |
-| GET /api/dashboard/latest-writing | DashboardLatestWritingResponse | Implemented in phase 4 |
-| GET /api/dashboard/reviews | DashboardReviewsResponse | Live vocabulary and paraphrase due counts. |
-| GET /api/dashboard/study-time | DashboardStudyTimeResponse | Implemented in phase 8 |
+| Route | Application response |
+|---|---|
+| GET /api/dashboard/summary | DashboardSummaryDto |
+| GET /api/dashboard/reading-trend | DashboardReadingTrendResponse |
+| GET /api/dashboard/reading-accuracy | DashboardReadingAccuracyResponse |
+| GET /api/dashboard/latest-reading | DashboardLatestReadingResponse |
+| GET /api/dashboard/latest-writing | DashboardLatestWritingResponse |
+| GET /api/dashboard/reviews | DashboardReviewsResponse |
+| GET /api/dashboard/study-time | DashboardStudyTimeResponse |
 
 Each accepts optional `timeZone`, for example `?timeZone=Asia%2FTehran`. The browser obtains its
 IANA ID from `Intl.DateTimeFormat().resolvedOptions().timeZone`. Supply the same zone to all
@@ -116,7 +109,7 @@ retry remain available in My Mistakes history.
 Capabilities describe actual implemented workflows. `lessonProgressTracking` is true.
 `reviewSummary` and `paraphraseReviews` are true with the live review projection.
 `reviewHistory` is false while exact review event history is unavailable.
-Phase 8 exposes the study APIs. `studyTimeTracking` follows
+`studyTimeTracking` follows
 `Features:StudyTimeTrackingEnabled`, which defaults to false until frontend integration is verified.
 Both study APIs are available for integration testing regardless of this summary flag.
 writingSubmissionEnabled reflects Features:WritingSubmissionEnabled only: it is not proof the
@@ -318,29 +311,15 @@ See [older success with new pending submission](examples/latest-writing.json),
 
 ## Implementation and review boundaries
 
-API remains thin; Application owns requests, DTOs and metric/calendar rules. Infrastructure
-implements bounded owner-scoped read projections behind Application interfaces in later
-phases. Reuse module Application contracts; keep source-module projection responsibility with
-its owning query adapter. Do not use HTTP calls to this API or page through all history to
-calculate totals. Do not run concurrent operations on one scoped DbContext. Evaluate existing
-indexes before adding migrations. Start without a Dashboard table or Redis result cache.
-
-Phase 2 implements summary queries/handler/endpoint, deadline finalization and server-clock integration. Phase 3
-adds Reading aggregates using the same finalization orchestration. Phase 4 aligns Vocabulary calendar
-behavior and adds the Writing preview and its privacy protection. Phase 5 verifies HTTP auth, ownership,
-OpenAPI, no-store, boundaries, independent retry and the frontend handoff. The examples serve
-as HTTP response-shape fixtures. Scenario tests check results against the seeded learners and
-activity, so dynamic IDs, timestamps and metric values can vary from the examples.
-
-Phase 6 uses the existing LessonProgress table and uniqueness rule. It adds no migration or
-configuration key. Phase 7 adds durable review events, retry-safe completion and optional
-paraphrases on vocabulary cards. Phase 8 adds bounded active study-time tracking.
+Application owns the requests, DTOs, metrics and calendar rules. Infrastructure reads
+bounded projections from the owning modules and scopes learner data to the signed-in user.
+The JSON examples describe response shapes. IDs, timestamps and metric values vary by learner.
 
 ## Try the implemented summary in Swagger
 
 Run the API normally with the existing secrets/dependencies and an up-to-date database.
-Phase 2 adds no configuration key or migration. Sign in through an existing authentication
-endpoint so the same browser has its access cookie, then execute GET /api/dashboard/summary.
+Sign in through an existing authentication endpoint so the same browser has its access cookie,
+then execute GET /api/dashboard/summary.
 Leave timeZone unset for UTC, or enter Asia/Tehran (not a numeric offset). There is no request body.
 The response contains the real balance, lifetime submitted count, onboarding state, capability
 flags and at most three available actions; fixtures are not injected into the response.
@@ -368,8 +347,8 @@ The summary and Reading widgets can finalize overdue attempts through the existi
 
 ## Try the implemented Reading widgets in Swagger
 
-Phase 3 adds no migration, configuration, secret or Worker requirement. Use the same signed-in
-browser session as the summary. All three are GET requests with no body and optional timeZone:
+Use the same signed-in browser session as the summary. All three are GET requests with no body
+and optional timeZone:
 
 | Endpoint | What to inspect |
 |---|---|
@@ -399,16 +378,9 @@ ProblemDetails. The latest preview also documents 404/409 from the existing resu
 the selected result becomes unavailable; these are not Empty responses. A failed trend request
 does not prevent the separately requested summary or accuracy response from succeeding.
 
-Review DashboardEndpoints, ReadDashboardReading and IExamDashboardQueries in that order. The
-Application handlers own calendar windows, metric rounding and preview selection. The Exams
-adapter selects submitted owner-scoped data and performs the aggregates; the existing result
-handler retains authority over revealing question review. No new domain entity, grading rule,
-answer storage, study-time tracking or cache is introduced by this phase.
-
 ## Try the Vocabulary and Writing widgets in Swagger
 
 Sign in and use the same IANA timeZone on Vocabulary requests and the dashboard summary.
-Phase 4 uses the existing configuration and schema.
 
 | Method and route | Input and result |
 |---|---|

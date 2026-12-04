@@ -4,6 +4,21 @@
 
 Use the signed-in learner's HTTP-only access cookie. Send browser requests with `credentials: 'include'` when the frontend and API are on separate origins. The frontend origin must be allowed by API CORS and the browser's cookie policy must permit the request. For JSON mutations, send `Content-Type: application/json` and `X-Requested-With: bandup`. For Submit also send `Idempotency-Key`. Use the shared [session refresh flow](auth-client-contract.md) on `401`, retrying once after refresh and keeping unsent answers on the device if sign-in is required.
 
+## Resume the learning journey
+
+After refresh or sign-in, reopen an in-progress attempt by `attemptId` to restore saved answers
+and the server deadline. Reopen a graded attempt through its result route. Scores and diagnostics
+come from the original submission; lesson recommendations can change as the learner completes
+lessons. Reopen a Trainer session by its returned session ID to recover pending options and
+accepted feedback without creating another session. Keep IDs and retry keys scoped to the signed-in
+learner, and discard that state when switching accounts.
+
+Use the attempt and question IDs from My Mistakes to reopen a retry after leaving Review.
+Trainer's `ReadingMistakes` mode uses the original attempt's errors, including errors already
+corrected in My Mistakes. A Trainer answer can enroll a paraphrase for review without marking a
+Reading mistake as corrected or changing the exam result. Reload the appropriate lists and
+Dashboard data after mutations as described in the [Dashboard integration guide](dashboard/frontend-integration.md).
+
 ## Implemented endpoints
 
 | Request | Successful response |

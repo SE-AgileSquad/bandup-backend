@@ -20,9 +20,11 @@ cross-origin browser requests. All three routes use `Cache-Control: no-store`. P
 }
 ```
 
-- `ReadingMistakes` requires an owned, graded attempt ID. Direct links to original
-  incorrect or unanswered questions come first in question order, followed by exercises
-  linked to lessons resolved by the existing recommendation policy. Pair ID breaks ties.
+- `ReadingMistakes` requires an owned, graded attempt ID. Exercises linked directly to
+  original incorrect or unanswered questions take priority over exercises from mapped lessons.
+  Among direct links, pairs without a review item for the learner come first, then question
+  order and pair ID. After the first five are answered, a new session can offer remaining
+  direct exercises before previously practiced ones.
 - `LessonPractice` requires the ID of an existing published lesson. It selects only eligible
   exercises explicitly linked to that lesson. Exercises without a review item for the learner
   come first, with pair ID breaking ties. Completing a session enrolls newly answered pairs,
@@ -147,9 +149,8 @@ The answer and schedule commit or roll back together.
 
 ## Database rollout
 
-Generate and apply a separate migration before using Trainer. It adds these tables in the
-`vocabulary` schema. The existing review table and its vocabulary and paraphrase indexes stay
-intact. No data backfill is required.
+Use a database with the existing Trainer migrations applied. The schema includes the tables
+below in `vocabulary`. Existing review records and indexes require no backfill.
 
 - `paraphrase_trainer_sessions` stores UUID `id`, `user_id`, optional `attempt_id`, text
   `mode`, `time_zone` (100 characters), and `created_at` and `expires_at` timestamps.
@@ -164,8 +165,7 @@ intact. No data backfill is required.
   Checks bound position, keep the option IDs distinct, enforce coherent opportunity and
   answer fields, and require a complete schedule snapshot when SRS changes.
 
-LessonPractice requires a follow-up migration. Add nullable UUID `lesson_id` to
-`vocabulary.paraphrase_trainer_sessions`, add its index and restrictive foreign key to
-`learning.lessons(id)`, add `ck_trainer_sessions_lesson` requiring `lesson_id` exactly
-in LessonPractice mode, and extend `paraphrase_trainer_sessions_mode_check` to allow that
-mode. Existing sessions keep a null lesson ID and require no backfill.
+The LessonPractice migration adds nullable UUID `lesson_id` to
+`vocabulary.paraphrase_trainer_sessions`, with an index and a restrictive foreign key to
+`learning.lessons(id)`. The mode check allows LessonPractice, and
+`ck_trainer_sessions_lesson` requires `lesson_id` exactly in that mode.

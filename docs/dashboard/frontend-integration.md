@@ -1,4 +1,4 @@
-# Learner dashboard v1 frontend handoff
+# Learner dashboard v1 frontend integration
 
 The Dashboard reads and Vocabulary due queue use the same access-cookie session. To test
 against the backend branch that contains these endpoints, follow the
@@ -79,7 +79,8 @@ opens their essay. Use the successful feedback's ID with
 Refresh the following reads after successful mutations.
 
 - Reading start refreshes the summary. Submit refreshes the summary and all three Reading widgets.
-- Lesson completion refreshes the lesson detail and summary.
+- Lesson completion refreshes the lesson detail, summary and any open Reading result or latest
+  Reading preview so the recommendation reflects the new completion state.
 - Card save or deletion refreshes saved cards, the due queue, the reviews widget and summary.
   Vocabulary review completion refreshes the due queue, widget and summary. Use the same
   timezone for Vocabulary scheduling and Dashboard requests.

@@ -52,10 +52,11 @@ internal sealed class EfParaphraseTrainerStore(BandUpDbContext context) : IParap
         List<TrainerCandidate> selected = [];
         if (questionIds.Length > 0)
         {
+            var reviews = Reviews(userId);
             var direct = from pair in eligible
                          join question in context.Questions on pair.QuestionId equals (Guid?)question.Id
                          where questionIds.Contains(question.Id)
-                         orderby question.SortOrder, pair.Id
+                         orderby reviews.Any(review => review.ParaphrasePairId == pair.Id), question.SortOrder, pair.Id
                          select pair;
             selected = await ProjectCandidates(userId, direct).Take(ParaphraseTrainerSession.MaxExercises).ToListAsync(ct);
         }
