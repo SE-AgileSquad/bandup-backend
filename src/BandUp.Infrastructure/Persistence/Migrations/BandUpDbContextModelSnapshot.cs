@@ -1224,10 +1224,29 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("created_by");
 
+                    b.Property<string>("DistractorOne")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("distractor_one");
+
+                    b.Property<string>("DistractorTwo")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("distractor_two");
+
                     b.Property<string>("EquivalentSentence")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("equivalent_sentence");
+
+                    b.Property<string>("ExerciseExplanation")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("exercise_explanation");
+
+                    b.Property<Guid?>("LessonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lesson_id");
 
                     b.Property<Guid?>("QuestionId")
                         .HasColumnType("uuid")
@@ -1243,17 +1262,48 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<DateTimeOffset?>("TrainerApprovedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("trainer_approved_at");
+
+                    b.Property<Guid?>("TrainerApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trainer_approved_by");
+
+                    b.Property<DateTimeOffset?>("TrainerWithdrawnAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("trainer_withdrawn_at");
+
+                    b.Property<Guid?>("TrainerWithdrawnBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trainer_withdrawn_by");
+
                     b.HasKey("Id")
                         .HasName("pk_paraphrase_pairs");
 
                     b.HasIndex("CreatedBy")
                         .HasDatabaseName("ix_paraphrase_pairs_created_by");
 
+                    b.HasIndex("LessonId")
+                        .HasDatabaseName("ix_paraphrase_pairs_lesson_id");
+
                     b.HasIndex("QuestionId")
                         .HasDatabaseName("ix_paraphrase_pairs_question_id");
 
+                    b.HasIndex("TrainerApprovedBy")
+                        .HasDatabaseName("ix_paraphrase_pairs_trainer_approved_by");
+
+                    b.HasIndex("TrainerWithdrawnBy")
+                        .HasDatabaseName("ix_paraphrase_pairs_trainer_withdrawn_by");
+
                     b.ToTable("paraphrase_pairs", "vocabulary", t =>
                         {
+                            t.HasCheckConstraint("ck_paraphrase_pairs_exercise_fields", "(distractor_one IS NULL AND distractor_two IS NULL AND exercise_explanation IS NULL AND lesson_id IS NULL)\nOR (distractor_one IS NOT NULL AND distractor_two IS NOT NULL AND exercise_explanation IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_paraphrase_pairs_trainer_approval", "(trainer_approved_at IS NULL AND trainer_approved_by IS NULL)\nOR (trainer_approved_at IS NOT NULL AND trainer_approved_by IS NOT NULL\n    AND status = 'Approved' AND exercise_explanation IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_paraphrase_pairs_trainer_withdrawal", "(trainer_withdrawn_at IS NULL AND trainer_withdrawn_by IS NULL)\nOR (trainer_withdrawn_at IS NOT NULL AND trainer_withdrawn_by IS NOT NULL\n    AND trainer_approved_at IS NOT NULL)");
+
                             t.HasCheckConstraint("paraphrase_pairs_status_check", "status IN ('Draft', 'Approved')");
                         });
                 });
@@ -1826,11 +1876,29 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_paraphrase_pairs_users_created_by");
 
+                    b.HasOne("BandUp.Domain.Learning.Lesson", null)
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_paraphrase_pairs_lessons_lesson_id");
+
                     b.HasOne("BandUp.Domain.Content.Question", null)
                         .WithMany()
                         .HasForeignKey("QuestionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_paraphrase_pairs_questions_question_id");
+
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("TrainerApprovedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_paraphrase_pairs_users_trainer_approved_by");
+
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("TrainerWithdrawnBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_paraphrase_pairs_users_trainer_withdrawn_by");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ReviewItem", b =>

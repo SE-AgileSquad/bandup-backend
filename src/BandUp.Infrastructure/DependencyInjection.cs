@@ -1,5 +1,6 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Features.Vocabulary;
+using BandUp.Application.Features.Vocabulary.Admin;
 using BandUp.Application.Features.Content.Admin;
 using BandUp.Application.Features.Learning.Admin;
 using BandUp.Application.Features.Billing;
@@ -200,6 +201,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUserRepository, EfUserRepository>();
         services.AddScoped<IVocabularyStore, EfVocabularyStore>();
+        services.AddScoped<IAdminParaphraseExerciseStore, EfAdminParaphraseExerciseStore>();
         services.AddScoped<IAdminPassageStore, EfAdminPassageStore>();
         services.AddScoped<IAdminLessonStore, EfAdminLessonStore>();
         services.AddScoped<IAdminLessonMappingStore, EfAdminLessonMappingStore>();
