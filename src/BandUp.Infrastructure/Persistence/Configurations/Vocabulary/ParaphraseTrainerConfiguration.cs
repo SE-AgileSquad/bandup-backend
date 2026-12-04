@@ -1,5 +1,6 @@
 using BandUp.Domain.Exams;
 using BandUp.Domain.Identity;
+using BandUp.Domain.Learning;
 using BandUp.Domain.Vocabulary;
 using BandUp.Infrastructure.Persistence.Conventions;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,7 @@ internal sealed class ParaphraseTrainerSessionConfiguration : IEntityTypeConfigu
         builder.ToTable("paraphrase_trainer_sessions", ParaphrasePairConfiguration.Schema, table =>
         {
             table.HasCheckConstraint("ck_trainer_sessions_attempt", "(mode = 'ReadingMistakes') = (attempt_id IS NOT NULL)");
+            table.HasCheckConstraint("ck_trainer_sessions_lesson", "(mode = 'LessonPractice') = (lesson_id IS NOT NULL)");
             table.HasCheckConstraint("ck_trainer_sessions_expiry", "expires_at > created_at");
         });
         builder.HasKey(session => session.Id);
@@ -25,6 +27,7 @@ internal sealed class ParaphraseTrainerSessionConfiguration : IEntityTypeConfigu
         builder.Property(session => session.ExpiresAt).HasColumnType("timestamptz");
         builder.HasOne<User>().WithMany().HasForeignKey(session => session.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Attempt>().WithMany().HasForeignKey(session => session.AttemptId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Lesson>().WithMany().HasForeignKey(session => session.LessonId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(session => session.Exercises).WithOne().HasForeignKey(exercise => exercise.SessionId)
             .OnDelete(DeleteBehavior.Restrict);
         builder.Navigation(session => session.Exercises).HasField("_exercises").UsePropertyAccessMode(PropertyAccessMode.Field);

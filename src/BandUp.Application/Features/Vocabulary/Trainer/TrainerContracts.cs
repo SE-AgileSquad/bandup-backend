@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BandUp.Application.Common;
 using BandUp.Domain.Vocabulary;
 
@@ -18,7 +19,11 @@ public sealed record TrainerProgressDto(int Total, int Answered, int Correct, in
 public sealed record TrainerSessionDto(
     Guid? Id, ParaphraseTrainerMode Mode, Guid? AttemptId, string TimeZone, DateTimeOffset? CreatedAt,
     DateTimeOffset? ExpiresAt, TrainerSessionStatus Status, IReadOnlyList<TrainerExerciseDto> Exercises,
-    TrainerProgressDto Progress);
+    TrainerProgressDto Progress)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? LessonId { get; init; }
+}
 public sealed record SubmitTrainerAnswerDto(TrainerAnswerDto Answer, TrainerSessionStatus Status, TrainerProgressDto Progress);
 
 internal static class TrainerErrors

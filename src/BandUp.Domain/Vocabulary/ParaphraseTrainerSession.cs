@@ -2,7 +2,7 @@ using BandUp.Domain.Common;
 
 namespace BandUp.Domain.Vocabulary;
 
-public enum ParaphraseTrainerMode { DueReviews, ReadingMistakes, GeneralPractice }
+public enum ParaphraseTrainerMode { DueReviews, ReadingMistakes, GeneralPractice, LessonPractice }
 
 public sealed class ParaphraseTrainerSession : Entity
 {
@@ -17,6 +17,7 @@ public sealed class ParaphraseTrainerSession : Entity
 
     public Guid UserId { get; private set; }
     public Guid? AttemptId { get; private set; }
+    public Guid? LessonId { get; private set; }
     public ParaphraseTrainerMode Mode { get; private set; }
     public string TimeZone { get; private set; } = null!;
     public DateTimeOffset CreatedAt { get; private set; }
@@ -24,10 +25,12 @@ public sealed class ParaphraseTrainerSession : Entity
     public IReadOnlyList<ParaphraseTrainerExercise> Exercises => _exercises.AsReadOnly();
 
     public static ParaphraseTrainerSession Create(
-        Guid userId, Guid? attemptId, ParaphraseTrainerMode mode, string timeZone, DateTimeOffset now)
+        Guid userId, Guid? attemptId, ParaphraseTrainerMode mode, string timeZone, DateTimeOffset now,
+        Guid? lessonId = null)
     {
-        if (userId == Guid.Empty || attemptId == Guid.Empty || !Enum.IsDefined(mode) ||
-            (mode == ParaphraseTrainerMode.ReadingMistakes) != attemptId.HasValue)
+        if (userId == Guid.Empty || attemptId == Guid.Empty || lessonId == Guid.Empty || !Enum.IsDefined(mode) ||
+            (mode == ParaphraseTrainerMode.ReadingMistakes) != attemptId.HasValue ||
+            (mode == ParaphraseTrainerMode.LessonPractice) != lessonId.HasValue)
         {
             throw new DomainException("The Trainer session has invalid ownership or mode.");
         }
@@ -37,6 +40,7 @@ public sealed class ParaphraseTrainerSession : Entity
         {
             UserId = userId,
             AttemptId = attemptId,
+            LessonId = lessonId,
             Mode = mode,
             TimeZone = timeZone,
             CreatedAt = created,

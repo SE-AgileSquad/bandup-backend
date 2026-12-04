@@ -26,7 +26,8 @@ internal static class TrainerSessionView
                     Options(exercise, item.Pair), Answer(exercise, item.Pair));
             }
 
-            if (!item.Eligible || (session.Mode == ParaphraseTrainerMode.DueReviews &&
+            if (!item.Eligible || (session.LessonId.HasValue && item.Pair.LessonId != session.LessonId)
+                || (session.Mode == ParaphraseTrainerMode.DueReviews &&
                 !exercise.MatchesScheduledReview(item.ReviewDueDate, today)))
             {
                 return new TrainerExerciseDto(exercise.Id, TrainerExerciseStatus.Unavailable, null, [], null);
@@ -46,7 +47,7 @@ internal static class TrainerSessionView
             exercises.Count(item => item.Answer?.IsCorrect == true), available,
             exercises.Count(item => item.Status == TrainerExerciseStatus.Unavailable));
         return new(session.Id, session.Mode, session.AttemptId, session.TimeZone, session.CreatedAt,
-            session.ExpiresAt, status, exercises, progress);
+            session.ExpiresAt, status, exercises, progress) { LessonId = session.LessonId };
     }
 
     public static TrainerAnswerDto Answer(ParaphraseTrainerExercise exercise, ParaphrasePair pair) =>

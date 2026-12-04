@@ -6,7 +6,7 @@ cross-origin browser requests. All three routes use `Cache-Control: no-store`. P
 
 | Route | Request | Success |
 |---|---|---|
-| `POST /api/me/paraphrase-trainer/sessions` | `{ mode, attemptId?, timeZone? }` | 201 with the session and a Location header. 200 with `status: "Empty"`, null `id`, null timestamps, empty exercises and zero progress when no exercise is available. An empty response is not stored. |
+| `POST /api/me/paraphrase-trainer/sessions` | `{ mode, attemptId?, timeZone?, lessonId? }` | 201 with the session and a Location header. 200 with `status: "Empty"`, null `id`, null timestamps, empty exercises and zero progress when no exercise is available. An empty response is not stored. |
 | `GET /api/me/paraphrase-trainer/sessions/{sessionId}` | Session ID | 200 with the current session, unanswered exercises that are still available, and stored feedback for answered exercises. |
 | `POST /api/me/paraphrase-trainer/sessions/{sessionId}/answers` | `{ exerciseId, optionId }` and a nonblank `Idempotency-Key` header of up to 100 characters | 200 with `{ answer, status, progress }`. |
 
@@ -23,10 +23,24 @@ cross-origin browser requests. All three routes use `Cache-Control: no-store`. P
 - `ReadingMistakes` requires an owned, graded attempt ID. Direct links to original
   incorrect or unanswered questions come first in question order, followed by exercises
   linked to lessons resolved by the existing recommendation policy. Pair ID breaks ties.
+- `LessonPractice` requires the ID of an existing published lesson. It selects only eligible
+  exercises explicitly linked to that lesson. Exercises without a review item for the learner
+  come first, with pair ID breaking ties. Completing a session enrolls newly answered pairs,
+  so eligible exercises beyond the first five can appear next. A published lesson with no
+  eligible exercises returns `Empty`. The start and recovery responses include `lessonId`
+  for this mode, including the empty start response.
 - `GeneralPractice` selects exercises without question or lesson links. Exercises without
   a review item come first, then pair ID breaks ties.
 - `DueReviews` selects existing paraphrase review items due on or before the server's UTC
-  date, ordered by due date then pair ID. Omit the attempt ID for this and General mode.
+  date, ordered by due date then pair ID.
+
+Supply a nonempty `attemptId` only for `ReadingMistakes` and a nonempty `lessonId` only for
+`LessonPractice`. For lesson detail, show **Practice** when `hasPracticeExercises` is true
+and send `{ "mode": "LessonPractice", "lessonId": "<lesson ID>" }`. Handle `Empty` if
+eligibility changed since the detail request. Lesson completion remains a separate action.
+From Reading Review or My Mistakes, send `{ "mode": "ReadingMistakes", "attemptId": "<attempt ID>" }`.
+This opens practice for the attempt's original mistakes as a group. A related lesson link
+can also take the learner to the lesson and its own practice button.
 
 Each session contains at most five distinct pairs. Selection requires complete and
 Trainer-approved content, no withdrawal and currently published question/passage and lesson
@@ -100,9 +114,11 @@ Send a unique key for the session and this body:
 }
 ```
 
-The first answer to a pair without a review item can enroll and apply an immediate review in a
-Reading or General session. For known pairs, those modes are extra practice and preserve the
-schedule. Only DueReviews can consume an existing due opportunity. Paraphrase reviews become
+The first accepted answer to a pair without a review item enrolls it and applies an immediate
+review in ReadingMistakes, GeneralPractice or LessonPractice. Existing pairs retain their
+schedule in these modes. Only DueReviews can consume an existing due opportunity.
+Unpracticed Reading mistakes are discoverable in My Mistakes even if the learner leaves Review
+before answering in Trainer. Paraphrase reviews become
 due at midnight UTC and use the shared Leitner intervals of 1, 2, 4, 8 and 16 days. Vocabulary
 reviews retain their existing learner-local calendar. A correct answer
 moves up one box to the cap, and an incorrect answer resets to box 1 and zero streak.
@@ -117,7 +133,7 @@ option with the same key, and reuse of a key on a different instance all conflic
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Invalid fields, timezone, CSRF, missing key or option outside the instance |
 | 401 | `UNAUTHORIZED` | Authentication is required |
-| 404 | `NOT_FOUND` | Inaccessible or unknown session, instance, or graded Reading attempt |
+| 404 | `NOT_FOUND` | Inaccessible or unknown session, instance, graded Reading attempt or published lesson |
 | 409 | `TRAINER_SESSION_EXPIRED` | The deadline passed before acceptance of a new answer |
 | 409 | `TRAINER_EXERCISE_STALE` | Content is no longer eligible or the scheduled opportunity is no longer available |
 | 409 | `TRAINER_ANSWER_CONFLICT` | Existing answer or key conflicts with the request |
@@ -147,3 +163,9 @@ intact. No data backfill is required.
   is indexed. Uniqueness covers session/position, session/pair and non-null session/key.
   Checks bound position, keep the option IDs distinct, enforce coherent opportunity and
   answer fields, and require a complete schedule snapshot when SRS changes.
+
+LessonPractice requires a follow-up migration. Add nullable UUID `lesson_id` to
+`vocabulary.paraphrase_trainer_sessions`, add its index and restrictive foreign key to
+`learning.lessons(id)`, add `ck_trainer_sessions_lesson` requiring `lesson_id` exactly
+in LessonPractice mode, and extend `paraphrase_trainer_sessions_mode_check` to allow that
+mode. Existing sessions keep a null lesson ID and require no backfill.

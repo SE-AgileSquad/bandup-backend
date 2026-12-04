@@ -12,5 +12,6 @@ public sealed record LessonDto(
     IReadOnlyList<LessonExampleDto> Examples,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DateTimeOffset? CompletedAt)
 {
+    public bool HasPracticeExercises { get; init; }
     public bool IsCompleted => CompletedAt.HasValue;
 }

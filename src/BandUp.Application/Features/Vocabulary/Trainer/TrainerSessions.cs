@@ -8,7 +8,8 @@ using FluentValidation;
 
 namespace BandUp.Application.Features.Vocabulary.Trainer;
 
-public sealed record StartTrainerSessionCommand(ParaphraseTrainerMode? Mode, Guid? AttemptId, string? TimeZone)
+public sealed record StartTrainerSessionCommand(
+    ParaphraseTrainerMode? Mode, Guid? AttemptId, string? TimeZone, Guid? LessonId = null)
     : ICommand<TrainerSessionDto>;
 public sealed record GetTrainerSessionQuery(Guid SessionId) : IQuery<TrainerSessionDto>;
 
@@ -21,6 +22,10 @@ public sealed class StartTrainerSessionValidator : AbstractValidator<StartTraine
             .Must((command, id) => command.Mode == ParaphraseTrainerMode.ReadingMistakes
                 ? id.HasValue && id != Guid.Empty : id is null)
             .WithMessage("Supply an attempt ID only in ReadingMistakes mode.").OverridePropertyName("attemptId");
+        RuleFor(command => command.LessonId)
+            .Must((command, id) => command.Mode == ParaphraseTrainerMode.LessonPractice
+                ? id.HasValue && id != Guid.Empty : id is null)
+            .WithMessage("Supply a lesson ID only in LessonPractice mode.").OverridePropertyName("lessonId");
     }
 }
 
@@ -55,6 +60,16 @@ public sealed class StartTrainerSessionHandler(
 
             candidates = await SelectMistakesAsync(attempt, now, ct);
         }
+        else if (mode == ParaphraseTrainerMode.LessonPractice)
+        {
+            var lessonCandidates = await store.SelectLessonAsync(owner, command.LessonId!.Value, ct);
+            if (lessonCandidates is null)
+            {
+                return Result<TrainerSessionDto>.Failure(Error.NotFound("The lesson does not exist or is not available."));
+            }
+
+            candidates = lessonCandidates;
+        }
         else
         {
             candidates = mode == ParaphraseTrainerMode.DueReviews
@@ -64,10 +79,10 @@ public sealed class StartTrainerSessionHandler(
 
         if (candidates.Count == 0)
         {
-            return Empty(mode, command.AttemptId, timeZone);
+            return Empty(mode, command.AttemptId, timeZone, command.LessonId);
         }
 
-        var session = ParaphraseTrainerSession.Create(owner, command.AttemptId, mode, timeZone, now);
+        var session = ParaphraseTrainerSession.Create(owner, command.AttemptId, mode, timeZone, now, command.LessonId);
         foreach (TrainerCandidate candidate in candidates)
         {
             session.AddExercise(candidate.PairId, initialReview: candidate.ReviewDueDate is null,
@@ -77,16 +92,17 @@ public sealed class StartTrainerSessionHandler(
         TrainerSessionDto view = await TrainerSessionView.ReadAsync(store, session, clock, ct);
         if (view.Progress.Available == 0)
         {
-            return Empty(mode, command.AttemptId, timeZone);
+            return Empty(mode, command.AttemptId, timeZone, command.LessonId);
         }
 
         store.AddSession(session);
         return Result<TrainerSessionDto>.Success(view);
     }
 
-    private static Result<TrainerSessionDto> Empty(ParaphraseTrainerMode mode, Guid? attemptId, string timeZone) =>
+    private static Result<TrainerSessionDto> Empty(
+        ParaphraseTrainerMode mode, Guid? attemptId, string timeZone, Guid? lessonId) =>
         Result<TrainerSessionDto>.Success(new(null, mode, attemptId, timeZone,
-            null, null, TrainerSessionStatus.Empty, [], new(0, 0, 0, 0, 0)));
+            null, null, TrainerSessionStatus.Empty, [], new(0, 0, 0, 0, 0)) { LessonId = lessonId });
 
     private async Task<IReadOnlyList<TrainerCandidate>> SelectMistakesAsync(
         Attempt attempt, DateTimeOffset now, CancellationToken ct)

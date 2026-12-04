@@ -1,6 +1,7 @@
 using System.Data;
 using BandUp.Application.Features.Vocabulary.Trainer;
 using BandUp.Domain.Exams;
+using BandUp.Domain.Learning;
 using BandUp.Domain.Vocabulary;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,13 +20,30 @@ internal sealed class EfParaphraseTrainerStore(BandUpDbContext context) : IParap
             .Select(review => new TrainerCandidate(review.ParaphrasePairId!.Value, review.DueDate))
             .Take(ParaphraseTrainerSession.MaxExercises).ToListAsync(ct);
 
-    public async Task<IReadOnlyList<TrainerCandidate>> SelectGeneralAsync(Guid userId, CancellationToken ct) =>
-        await ProjectCandidates(userId, ParaphraseExerciseContent.Eligible(context)
-                .Where(pair => pair.QuestionId == null && pair.LessonId == null)
-                .OrderBy(pair => context.ReviewItems.Any(review => review.UserId == userId &&
-                    review.ParaphrasePairId == pair.Id && review.ItemType == ReviewItemType.Paraphrase))
-                .ThenBy(pair => pair.Id))
+    public async Task<IReadOnlyList<TrainerCandidate>?> SelectLessonAsync(Guid userId, Guid lessonId, CancellationToken ct)
+    {
+        if (!await context.Lessons.AnyAsync(lesson =>
+            lesson.Id == lessonId && lesson.Status == LessonStatus.Published, ct))
+        {
+            return null;
+        }
+
+        return await ProjectCandidates(userId,
+                PrioritizeUnenrolled(userId, ParaphraseExerciseContent.EligibleForLesson(context, lessonId)))
             .Take(ParaphraseTrainerSession.MaxExercises).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<TrainerCandidate>> SelectGeneralAsync(Guid userId, CancellationToken ct) =>
+        await ProjectCandidates(userId, PrioritizeUnenrolled(userId,
+                ParaphraseExerciseContent.Eligible(context).Where(pair => pair.QuestionId == null && pair.LessonId == null)))
+            .Take(ParaphraseTrainerSession.MaxExercises).ToListAsync(ct);
+
+    private IOrderedQueryable<ParaphrasePair> PrioritizeUnenrolled(Guid userId, IQueryable<ParaphrasePair> pairs)
+    {
+        var reviews = Reviews(userId);
+        return pairs.OrderBy(pair => reviews.Any(review => review.ParaphrasePairId == pair.Id))
+            .ThenBy(pair => pair.Id);
+    }
 
     public async Task<IReadOnlyList<TrainerCandidate>> SelectContextualAsync(
         Guid userId, Guid[] questionIds, Guid[] lessonIds, CancellationToken ct)

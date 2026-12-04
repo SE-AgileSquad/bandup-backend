@@ -61,7 +61,7 @@ public sealed class SubmitTrainerAnswerHandler(
         }
 
         ParaphrasePair? pair = await store.LockEligiblePairAsync(exercise.ParaphrasePairId, ct);
-        if (pair is null)
+        if (pair is null || (session.LessonId.HasValue && pair.LessonId != session.LessonId))
         {
             return Result<SubmitTrainerAnswerDto>.Failure(TrainerErrors.Stale());
         }

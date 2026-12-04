@@ -18,7 +18,7 @@ Use the signed-in learner's HTTP-only access cookie. Send browser requests with 
 | `GET /api/attempts/summary` | `200` with an array of `{ passageId, state, attemptId, remainingSeconds, rawScore, totalQuestions, approxBand, submittedAt }`. `InProgress` takes precedence over `Completed` per passage. A missing row means there is no running or graded attempt. |
 | `GET /api/attempts?page=1&pageSize=20` | `200` with a paged history of submitted attempts, newest first. Items contain `attemptId`, `passageId`, `passageTitle`, `submittedAt`, `rawScore`, `totalQuestions`, and `approxBand`. |
 | `GET /api/lessons?page=1&pageSize=20` | `200` with a paged list of published lessons, optionally filtered by `questionType`. Items contain `id`, `title`, `questionType`, `sortOrder`, `isCompleted`, and nullable `completedAt` for the signed-in learner. |
-| `GET /api/lessons/{lessonId}` | `200` for a published lesson with `id`, `title`, `body`, `questionType`, `sortOrder`, `isCompleted`, nullable `completedAt`, and `examples` containing `evidenceSentence`, `paraphrase`, and `sortOrder`. Unavailable lessons return `404`. |
+| `GET /api/lessons/{lessonId}` | `200` for a published lesson with `id`, `title`, `body`, `questionType`, `sortOrder`, `isCompleted`, nullable `completedAt`, `hasPracticeExercises`, and `examples` containing `evidenceSentence`, `paraphrase`, and `sortOrder`. Unavailable lessons return `404`. |
 
 ### Attempt state, saving and submission
 
@@ -51,6 +51,11 @@ Submit, submission replay, and Result derive diagnostics from the stored grades 
 - Render Review from Result and match each non-null `evidenceSentence` against `passageBody`. If a match is missing or ambiguous, show the supplied sentence separately. For a TFNG key of `Not Given`, show `explanation` and `unspecifiedPart` without a highlight, regardless of the learner's answer.
 - When `relatedLessonId` is present, open that lesson and keep the attempt and question IDs in navigation state. Use `recommendation` for the action label and reason. A lesson link on its own is contextual navigation.
 - Open [My Mistakes practice](my-mistakes-frontend-integration.md) with the attempt and question IDs from an incorrect or unanswered row. Practice leaves the exam result unchanged.
+- From Reading Review, start [Trainer](paraphrase-trainer-frontend-integration.md) with
+  `mode: "ReadingMistakes"` and the result's `attemptId`. On lesson detail, show **Practice**
+  when `hasPracticeExercises` is true and start Trainer with `mode: "LessonPractice"` and
+  the lesson's ID as `lessonId`. The displayed lesson examples are static. Marking a lesson
+  complete is independent of practice.
 
 ### Example result
 

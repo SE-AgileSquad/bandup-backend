@@ -2,6 +2,7 @@ using BandUp.Infrastructure.Persistence;
 using BandUp.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace BandUp.IntegrationTests;
 
@@ -13,6 +14,7 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         const string baseline = "20261203080934_AddStudyActivityTracking";
+        const string lessonPractice = "20261204093736_AddTrainerLessonPractice";
         string[] upgrades =
         [
             "20261204075717_AddReadingMistakeRetries",
@@ -66,9 +68,76 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
             """, connection);
         Assert.True(Assert.IsType<bool>(await legacyPair.ExecuteScalarAsync(ct)));
 
+        await using var seedTrainer = new NpgsqlCommand(SeedHistoricalTrainerRows, connection);
+        await seedTrainer.ExecuteNonQueryAsync(ct);
+        string trainerBefore = await ReadTrainerRowsAsync(connection, ct);
+        await context.Database.MigrateAsync(lessonPractice, ct);
+        applied = [.. applied, lessonPractice];
+        Assert.Equal(applied, (await context.Database.GetAppliedMigrationsAsync(ct)).ToArray());
+        Assert.Equal(trainerBefore, await ReadTrainerRowsAsync(connection, ct));
+        await using var legacySessions = new NpgsqlCommand(
+            "SELECT count(*) FROM vocabulary.paraphrase_trainer_sessions WHERE lesson_id IS NULL", connection);
+        Assert.Equal(3L, Assert.IsType<long>(await legacySessions.ExecuteScalarAsync(ct)));
+
         await AssertUpgradeSchemaAsync(connection, ct);
+        await AssertLessonPracticeConstraintsAsync(connection, ct);
         await AssertDuplicateReviewRejectedAsync(connection, "Vocab", "ix_review_items_user_id_vocab_card_id", ct);
         await AssertDuplicateReviewRejectedAsync(connection, "Paraphrase", "ix_review_items_user_id_paraphrase_pair_id", ct);
+    }
+
+    private static async Task<string> ReadTrainerRowsAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT jsonb_build_object(
+                'sessions', (SELECT jsonb_agg(to_jsonb(s) - 'lesson_id' ORDER BY s.id)
+                    FROM vocabulary.paraphrase_trainer_sessions s),
+                'exercises', (SELECT jsonb_agg(to_jsonb(e) ORDER BY e.id)
+                    FROM vocabulary.paraphrase_trainer_exercises e),
+                'reviews', (SELECT jsonb_agg(to_jsonb(r) ORDER BY r.id) FROM vocabulary.review_items r)
+            )::text
+            """, connection);
+        return Assert.IsType<string>(await command.ExecuteScalarAsync(ct));
+    }
+
+    private static async Task AssertLessonPracticeConstraintsAsync(NpgsqlConnection connection, CancellationToken ct)
+    {
+        Guid lesson = Guid.Parse("00000000-0000-0000-0000-00000000000b");
+        Guid attempt = Guid.Parse("00000000-0000-0000-0000-000000000005");
+        await RejectAsync("LessonPractice", null, null, PostgresErrorCodes.CheckViolation, "ck_trainer_sessions_lesson");
+        await RejectAsync("GeneralPractice", lesson, null, PostgresErrorCodes.CheckViolation, "ck_trainer_sessions_lesson");
+        await RejectAsync("LessonPractice", lesson, attempt, PostgresErrorCodes.CheckViolation, "ck_trainer_sessions_attempt");
+        await RejectAsync("Unknown", null, null, PostgresErrorCodes.CheckViolation, "paraphrase_trainer_sessions_mode_check");
+        await RejectAsync("LessonPractice", Guid.NewGuid(), null, PostgresErrorCodes.ForeignKeyViolation,
+            "fk_paraphrase_trainer_sessions_lessons_lesson_id");
+        Assert.Equal(1, await InsertAsync("LessonPractice", lesson, null));
+        await using var deleteLesson = new NpgsqlCommand("DELETE FROM learning.lessons WHERE id = @lesson", connection);
+        deleteLesson.Parameters.AddWithValue("lesson", lesson);
+        var restricted = await Assert.ThrowsAsync<PostgresException>(() => deleteLesson.ExecuteNonQueryAsync(ct));
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, restricted.SqlState);
+        Assert.Equal("fk_paraphrase_trainer_sessions_lessons_lesson_id", restricted.ConstraintName);
+
+        async Task RejectAsync(string mode, Guid? lessonId, Guid? attemptId, string code, string constraint)
+        {
+            var failure = await Assert.ThrowsAsync<PostgresException>(() => InsertAsync(mode, lessonId, attemptId));
+            Assert.Equal(code, failure.SqlState);
+            Assert.Equal(constraint, failure.ConstraintName);
+        }
+
+        async Task<int> InsertAsync(string mode, Guid? lessonId, Guid? attemptId)
+        {
+            await using var command = new NpgsqlCommand(
+                """
+                INSERT INTO vocabulary.paraphrase_trainer_sessions
+                    (id, user_id, mode, lesson_id, attempt_id, time_zone, created_at, expires_at)
+                VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', @mode, @lesson, @attempt,
+                        'UTC', '2026-11-09T10:00:00Z', '2026-11-09T10:15:00Z')
+                """, connection);
+            command.Parameters.AddWithValue("mode", mode);
+            command.Parameters.AddWithValue("lesson", NpgsqlDbType.Uuid, (object?)lessonId ?? DBNull.Value);
+            command.Parameters.AddWithValue("attempt", NpgsqlDbType.Uuid, (object?)attemptId ?? DBNull.Value);
+            return await command.ExecuteNonQueryAsync(ct);
+        }
     }
 
     private static async Task<string> ReadLegacyRowsAsync(NpgsqlConnection connection, CancellationToken ct)
@@ -139,11 +208,14 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
             "i:ix_paraphrase_pairs_trainer_withdrawn_by",
             "p:pk_paraphrase_trainer_sessions",
             "c:ck_trainer_sessions_attempt",
+            "c:ck_trainer_sessions_lesson",
             "c:ck_trainer_sessions_expiry",
             "c:paraphrase_trainer_sessions_mode_check",
             "f:fk_paraphrase_trainer_sessions_attempts_attempt_id",
+            "f:fk_paraphrase_trainer_sessions_lessons_lesson_id",
             "f:fk_paraphrase_trainer_sessions_users_user_id",
             "i:ix_paraphrase_trainer_sessions_attempt_id",
+            "i:ix_paraphrase_trainer_sessions_lesson_id",
             "i:ix_paraphrase_trainer_sessions_user_id",
             "p:pk_paraphrase_trainer_exercises",
             "c:ck_trainer_exercises_answer",
@@ -178,6 +250,74 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
         Assert.Equal(PostgresErrorCodes.UniqueViolation, exception.SqlState);
         Assert.Equal(expectedIndex, exception.ConstraintName);
     }
+
+    // Seed Trainer rows after its original tables exist and before the lesson column is added.
+    private const string SeedHistoricalTrainerRows =
+        """
+        INSERT INTO learning.lessons (id, title, body, question_type, sort_order, status)
+        VALUES ('00000000-0000-0000-0000-00000000000b', 'Practice lesson', 'Compare meanings.',
+                'TrueFalseNotGiven', 1, 'Published');
+
+        INSERT INTO learning.lesson_examples (id, lesson_id, evidence_sentence, paraphrase, sort_order)
+        VALUES (gen_random_uuid(), '00000000-0000-0000-0000-00000000000b',
+                'Birds build nests in spring.', 'Birds make nests in spring.', 1);
+
+        INSERT INTO exams.attempts
+            (id, user_id, passage_id, status, started_at, expires_at, submitted_at, raw_score, total_questions, approx_band)
+        VALUES ('00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-000000000001',
+                '00000000-0000-0000-0000-000000000002', 'Submitted', '2026-11-07T10:00:00Z',
+                '2026-11-07T10:20:00Z', '2026-11-07T10:05:00Z', 0, 1, 0.0);
+
+        INSERT INTO exams.attempt_answers (id, attempt_id, question_id, selected_answer, is_correct)
+        VALUES (gen_random_uuid(), '00000000-0000-0000-0000-00000000000c',
+                '00000000-0000-0000-0000-000000000003', 'False', false);
+
+        INSERT INTO vocabulary.paraphrase_pairs
+            (id, question_id, created_by, source_sentence, equivalent_sentence, status,
+             distractor_one, distractor_two, exercise_explanation, trainer_approved_at, trainer_approved_by)
+        SELECT gen_random_uuid(),
+               CASE WHEN linked THEN '00000000-0000-0000-0000-000000000003'::uuid END,
+               '00000000-0000-0000-0000-000000000001', source, 'Birds make nests in spring.', 'Approved',
+               'Birds avoid nests.', 'Birds build nests in winter.', 'Only the equivalent preserves the season.',
+               '2026-11-02T10:00:00Z', '00000000-0000-0000-0000-000000000001'
+        FROM (VALUES (true, 'Reading trainer fixture'), (false, 'General trainer fixture')) AS fixture(linked, source);
+
+        INSERT INTO vocabulary.paraphrase_trainer_sessions
+            (id, user_id, attempt_id, mode, time_zone, created_at, expires_at)
+        SELECT gen_random_uuid(), '00000000-0000-0000-0000-000000000001',
+               CASE WHEN mode = 'ReadingMistakes' THEN '00000000-0000-0000-0000-00000000000c'::uuid END,
+               mode, 'UTC', started, started + interval '15 minutes'
+        FROM (VALUES ('GeneralPractice', '2026-11-06T10:00:00Z'::timestamptz),
+                     ('ReadingMistakes', '2026-11-08T10:00:00Z'::timestamptz),
+                     ('DueReviews', '2026-11-08T11:00:00Z'::timestamptz)) AS fixture(mode, started);
+
+        INSERT INTO vocabulary.paraphrase_trainer_exercises
+            (id, session_id, paraphrase_pair_id, position, correct_option_id, first_distractor_id, second_distractor_id,
+             initial_review, expected_due_date, selected_option_id, idempotency_key, answered_at,
+             next_due_date, leitner_box_after, streak_correct_after)
+        SELECT gen_random_uuid(), s.id, p.id, 1, options.correct, options.wrong, gen_random_uuid(),
+               s.mode <> 'DueReviews', CASE WHEN s.mode = 'DueReviews' THEN DATE '2026-11-08' END,
+               CASE WHEN s.mode = 'ReadingMistakes' THEN options.wrong ELSE options.correct END,
+               'fixture-answer', s.created_at + interval '1 minute',
+               CASE s.mode WHEN 'DueReviews' THEN DATE '2026-11-12' WHEN 'GeneralPractice' THEN DATE '2026-11-08'
+                   ELSE DATE '2026-11-09' END,
+               CASE s.mode WHEN 'DueReviews' THEN 3 WHEN 'GeneralPractice' THEN 2 ELSE 1 END,
+               CASE s.mode WHEN 'DueReviews' THEN 2 WHEN 'GeneralPractice' THEN 1 ELSE 0 END
+        FROM vocabulary.paraphrase_trainer_sessions s
+        JOIN vocabulary.paraphrase_pairs p ON p.source_sentence =
+            CASE WHEN s.mode = 'ReadingMistakes' THEN 'Reading trainer fixture' ELSE 'General trainer fixture' END
+        CROSS JOIN LATERAL (
+            SELECT gen_random_uuid() AS correct, gen_random_uuid() AS wrong WHERE s.id IS NOT NULL
+        ) options;
+
+        INSERT INTO vocabulary.review_items
+            (id, user_id, item_type, paraphrase_pair_id, due_date, leitner_box, streak_correct, last_reviewed_at)
+        SELECT gen_random_uuid(), s.user_id, 'Paraphrase', e.paraphrase_pair_id, e.next_due_date,
+               e.leitner_box_after, e.streak_correct_after, e.answered_at
+        FROM vocabulary.paraphrase_trainer_exercises e
+        JOIN vocabulary.paraphrase_trainer_sessions s ON s.id = e.session_id
+        WHERE s.mode IN ('ReadingMistakes', 'DueReviews');
+        """;
 
     // Seed against the historical schema, before the current EF model can be used.
     private const string SeedHistoricalRows =

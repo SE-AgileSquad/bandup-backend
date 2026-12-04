@@ -14,6 +14,9 @@ internal static class ParaphraseExerciseContent
         where review.UserId == owner && review.ItemType == ReviewItemType.Paraphrase && review.DueDate <= today
         select review;
 
+    public static IQueryable<ParaphrasePair> EligibleForLesson(BandUpDbContext context, Guid lessonId) =>
+        Eligible(context).Where(pair => pair.LessonId == lessonId);
+
     public static IQueryable<ParaphrasePair> Eligible(BandUpDbContext context) =>
         context.ParaphrasePairs.AsNoTracking().Where(pair =>
             pair.Status == ParaphrasePairStatus.Approved && pair.TrainerApprovedAt != null

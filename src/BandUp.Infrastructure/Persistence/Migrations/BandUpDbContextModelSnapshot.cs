@@ -1422,6 +1422,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("expires_at");
 
+                    b.Property<Guid?>("LessonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lesson_id");
+
                     b.Property<string>("Mode")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1443,6 +1447,9 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                     b.HasIndex("AttemptId")
                         .HasDatabaseName("ix_paraphrase_trainer_sessions_attempt_id");
 
+                    b.HasIndex("LessonId")
+                        .HasDatabaseName("ix_paraphrase_trainer_sessions_lesson_id");
+
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_paraphrase_trainer_sessions_user_id");
 
@@ -1452,7 +1459,9 @@ namespace BandUp.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_trainer_sessions_expiry", "expires_at > created_at");
 
-                            t.HasCheckConstraint("paraphrase_trainer_sessions_mode_check", "mode IN ('DueReviews', 'ReadingMistakes', 'GeneralPractice')");
+                            t.HasCheckConstraint("ck_trainer_sessions_lesson", "(mode = 'LessonPractice') = (lesson_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("paraphrase_trainer_sessions_mode_check", "mode IN ('DueReviews', 'ReadingMistakes', 'GeneralPractice', 'LessonPractice')");
                         });
                 });
 
@@ -2078,6 +2087,12 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasForeignKey("AttemptId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_paraphrase_trainer_sessions_attempts_attempt_id");
+
+                    b.HasOne("BandUp.Domain.Learning.Lesson", null)
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_paraphrase_trainer_sessions_lessons_lesson_id");
 
                     b.HasOne("BandUp.Domain.Identity.User", null)
                         .WithMany()

@@ -108,6 +108,12 @@ Render the historical text and prompt as the exercise. This response omits the k
 
 The outer `progress`, `relatedLessonId`, and `recommendation` are live. On a replay they can reflect intervening retries, mapping changes or lesson completion. Incorrect retries can include the [Review recommendation](reading-review-frontend-integration.md#result-and-review), evaluated using the persisted retry time. Practice state considers the latest retry by `retriedAt` descending, then ID descending. `NotPracticed` means no retry, `NeedsPractice` means the latest retry was incorrect, and `AnsweredCorrectly` means the latest retry was correct.
 
+For contextual [Trainer](paraphrase-trainer-frontend-integration.md) practice, start
+`ReadingMistakes` with the occurrence's `attemptId`. Trainer selects up to five eligible
+exercises for the attempt. My Mistakes remains a way back to
+unpracticed Reading mistakes. Trainer's first accepted answer can enroll the paraphrase pair
+in SRS and does not change the My Mistakes retry status.
+
 | Status | Meaning |
 | --- | --- |
 | 400 | Invalid input, filter or missing required mutation header |

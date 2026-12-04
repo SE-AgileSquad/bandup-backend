@@ -32,7 +32,7 @@ public sealed class ParaphraseTrainerEndpoints : IEndpointGroup
         StartRequest request, IDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         Result<TrainerSessionDto> result = await dispatcher.SendAsync<StartTrainerSessionCommand, TrainerSessionDto>(
-            new(request.Mode, request.AttemptId, request.TimeZone), ct);
+            new(request.Mode, request.AttemptId, request.TimeZone, request.LessonId), ct);
         if (result.IsFailure)
         {
             return result.ToProblem(http);
@@ -59,6 +59,7 @@ public sealed class ParaphraseTrainerEndpoints : IEndpointGroup
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 
-    public sealed record StartRequest(ParaphraseTrainerMode? Mode, Guid? AttemptId, string? TimeZone);
+    public sealed record StartRequest(
+        ParaphraseTrainerMode? Mode, Guid? AttemptId, string? TimeZone, Guid? LessonId = null);
     public sealed record AnswerRequest(Guid ExerciseId, Guid OptionId);
 }

@@ -12,6 +12,7 @@ public interface IParaphraseTrainerStore
     Task<IReadOnlyList<TrainerCandidate>> SelectDueAsync(Guid userId, DateOnly today, CancellationToken ct);
     Task<IReadOnlyList<TrainerCandidate>> SelectContextualAsync(
         Guid userId, Guid[] questionIds, Guid[] lessonIds, CancellationToken ct);
+    Task<IReadOnlyList<TrainerCandidate>?> SelectLessonAsync(Guid userId, Guid lessonId, CancellationToken ct);
     Task<IReadOnlyList<TrainerCandidate>> SelectGeneralAsync(Guid userId, CancellationToken ct);
     Task<(ParaphraseTrainerSession Session, IReadOnlyDictionary<Guid, TrainerContent> Content)?> RecoverSessionAsync(
         Guid userId, Guid sessionId, CancellationToken ct);

@@ -75,6 +75,7 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
         Guid userId, Guid lessonId, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
         IQueryable<LessonProgress> completed = CompletedBy(userId, cutoff);
+        var practice = ParaphraseExerciseContent.EligibleForLesson(context, lessonId);
         var header = await PublishedLessons()
             .Where(lesson => lesson.Id == lessonId)
             .Select(lesson => new
@@ -84,6 +85,7 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
                 lesson.Body,
                 lesson.QuestionType,
                 lesson.SortOrder,
+                HasPracticeExercises = practice.Any(),
                 CompletedAt = completed.Where(progress => progress.LessonId == lesson.Id)
                     .Select(progress => (DateTimeOffset?)progress.CompletedAt)
                     .SingleOrDefault(),
@@ -110,7 +112,10 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
             header.QuestionType,
             header.SortOrder,
             examples,
-            header.CompletedAt);
+            header.CompletedAt)
+        {
+            HasPracticeExercises = header.HasPracticeExercises,
+        };
     }
 
     public async Task<IReadOnlyDictionary<QuestionType, Guid>> GetDefaultLessonIdsAsync(

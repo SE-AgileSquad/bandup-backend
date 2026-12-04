@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Net;
 using System.Text.Json;
+using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Vocabulary.Trainer;
 using BandUp.Domain.Content;
 using BandUp.Domain.Learning;
@@ -21,6 +22,149 @@ public sealed class ParaphraseTrainerTests(BandUpTestEnvironment environment)
     private const string Url = "/api/me/paraphrase-trainer/sessions";
     private const string CorrectText = "Visitors could enter for free.";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Lesson_Practice_Uses_Only_Eligible_Lesson_Exercises_And_Preserves_Existing_Schedules()
+    {
+        TestClock clock = new();
+        string database = await environment.CreateIsolatedMigratedDatabaseAsync(Ct);
+        await using var factory = Factory(database, clock);
+        using HttpClient client = ContentTestData.CreateClient(factory);
+        var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "trainer-lesson");
+        Guid lesson = await ContentTestData.SeedLessonAsync(factory.Services, "Practice lesson",
+            QuestionType.TrueFalseNotGiven, 1, publish: true, mapAsDefault: false);
+        Guid empty = await ContentTestData.SeedLessonAsync(factory.Services, "Empty lesson",
+            QuestionType.TrueFalseNotGiven, 2, publish: true, mapAsDefault: false);
+        Guid otherLesson = await ContentTestData.SeedLessonAsync(factory.Services, "Other lesson",
+            QuestionType.TrueFalseNotGiven, 3, publish: true, mapAsDefault: false);
+        var fresh = Pair(owner.Id, "Initial practice", lessonId: lesson);
+        var existing = Pair(owner.Id, "Existing practice", lessonId: lesson);
+        var scheduled = ReviewItem.ScheduleParaphrase(owner.Id, existing,
+            ParaphraseReviewCalendar.DateAt(clock.GetUtcNow()).AddDays(-10));
+        scheduled.RecordReview(true, clock.GetUtcNow().AddDays(-5));
+        var withdrawn = Pair(owner.Id, "Withdrawn", lessonId: empty);
+        withdrawn.WithdrawExercise(owner.Id, clock.GetUtcNow());
+        var passage = await ContentTestData.SeedPublishedPassageAsync(factory.Services, owner.Id, "Archived link");
+        await using var db = BandUpTestEnvironment.CreateContext(database);
+        var archivedPassage = await db.Passages.SingleAsync(item => item.Id == passage.PassageId, Ct);
+        archivedPassage.Archive();
+        db.AddRange(fresh, existing, scheduled, withdrawn, Pair(owner.Id, "General"),
+            Pair(owner.Id, "Other lesson exercise", lessonId: otherLesson),
+            Pair(owner.Id, "Unapproved", lessonId: empty, approved: false),
+            Pair(owner.Id, "Archived question", passage.TrueFalseQuestionId, empty));
+        await db.SaveChangesAsync(Ct);
+        await db.Entry(scheduled).ReloadAsync(Ct);
+        var before = (scheduled.DueDate, scheduled.LeitnerBox, scheduled.StreakCorrect, scheduled.LastReviewedAt);
+
+        Assert.False((await LessonAsync(empty)).HasPracticeExercises);
+        var none = Read<TrainerSessionDto>(await StartAsync(client, owner, "LessonPractice", lessonId: empty,
+            expected: HttpStatusCode.OK));
+        Assert.Equal(TrainerSessionStatus.Empty, none.Status);
+        Assert.Null(none.Id);
+        Assert.Equal(empty, none.LessonId);
+        Assert.Empty(none.Exercises);
+        await StartAsync(client, owner, "LessonPractice", lessonId: Guid.NewGuid(), expected: HttpStatusCode.NotFound);
+        await StartAsync(client, owner, "LessonPractice", expected: HttpStatusCode.BadRequest);
+        await StartAsync(client, owner, "LessonPractice", lessonId: Guid.Empty, expected: HttpStatusCode.BadRequest);
+        await StartAsync(client, owner, "LessonPractice", Guid.NewGuid(), lessonId: lesson, expected: HttpStatusCode.BadRequest);
+        await StartAsync(client, owner, "ReadingMistakes", Guid.NewGuid(), lessonId: lesson, expected: HttpStatusCode.BadRequest);
+        await StartAsync(client, owner, "DueReviews", lessonId: lesson, expected: HttpStatusCode.BadRequest);
+        await StartAsync(client, owner, "GeneralPractice", lessonId: lesson, expected: HttpStatusCode.BadRequest);
+        await StartAsync(client, owner, "999", lessonId: lesson, expected: HttpStatusCode.BadRequest);
+
+        Assert.True((await LessonAsync(lesson)).HasPracticeExercises);
+        Assert.False(await db.Attempts.AnyAsync(attempt => attempt.UserId == owner.Id, Ct));
+        JsonElement raw = await StartAsync(client, owner, "LessonPractice", timeZone: "Pacific/Kiritimati", lessonId: lesson);
+        var session = Read<TrainerSessionDto>(raw);
+        Guid sessionId = session.Id!.Value;
+        Assert.Null(session.AttemptId);
+        Assert.Equal(lesson, session.LessonId);
+        Assert.True(JsonElement.DeepEquals(raw, await GetJsonAsync(client, owner, $"{Url}/{sessionId}")));
+        Assert.Equal(2, session.Exercises.Count);
+        var freshExercise = Assert.Single(session.Exercises, item => item.SourceSentence == fresh.SourceSentence);
+        var existingExercise = Assert.Single(session.Exercises, item => item.SourceSentence == existing.SourceSentence);
+        Assert.False(await db.ReviewItems.AnyAsync(item => item.ParaphrasePairId == fresh.Id, Ct));
+        var initial = await AnswerAsync(client, owner, sessionId, freshExercise.Id, Correct(freshExercise), "initial");
+        Assert.Equal(HttpStatusCode.OK, initial.Status);
+        Assert.Equal(new TrainerScheduleDto(true, ParaphraseReviewCalendar.DateAt(clock.GetUtcNow()).AddDays(2), 2, 1),
+            Read<SubmitTrainerAnswerDto>(initial.Body).Answer.Scheduling);
+        Assert.True(await db.ReviewItems.AnyAsync(item => item.UserId == owner.Id && item.ParaphrasePairId == fresh.Id, Ct));
+        var contextual = await AnswerAsync(client, owner, sessionId, existingExercise.Id, Wrong(existingExercise), "existing");
+        Assert.Equal(HttpStatusCode.OK, contextual.Status);
+        Assert.False(Read<SubmitTrainerAnswerDto>(contextual.Body).Answer.Scheduling.Applied);
+        await db.Entry(scheduled).ReloadAsync(Ct);
+        Assert.Equal(before, (scheduled.DueDate, scheduled.LeitnerBox, scheduled.StreakCorrect, scheduled.LastReviewedAt));
+        Assert.False((await LessonAsync(lesson)).IsCompleted);
+
+        var pending = Read<TrainerSessionDto>(await StartAsync(client, owner, "LessonPractice", lessonId: lesson));
+        Guid pendingId = pending.Id!.Value;
+        fresh.WithdrawExercise(owner.Id, clock.GetUtcNow());
+        await db.SaveChangesAsync(Ct);
+        Assert.True((await LessonAsync(lesson)).HasPracticeExercises);
+        await AssertUnavailableAsync(fresh.SourceSentence);
+
+        var lessonEntity = await db.Lessons.SingleAsync(item => item.Id == lesson, Ct);
+        lessonEntity.Archive();
+        await db.SaveChangesAsync(Ct);
+        await AssertUnavailableAsync(existing.SourceSentence);
+        await StartAsync(client, owner, "LessonPractice", lessonId: lesson, expected: HttpStatusCode.NotFound);
+        JsonElement general = await StartAsync(client, owner, "GeneralPractice");
+        Assert.False(general.TryGetProperty("lessonId", out _));
+        Assert.Equal("General", Assert.Single(Read<TrainerSessionDto>(general).Exercises).SourceSentence);
+
+        async Task<LessonDto> LessonAsync(Guid id) =>
+            Read<LessonDto>(await GetJsonAsync(client, owner, $"/api/lessons/{id}"));
+
+        async Task AssertUnavailableAsync(string source)
+        {
+            var original = Assert.Single(pending.Exercises, item => item.SourceSentence == source);
+            var recovered = Read<TrainerSessionDto>(await GetJsonAsync(client, owner, $"{Url}/{pendingId}"));
+            var unavailable = Assert.Single(recovered.Exercises, item => item.Id == original.Id);
+            Assert.Equal(TrainerExerciseStatus.Unavailable, unavailable.Status);
+            Assert.Empty(unavailable.Options);
+            var stale = await AnswerAsync(client, owner, pendingId, original.Id, Correct(original), "stale");
+            Assert.Equal(HttpStatusCode.Conflict, stale.Status);
+            Assert.Equal("TRAINER_EXERCISE_STALE", stale.Body.GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task Lesson_Practice_Offers_Unenrolled_Exercises_Beyond_The_First_Five()
+    {
+        TestClock clock = new();
+        string database = await environment.CreateIsolatedMigratedDatabaseAsync(Ct);
+        await using var factory = Factory(database, clock);
+        using HttpClient client = ContentTestData.CreateClient(factory);
+        var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "trainer-lesson-order");
+        Guid lesson = await ContentTestData.SeedLessonAsync(factory.Services, "Long lesson",
+            QuestionType.TrueFalseNotGiven, 1, publish: true, mapAsDefault: false);
+        ParaphrasePair[] pairs = [.. Enumerable.Range(1, 6)
+            .Select(number => Pair(owner.Id, $"Lesson exercise {number}", lessonId: lesson))];
+        await using var db = BandUpTestEnvironment.CreateContext(database);
+        db.ParaphrasePairs.AddRange(pairs);
+        await db.SaveChangesAsync(Ct);
+
+        var first = Read<TrainerSessionDto>(await StartAsync(client, owner, "LessonPractice", lessonId: lesson));
+        var ordered = pairs.OrderBy(pair => pair.Id).ToArray();
+        Assert.Equal(ordered.Take(5).Select(pair => pair.SourceSentence),
+            first.Exercises.Select(item => item.SourceSentence));
+        foreach (var exercise in first.Exercises)
+        {
+            var answer = await AnswerAsync(client, owner, first.Id!.Value, exercise.Id, Correct(exercise), $"initial-{exercise.Id}");
+            Assert.Equal(HttpStatusCode.OK, answer.Status);
+            Assert.True(Read<SubmitTrainerAnswerDto>(answer.Body).Answer.Scheduling.Applied);
+        }
+
+        var completed = Read<TrainerSessionDto>(await GetJsonAsync(client, owner, $"{Url}/{first.Id}"));
+        Assert.Equal(TrainerSessionStatus.Completed, completed.Status);
+        var next = Read<TrainerSessionDto>(await StartAsync(client, owner, "LessonPractice", lessonId: lesson));
+        Assert.Equal(ordered.Skip(5).Concat(ordered.Take(4)).Select(pair => pair.SourceSentence),
+            next.Exercises.Select(item => item.SourceSentence));
+        var newlyOffered = next.Exercises[0];
+        var enrolled = await AnswerAsync(client, owner, next.Id!.Value, newlyOffered.Id, Correct(newlyOffered), "sixth");
+        Assert.Equal(HttpStatusCode.OK, enrolled.Status);
+        Assert.True(Read<SubmitTrainerAnswerDto>(enrolled.Body).Answer.Scheduling.Applied);
+    }
 
     [Fact]
     public async Task Selection_Recovery_Ownership_And_Withdrawal_Keep_Reading_History_Intact()
@@ -398,9 +542,11 @@ public sealed class ParaphraseTrainerTests(BandUpTestEnvironment environment)
     private static Guid Wrong(TrainerExerciseDto item) => item.Options.First(option => option.Text != CorrectText).Id;
 
     private static async Task<JsonElement> StartAsync(HttpClient client, ContentTestData.TestUser user,
-        string mode, Guid? attemptId = null, string? timeZone = null, HttpStatusCode expected = HttpStatusCode.Created)
+        string mode, Guid? attemptId = null, string? timeZone = null, HttpStatusCode expected = HttpStatusCode.Created,
+        Guid? lessonId = null)
     {
-        using HttpRequestMessage request = ContentTestData.Send(HttpMethod.Post, Url, user, new { mode, attemptId, timeZone });
+        object input = lessonId.HasValue ? new { mode, attemptId, timeZone, lessonId } : new { mode, attemptId, timeZone };
+        using HttpRequestMessage request = ContentTestData.Send(HttpMethod.Post, Url, user, input);
         using HttpResponseMessage response = await client.SendAsync(request, Ct);
         Assert.Equal(expected, response.StatusCode);
         Assert.True(response.Headers.CacheControl!.NoStore);
