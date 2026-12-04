@@ -4,6 +4,9 @@ namespace BandUp.Domain.Content;
 
 public sealed class Question : Entity
 {
+    private readonly List<QuestionVocabulary> _vocabularyLinks = [];
+    public IReadOnlyCollection<QuestionVocabulary> VocabularyLinks => _vocabularyLinks.AsReadOnly();
+
     private Question()
     {
     }
@@ -30,6 +33,27 @@ public sealed class Question : Entity
     public string? UnspecifiedPart { get; private set; }
     public QuestionStatus Status { get; private set; } = QuestionStatus.Draft;
     public AnswerKey? AnswerKey { get; private set; }
+
+    public void SetVocabulary(IEnumerable<Guid> vocabularyIds)
+    {
+        EnsureDraft();
+        HashSet<Guid> requested = vocabularyIds.ToHashSet();
+        if (requested.Contains(Guid.Empty))
+        {
+            throw new DomainException("Vocabulary IDs must be valid.");
+        }
+        if (requested.SetEquals(_vocabularyLinks.Select(link => link.VocabularyId)))
+        {
+            return;
+        }
+        _vocabularyLinks.RemoveAll(link => !requested.Contains(link.VocabularyId));
+        HashSet<Guid> retained = _vocabularyLinks.Select(link => link.VocabularyId).ToHashSet();
+        foreach (Guid id in requested.Except(retained))
+        {
+            _vocabularyLinks.Add(new QuestionVocabulary(Id, id));
+        }
+        InvalidateAnswerKeyVerification();
+    }
 
     public void EditDraft(string prompt, int sortOrder)
     {
@@ -186,6 +210,7 @@ public sealed class Question : Entity
             copy.SetAnswerKey(answerKey.CorrectAnswer, answerKey.AcceptedVariants);
         }
 
+        copy.SetVocabulary(_vocabularyLinks.Select(link => link.VocabularyId));
         return copy;
     }
 

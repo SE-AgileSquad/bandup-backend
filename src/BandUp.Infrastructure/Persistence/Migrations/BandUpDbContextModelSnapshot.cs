@@ -434,6 +434,25 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Content.QuestionVocabulary", b =>
+                {
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<Guid>("VocabularyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vocabulary_id");
+
+                    b.HasKey("QuestionId", "VocabularyId")
+                        .HasName("pk_question_vocabulary");
+
+                    b.HasIndex("VocabularyId")
+                        .HasDatabaseName("ix_question_vocabulary_vocabulary_id");
+
+                    b.ToTable("question_vocabulary", "content");
+                });
+
             modelBuilder.Entity("BandUp.Domain.Exams.Attempt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1742,6 +1761,56 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                     b.ToTable("vocab_cards", "vocabulary");
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.VocabularyWord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContextSentence")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("context_sentence");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Paraphrase")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("paraphrase");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Word")
+                        .IsRequired()
+                        .HasColumnType("citext")
+                        .HasColumnName("word");
+
+                    b.HasKey("Id")
+                        .HasName("pk_words");
+
+                    b.HasIndex("Word")
+                        .IsUnique()
+                        .HasDatabaseName("ix_words_word");
+
+                    b.ToTable("words", "vocabulary", t =>
+                        {
+                            t.HasCheckConstraint("words_context_not_blank", "length(btrim(context_sentence)) > 0");
+
+                            t.HasCheckConstraint("words_paraphrase_not_blank", "length(btrim(paraphrase)) > 0");
+
+                            t.HasCheckConstraint("words_word_not_blank", "length(btrim(word::text)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("BandUp.Domain.Writing.WritingFeedback", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2054,6 +2123,23 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_questions_passages_passage_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Content.QuestionVocabulary", b =>
+                {
+                    b.HasOne("BandUp.Domain.Content.Question", null)
+                        .WithMany("VocabularyLinks")
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_question_vocabulary_questions_question_id");
+
+                    b.HasOne("BandUp.Domain.Vocabulary.VocabularyWord", null)
+                        .WithMany()
+                        .HasForeignKey("VocabularyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_question_vocabulary_words_vocabulary_id");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Exams.Attempt", b =>
@@ -2409,6 +2495,8 @@ namespace BandUp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("BandUp.Domain.Content.Question", b =>
                 {
                     b.Navigation("AnswerKey");
+
+                    b.Navigation("VocabularyLinks");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Exams.Attempt", b =>

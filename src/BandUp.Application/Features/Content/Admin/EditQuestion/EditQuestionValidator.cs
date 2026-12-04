@@ -7,6 +7,10 @@ public sealed class EditQuestionValidator : AbstractValidator<EditQuestionComman
     public EditQuestionValidator()
     {
         RuleFor(command => command.Input.Prompt).NotEmpty().OverridePropertyName("prompt");
+        RuleForEach(command => command.Input.VocabularyIds).NotEqual(Guid.Empty).OverridePropertyName("vocabularyIds");
+        RuleFor(command => command.Input.VocabularyIds)
+            .Must(ids => ids is null || ids.Distinct().Count() == ids.Length)
+            .WithMessage("Vocabulary IDs must not contain duplicates.").OverridePropertyName("vocabularyIds");
         RuleForEach(command => command.Input.AcceptedVariants).NotEmpty().OverridePropertyName("acceptedVariants");
     }
 }

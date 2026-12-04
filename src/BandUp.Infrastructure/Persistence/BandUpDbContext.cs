@@ -58,6 +58,8 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public DbSet<ParaphraseTrainerExercise> ParaphraseTrainerExercises => Set<ParaphraseTrainerExercise>();
 
     public DbSet<VocabCard> VocabCards => Set<VocabCard>();
+    public DbSet<VocabularyWord> VocabularyWords => Set<VocabularyWord>();
+    public DbSet<QuestionVocabulary> QuestionVocabulary => Set<QuestionVocabulary>();
 
     public DbSet<ReviewItem> ReviewItems => Set<ReviewItem>();
     public DbSet<ReviewEvent> ReviewEvents => Set<ReviewEvent>();
@@ -215,6 +217,9 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
         HashSet<Guid> changedKeyQuestions = ChangeTracker.Entries<AnswerKey>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
             .Select(entry => entry.Entity.QuestionId).ToHashSet();
+        changedKeyQuestions.UnionWith(ChangeTracker.Entries<QuestionVocabulary>()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Deleted)
+            .Select(entry => entry.Entity.QuestionId));
         HashSet<Guid> changedPassages = ChangeTracker.Entries<Question>()
             .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted
                 || changedKeyQuestions.Contains(entry.Entity.Id))
