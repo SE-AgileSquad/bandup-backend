@@ -102,10 +102,11 @@ detail along with the dashboard when the learner changes or signs out.
 
 ## Today's review and weekly count
 
-The dashboard route is available now. Until Vocabulary registers the live projection,
-`capabilities.reviewHistory` is false and the route returns `Unavailable` with
-`TRACKING_NOT_IMPLEMENTED`. Use the paginated Vocabulary queue for **Today's review**
-and **Due today**, and hide **Cards reviewed this week** until history is available.
+Vocabulary now registers the live projection. `capabilities.reviewHistory` is true in the
+normal deployment, and `GET /api/dashboard/reviews` returns real due counts and persisted
+completion counts. `Unavailable` / `TRACKING_NOT_IMPLEMENTED` remains the fallback if the
+Vocabulary projection is intentionally absent; in that state, use the paginated Vocabulary
+queue for **Today's review** and **Due today**, and hide **Cards reviewed this week**.
 The [ready](examples/reviews-ready.json), [empty](examples/reviews-empty.json), and
 [unavailable](examples/reviews-unavailable.json) fixtures let you build all three states now.
 
@@ -120,12 +121,20 @@ Vocabulary practice queue. Its `items[].id` is the same kind of ID as a dashboar
 When the widget is `Empty`, both counts are zero. When it's `Ready` with zero due, still show
 the weekly total and an empty due list. Retry an HTTP error on the reviews request independently.
 
-The live weekly count, saving an approved pair as a card, and idempotent review completion
-depend on the upcoming Vocabulary work. For joint acceptance after Vocabulary is connected,
-save the same approved pair twice and
-confirm it creates one card. Make it due, complete its review, then retry with the original
-`Idempotency-Key`. Refresh the queue and reviews widget. Verify that the due count dropped
-by one and the weekly count increased by one.
+For joint acceptance, save the same approved pair twice and confirm both responses identify
+one card and review. For a due card, complete its review, then retry with the original
+`Idempotency-Key` and identical outcome/timezone. Refresh the queue and reviews widget.
+Verify that dueCount dropped by one and reviewedThisWeek increased by one; the retry must
+not change either count or the schedule. Both correct and incorrect completions count.
+The header remains optional for existing callers; without it, a request is a new completion
+and must pass the normal due check. Use a fresh key for a genuine later review.
+
+Approved Reading paraphrase pairs now include a stable `id`. Show Save for those items even
+when the question has no evidenceSentence. Send `POST /api/vocabulary/cards` with
+`{"sourceParaphrasePairId":"…"}`. The backend checks approval and that the learner has a
+submitted attempt for that passage, then uses the approved expression, paraphrase and exact
+passage body; do not infer Save availability from evidenceSentence. See the
+[Vocabulary integration contract](../vocabulary-frontend-integration.md) for all save and retry cases.
 
 ## Active study time
 

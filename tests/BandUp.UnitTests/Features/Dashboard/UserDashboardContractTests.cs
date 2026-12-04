@@ -15,6 +15,7 @@ public sealed class UserDashboardContractTests
     [InlineData("lesson-incomplete", typeof(LessonDto))]
     [InlineData("lesson-completion", typeof(LessonCompletionDto))]
     [InlineData("reviews-ready", typeof(DashboardReviewsResponse))]
+    [InlineData("reviews-ready-history-only", typeof(DashboardReviewsResponse))]
     [InlineData("reviews-empty", typeof(DashboardReviewsResponse))]
     [InlineData("reviews-unavailable", typeof(DashboardReviewsResponse))]
     [InlineData("study-time", typeof(DashboardStudyTimeResponse))]
@@ -22,6 +23,7 @@ public sealed class UserDashboardContractTests
     [InlineData("reading-trend-empty", typeof(DashboardReadingTrendResponse))]
     [InlineData("reading-accuracy", typeof(DashboardReadingAccuracyResponse))]
     [InlineData("latest-reading", typeof(DashboardLatestReadingResponse))]
+    [InlineData("latest-reading-perfect", typeof(DashboardLatestReadingResponse))]
     [InlineData("latest-writing", typeof(DashboardLatestWritingResponse))]
     [InlineData("latest-writing-pending", typeof(DashboardLatestWritingResponse))]
     [InlineData("latest-writing-empty", typeof(DashboardLatestWritingResponse))]
@@ -79,7 +81,7 @@ public sealed class UserDashboardContractTests
         Assert.Equal(3, response.WritingCredits.Balance);
         Assert.Equal(DashboardExperienceState.NewLearner, response.ExperienceState);
         Assert.True(response.Capabilities.LessonProgressTracking);
-        Assert.False(response.Capabilities.ReviewHistory);
+        Assert.True(response.Capabilities.ReviewHistory);
         Assert.False(response.Capabilities.StudyTimeTracking);
         Assert.False(response.Capabilities.ParaphraseReviews);
     }

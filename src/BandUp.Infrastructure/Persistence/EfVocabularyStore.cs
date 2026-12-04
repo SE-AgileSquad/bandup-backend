@@ -3,11 +3,13 @@ using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.ListDueReviews;
 using BandUp.Domain.Content;
 using BandUp.Domain.Vocabulary;
+using BandUp.Domain.Exams;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace BandUp.Infrastructure.Persistence;
 
-public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStore
+public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStore, IVocabularyDashboardQueries
 {
     public async Task<VocabularyDashboardActivityDto> GetDashboardActivityAsync(
         Guid userId, DateOnly today, DateTimeOffset now, CancellationToken cancellationToken)
@@ -18,17 +20,40 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
         return new(hasCards, hasDue);
     }
 
-    public async Task<bool> LockCardCreationAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<bool> LockOwnerAsync(Guid userId, CancellationToken cancellationToken)
     {
-        // Serialize duplicate checks for one owner through the command transaction.
+        // All vocabulary writes for an owner share a transaction lock: duplicate saves and
+        // retries using the same key cannot race, even when they target different reviews.
         List<Guid> users = await context.Database.SqlQuery<Guid>(
             $"SELECT id FROM identity.users WHERE id = {userId} AND is_active FOR NO KEY UPDATE")
             .ToListAsync(cancellationToken);
         return users.Count == 1;
     }
 
-    public Task<bool> WordExistsAsync(Guid userId, string word, CancellationToken cancellationToken) =>
-        context.VocabCards.AnyAsync(card => card.UserId == userId && card.Word == word, cancellationToken);
+    public Task<OwnedVocabularyCard?> FindCardAsync(Guid userId, string word, CancellationToken cancellationToken) =>
+        (from card in context.VocabCards
+         join review in context.ReviewItems on new { card.UserId, Id = (Guid?)card.Id }
+             equals new { review.UserId, Id = review.VocabCardId }
+         where card.UserId == userId && card.Word == word && review.ItemType == ReviewItemType.Vocab
+         select new OwnedVocabularyCard(card, review)).SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<ApprovedVocabularySource?> GetApprovedSourceAsync(Guid userId, Guid pairId, CancellationToken cancellationToken)
+    {
+        // Hold approval stable until the card and its schedule commit. The ownership check
+        // below prevents source IDs from exposing explanations before the learner submits.
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT id FROM vocabulary.paraphrase_pairs WHERE id = {pairId} FOR SHARE", cancellationToken);
+        return await (
+            from pair in context.ParaphrasePairs.AsNoTracking()
+            join question in context.Questions.AsNoTracking() on pair.QuestionId equals question.Id
+            join passage in context.Passages.AsNoTracking() on question.PassageId equals passage.Id
+            where pair.Id == pairId && pair.Status == ParaphrasePairStatus.Approved
+                && question.Status == QuestionStatus.Published
+                && context.Attempts.Any(attempt => attempt.UserId == userId && attempt.PassageId == passage.Id
+                    && attempt.Status == AttemptStatus.Submitted)
+            select new ApprovedVocabularySource(question.Id, pair.SourceSentence, pair.EquivalentSentence, passage.Body))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public Task<bool> PublishedQuestionExistsAsync(Guid questionId, CancellationToken cancellationToken) =>
         (from question in context.Questions
@@ -55,7 +80,29 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
             && review.DueDate <= today && card.CreatedAt <= now
         orderby review.DueDate, review.Id
         select new DueVocabularyReviewDto(
-            review.Id, card.Id, card.Word, card.ContextSentence, review.DueDate, review.LeitnerBox);
+            review.Id, card.Id, card.Word, card.ContextSentence, review.DueDate, review.LeitnerBox, card.Paraphrase);
+
+    public async Task<VocabularyDashboardReviewsDto> GetReviewsAsync(Guid userId, DateOnly localToday,
+        DateTimeOffset weekStartUtc, DateTimeOffset cutoffUtc, int previewLimit, CancellationToken cancellationToken)
+    {
+        // Count and preview must observe the same database snapshot during concurrent reviews.
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken);
+        IQueryable<DueVocabularyReviewDto> due = DueReviews(userId, localToday, cutoffUtc);
+        int dueCount = await due.CountAsync(cancellationToken);
+        List<VocabularyDashboardReviewItemDto> preview = await due.Take(Math.Clamp(previewLimit, 0, 4))
+            .Select(item => new VocabularyDashboardReviewItemDto(item.Id, item.Word, item.Paraphrase, item.DueDate))
+            .ToListAsync(cancellationToken);
+        int reviewed = await context.ReviewEvents.AsNoTracking().CountAsync(completion => completion.UserId == userId
+            && completion.ReviewedAtUtc >= weekStartUtc && completion.ReviewedAtUtc <= cutoffUtc, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return new(dueCount, reviewed, preview);
+    }
+
+    public Task<ReviewEvent?> FindReviewEventAsync(Guid userId, string key, CancellationToken cancellationToken) =>
+        context.ReviewEvents.AsNoTracking().SingleOrDefaultAsync(completion => completion.UserId == userId
+            && completion.IdempotencyKey == key, cancellationToken);
+
+    public void AddReviewEvent(ReviewEvent reviewEvent) => context.ReviewEvents.Add(reviewEvent);
 
     public async Task<ReviewItem?> LoadReviewForUpdateAsync(
         Guid userId, Guid reviewId, CancellationToken cancellationToken)

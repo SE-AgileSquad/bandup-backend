@@ -43,6 +43,7 @@
           "relatedLessonId": null,
           "paraphrasePairs": [
             {
+              "id": "018fa525-5529-7770-8df2-b455acbf0ce9",
               "sourceSentence": "The committee postponed its decision until the following spring.",
               "equivalentSentence": "The committee delayed the decision until the next spring."
             }

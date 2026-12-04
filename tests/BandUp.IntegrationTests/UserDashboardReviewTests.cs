@@ -4,6 +4,7 @@ using BandUp.Application.Features.Vocabulary;
 using BandUp.Domain.Vocabulary;
 using BandUp.IntegrationTests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 
 namespace BandUp.IntegrationTests;
@@ -16,7 +17,7 @@ public sealed partial class UserDashboardTests
     public async Task Reviews_Without_Vocabulary_Projection_Are_Unavailable_And_Require_Authentication()
     {
         var owner = await SeedUserAsync();
-        await using var factory = Factory();
+        await using var factory = Factory(configure: services => services.RemoveAll<IVocabularyDashboardQueries>());
         using HttpClient client = Client(factory, owner);
         using HttpClient anonymous = factory.CreateClient();
 

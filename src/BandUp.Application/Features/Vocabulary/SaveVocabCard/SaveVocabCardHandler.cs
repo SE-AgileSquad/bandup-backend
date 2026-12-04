@@ -21,24 +21,38 @@ public sealed class SaveVocabCardHandler(IVocabularyStore store, ICurrentUser cu
             return Result<SavedVocabCardDto>.Failure(zone.Error!);
         }
 
-        if (!await store.LockCardCreationAsync(userId, cancellationToken))
+        if (!await store.LockOwnerAsync(userId, cancellationToken))
         {
             return Result<SavedVocabCardDto>.Failure(Error.Forbidden("An active account is required."));
         }
 
-        if (command.SourceQuestionId is { } questionId
+        ApprovedVocabularySource? source = null;
+        if (command.SourceParaphrasePairId is { } pairId)
+        {
+            source = await store.GetApprovedSourceAsync(userId, pairId, cancellationToken);
+            if (source is null || command.SourceQuestionId is { } suppliedQuestion && suppliedQuestion != source.QuestionId)
+            {
+                return Result<SavedVocabCardDto>.Failure(Error.NotFound("Approved reading source not found in your submitted results."));
+            }
+        }
+        if (source is null && command.SourceQuestionId is { } questionId
             && !await store.PublishedQuestionExistsAsync(questionId, cancellationToken))
         {
             return Result<SavedVocabCardDto>.Failure(Error.NotFound("Published source question not found."));
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        VocabCard card = VocabCard.Create(userId, command.Word, command.ContextSentence, now, command.SourceQuestionId);
-        if (await store.WordExistsAsync(userId, card.Word, cancellationToken))
+        string word = (source?.Word ?? command.Word!).Trim();
+        string? paraphrase = source?.Paraphrase ?? command.Paraphrase;
+        OwnedVocabularyCard? existing = await store.FindCardAsync(userId, word, cancellationToken);
+        if (existing is not null)
         {
-            return Result<SavedVocabCardDto>.Failure(Error.Conflict("This word is already in your vocabulary."));
+            existing.Card.EnrichParaphrase(paraphrase);
+            return Result<SavedVocabCardDto>.Success(new(existing.Card.Id, existing.Review.Id, existing.Review.DueDate));
         }
 
+        VocabCard card = VocabCard.Create(userId, word, source?.ContextSentence ?? command.ContextSentence!, now,
+            source?.QuestionId ?? command.SourceQuestionId, paraphrase);
         ReviewItem review = ReviewItem.ScheduleVocabulary(card, LearnerTimeZone.DateAt(now, zone.Value));
         store.Add(card, review);
         return Result<SavedVocabCardDto>.Success(new SavedVocabCardDto(card.Id, review.Id, review.DueDate));

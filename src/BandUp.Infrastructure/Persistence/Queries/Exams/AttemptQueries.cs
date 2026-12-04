@@ -80,6 +80,7 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
             .Select(pair => new
             {
                 QuestionId = pair.QuestionId!.Value,
+                pair.Id,
                 pair.SourceSentence,
                 pair.EquivalentSentence,
             })
@@ -90,7 +91,7 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
             .ToDictionary(
                 group => group.Key,
                 group => (IReadOnlyList<ParaphrasePairDto>)group
-                    .Select(row => new ParaphrasePairDto(row.SourceSentence, row.EquivalentSentence))
+                    .Select(row => new ParaphrasePairDto(row.SourceSentence, row.EquivalentSentence, row.Id))
                     .ToList());
     }
 

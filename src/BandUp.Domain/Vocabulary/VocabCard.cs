@@ -12,6 +12,7 @@ public sealed class VocabCard : Entity
     public Guid? SourceQuestionId { get; private set; }
     public string Word { get; private set; } = null!;
     public string ContextSentence { get; private set; } = null!;
+    public string? Paraphrase { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     public static VocabCard Create(
@@ -19,7 +20,8 @@ public sealed class VocabCard : Entity
         string word,
         string contextSentence,
         DateTimeOffset createdAt,
-        Guid? sourceQuestionId = null)
+        Guid? sourceQuestionId = null,
+        string? paraphrase = null)
     {
         if (userId == Guid.Empty || sourceQuestionId == Guid.Empty)
         {
@@ -37,7 +39,16 @@ public sealed class VocabCard : Entity
             SourceQuestionId = sourceQuestionId,
             Word = word.Trim(),
             ContextSentence = contextSentence,
+            Paraphrase = string.IsNullOrWhiteSpace(paraphrase) ? null : paraphrase.Trim(),
             CreatedAt = createdAt,
         };
+    }
+
+    public void EnrichParaphrase(string? paraphrase)
+    {
+        if (string.IsNullOrWhiteSpace(Paraphrase) && !string.IsNullOrWhiteSpace(paraphrase))
+        {
+            Paraphrase = paraphrase.Trim();
+        }
     }
 }

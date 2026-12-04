@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace BandUp.Application.Features.Vocabulary.ListDueReviews;
 
 public sealed record DueVocabularyReviewDto(
@@ -6,4 +8,5 @@ public sealed record DueVocabularyReviewDto(
     string Word,
     string ContextSentence,
     DateOnly DueDate,
-    int LeitnerBox);
+    int LeitnerBox,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Paraphrase = null);

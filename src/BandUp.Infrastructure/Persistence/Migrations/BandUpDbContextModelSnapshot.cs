@@ -1284,6 +1284,73 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.ReviewEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<bool>("IsCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_correct");
+
+                    b.Property<int>("LeitnerBox")
+                        .HasColumnType("integer")
+                        .HasColumnName("leitner_box");
+
+                    b.Property<Guid>("ReviewItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("review_item_id");
+
+                    b.Property<DateTimeOffset>("ReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at_utc");
+
+                    b.Property<int>("StreakCorrect")
+                        .HasColumnType("integer")
+                        .HasColumnName("streak_correct");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("time_zone_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_review_events");
+
+                    b.HasIndex("UserId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_review_events_user_id_idempotency_key")
+                        .HasFilter("idempotency_key IS NOT NULL");
+
+                    b.HasIndex("UserId", "ReviewItemId")
+                        .HasDatabaseName("ix_review_events_user_id_review_item_id");
+
+                    b.HasIndex("UserId", "ReviewedAtUtc")
+                        .HasDatabaseName("ix_review_events_user_id_reviewed_at_utc");
+
+                    b.ToTable("review_events", "vocabulary", t =>
+                        {
+                            t.HasCheckConstraint("review_events_box_check", "leitner_box BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("review_events_streak_check", "streak_correct >= 0");
+                        });
+                });
+
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ReviewItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1326,6 +1393,9 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_review_items");
 
+                    b.HasAlternateKey("UserId", "Id")
+                        .HasName("ak_review_items_user_id_id");
+
                     b.HasIndex("ParaphrasePairId")
                         .HasDatabaseName("ix_review_items_paraphrase_pair_id");
 
@@ -1367,6 +1437,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("Paraphrase")
+                        .HasColumnType("text")
+                        .HasColumnName("paraphrase");
+
                     b.Property<Guid?>("SourceQuestionId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_question_id");
@@ -1377,7 +1451,7 @@ namespace BandUp.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Word")
                         .IsRequired()
-                        .HasColumnType("text")
+                        .HasColumnType("citext")
                         .HasColumnName("word");
 
                     b.HasKey("Id")
@@ -1880,6 +1954,24 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasForeignKey("QuestionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_paraphrase_pairs_questions_question_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Vocabulary.ReviewEvent", b =>
+                {
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_review_events_users_user_id");
+
+                    b.HasOne("BandUp.Domain.Vocabulary.ReviewItem", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "ReviewItemId")
+                        .HasPrincipalKey("UserId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_review_events_review_items_user_id_review_item_id");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ReviewItem", b =>
