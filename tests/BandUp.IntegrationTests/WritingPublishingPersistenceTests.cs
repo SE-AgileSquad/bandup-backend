@@ -146,21 +146,21 @@ public sealed class WritingPublishingPersistenceTests(BandUpTestEnvironment envi
         var (owner, processing) = await Accept(factory);
         var old = Assert.IsType<WritingPublishReservation>(await Reserve(factory));
         Assert.Equal(processing, old.SubmissionId);
-        Assert.True(await Dispatch<ClaimWriting, bool>(factory, new(processing), Ct));
+        var processingClaim = await Dispatch<ClaimWriting, WritingProcessingClaim>(factory, new(processing), Ct);
         var baseline = await BusinessState(factory, owner);
         Assert.False(await Outcome(factory, old, confirmed: true));
         Assert.False(await Outcome(factory, old, confirmed: false));
         clock.Advance(TimeSpan.FromSeconds(30));
         Assert.Null(await Reserve(factory));
         Assert.Equal(baseline, await BusinessState(factory, owner));
-        Assert.True(await Dispatch<FailWriting, bool>(factory, new(processing), Ct));
+        Assert.True(await Dispatch<FailWriting, bool>(factory, new(processing, processingClaim.LeaseId), Ct));
         Assert.Null(await Reserve(factory));
 
         var (_, succeeded) = await Accept(factory);
-        Assert.True(await Dispatch<ClaimWriting, bool>(factory, new(succeeded), Ct));
+        var succeededClaim = await Dispatch<ClaimWriting, WritingProcessingClaim>(factory, new(succeeded), Ct);
         var criterion = new CriterionFeedback(6, "Explanation", [], [], ["Add detail."]);
         var feedback = new WritingFeedback(succeeded, "Summary", criterion, criterion, criterion, criterion);
-        Assert.True(await Dispatch<CompleteWriting, bool>(factory, new(succeeded, feedback), Ct));
+        Assert.True(await Dispatch<CompleteWriting, bool>(factory, new(succeeded, succeededClaim.LeaseId, feedback), Ct));
         Assert.Null(await Reserve(factory));
 
         var (_, queued) = await Accept(factory);

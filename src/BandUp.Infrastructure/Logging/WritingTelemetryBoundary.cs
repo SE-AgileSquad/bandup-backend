@@ -17,7 +17,8 @@ public static class WritingTelemetryBoundary
     public static bool HasPrivateTag(IReadOnlyDictionary<string, string> tags) =>
         tags.ContainsKey(BandUpLogProperties.PrivateWritingRequest) ||
         tags.ContainsKey(BandUpLogProperties.PrivateWritingPublication) ||
-        tags.ContainsKey(BandUpLogProperties.PrivateWritingExpiration);
+        tags.ContainsKey(BandUpLogProperties.PrivateWritingExpiration) ||
+        tags.ContainsKey(BandUpLogProperties.PrivateWritingEvaluation);
 
     public static bool IsWritingUrl(string? url)
     {

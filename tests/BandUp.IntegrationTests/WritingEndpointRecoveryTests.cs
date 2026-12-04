@@ -38,10 +38,10 @@ public sealed partial class WritingEndpointTests
         using (var settle = factory.Services.CreateScope())
         {
             var dispatcher = settle.ServiceProvider.GetRequiredService<IDispatcher>();
-            Assert.True((await dispatcher.SendAsync<ClaimWriting, bool>(new(id), CancellationToken.None)).Value);
+            var claim = (await dispatcher.SendAsync<ClaimWriting, WritingProcessingClaim>(new(id), CancellationToken.None)).Value;
             var criterion = new CriterionFeedback(7, "Explanation", [], [], ["Add an example."]);
             var feedback = new WritingFeedback(id, "Summary", criterion, criterion, criterion, criterion);
-            Assert.True((await dispatcher.SendAsync<CompleteWriting, bool>(new(id, feedback), CancellationToken.None)).Value);
+            Assert.True((await dispatcher.SendAsync<CompleteWriting, bool>(new(id, claim.LeaseId, feedback), CancellationToken.None)).Value);
         }
 
         probe.Armed = true;

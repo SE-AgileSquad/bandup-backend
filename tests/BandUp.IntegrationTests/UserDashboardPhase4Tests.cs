@@ -124,7 +124,9 @@ public sealed partial class UserDashboardTests
         clock.Advance(TimeSpan.FromSeconds(1));
         using var scope = setup.Services.CreateScope();
         var dispatch = scope.ServiceProvider.GetRequiredService<IDispatcher>();
-        Assert.True((await dispatch.SendAsync<ClaimWriting, bool>(new(success), Ct)).Value);
+        var firstClaimResult = await dispatch.SendAsync<ClaimWriting, WritingProcessingClaim>(new(success), Ct);
+        Assert.True(firstClaimResult.IsSuccess);
+        var firstClaim = firstClaimResult.Value;
         var firstProcessing = (await ReadingAsync<DashboardLatestWritingResponse>(
             writer, "latest-writing", example: "latest-writing-pending")).LatestWriting.Data!;
         Assert.Equal(WritingEvaluationStatus.Processing, firstProcessing.LatestSubmission.Status);
@@ -132,17 +134,19 @@ public sealed partial class UserDashboardTests
         clock.Advance(TimeSpan.FromSeconds(1));
         var feedback = new WritingFeedback(success, "Private feedback text",
             Criterion(6.5m), Criterion(6m), Criterion(7m), Criterion(6.5m));
-        Assert.True((await dispatch.SendAsync<CompleteWriting, bool>(new(success, feedback), Ct)).Value);
+        Assert.True((await dispatch.SendAsync<CompleteWriting, bool>(new(success, firstClaim.LeaseId, feedback), Ct)).Value);
         clock.Advance(TimeSpan.FromSeconds(1));
         Guid recent = await SubmitWritingAsync(writer, prompt.Id);
         var beforeClaim = clock.GetUtcNow();
         clock.Advance(TimeSpan.FromSeconds(1));
-        Assert.True((await dispatch.SendAsync<ClaimWriting, bool>(new(recent), Ct)).Value);
+        var recentClaimResult = await dispatch.SendAsync<ClaimWriting, WritingProcessingClaim>(new(recent), Ct);
+        Assert.True(recentClaimResult.IsSuccess);
+        var recentClaim = recentClaimResult.Value;
         var processing = (await ReadingAsync<DashboardLatestWritingResponse>(writer, "latest-writing")).LatestWriting.Data!;
         Assert.Equal(WritingEvaluationStatus.Processing, processing.LatestSubmission.Status);
         Assert.Equal(success, processing.LatestSuccessfulFeedback!.SubmissionId);
         clock.Advance(TimeSpan.FromSeconds(1));
-        Assert.True((await dispatch.SendAsync<FailWriting, bool>(new(recent), Ct)).Value);
+        Assert.True((await dispatch.SendAsync<FailWriting, bool>(new(recent, recentClaim.LeaseId), Ct)).Value);
         prompt.Archive(clock.GetUtcNow());
         await db.SaveChangesAsync(Ct);
 
