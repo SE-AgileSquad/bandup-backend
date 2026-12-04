@@ -1,12 +1,13 @@
 using BandUp.Domain.Content;
+using BandUp.Application.Features.Media.Admin;
 
 namespace BandUp.Application.Features.Content.Admin;
 
-public sealed record PassageInput(string Title, string Body, string SourceNote, string UsageBasis);
+public sealed record PassageInput(string Title, string Body, string SourceNote, string UsageBasis, int? DurationMinutes = null);
 
 public sealed record PassageSummary(
     Guid Id, string Title, PassageStatus Status, int Version, DateTimeOffset? PublishedAt,
-    int QuestionCount, DateTimeOffset? UpdatedAt);
+    int QuestionCount, DateTimeOffset? UpdatedAt, int DurationMinutes, PhotoDetails? Photo);
 
 public sealed record PassageDetails(
     Guid Id,
@@ -22,7 +23,8 @@ public sealed record PassageDetails(
     IReadOnlyList<QuestionDetails> Questions,
     DateTimeOffset? UpdatedAt,
     bool CanCreateRevision,
-    PassagePublicationReadiness PublishReadiness)
+    PassagePublicationReadiness PublishReadiness,
+    int DurationMinutes, PhotoDetails? Photo)
 {
     public bool IsReadOnly => Status != PassageStatus.Draft;
     public int WordCount => Body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
