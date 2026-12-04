@@ -35,7 +35,10 @@ public sealed class AdminActivityDurationTests(BandUpTestEnvironment environment
                 { Database = database }.ConnectionString;
             await using BandUpDbContext db = BandUpTestEnvironment.CreateContext(connection);
             string[] migrations = db.Database.GetMigrations().ToArray();
-            await db.GetService<IMigrator>().MigrateAsync(migrations[^2]);
+            int durationMigration = Array.FindIndex(migrations,
+                migration => migration.EndsWith("_AddPassageAndWritingDurationMinutes", StringComparison.Ordinal));
+            durationMigration.ShouldBeGreaterThan(0);
+            await db.GetService<IMigrator>().MigrateAsync(migrations[durationMigration - 1]);
             Guid userId = Guid.NewGuid();
             Guid passageId = Guid.NewGuid();
             Guid writingId = Guid.NewGuid();
