@@ -108,5 +108,5 @@ public sealed class EfAdminPassageStore(BandUpDbContext context) : IAdminPassage
             question.AnswerKey is { } key
                 ? new AnswerKeyDetails(key.CorrectAnswer, key.AcceptedVariants, key.VerifiedBy, key.VerifiedAt)
                 : null,
-            question.VocabularyLinks.Select(link => link.VocabularyId).Order().ToArray());
+            question.VocabularyLinks.Select(link => link.VocabularyId).Order().ToArray()) { LessonId = question.LessonId };
 }

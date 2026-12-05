@@ -4,7 +4,8 @@ using BandUp.Application.Common;
 namespace BandUp.Application.Features.Content.Admin.EditQuestion;
 
 public sealed class EditQuestionHandler(IAdminPassageStore store, ICurrentUser currentUser, TimeProvider clock,
-    BandUp.Application.Features.Vocabulary.Admin.IAdminVocabularyStore vocabularyStore)
+    BandUp.Application.Features.Vocabulary.Admin.IAdminVocabularyStore vocabularyStore,
+    BandUp.Application.Features.Learning.Admin.IAdminLessonStore lessonStore)
     : ICommandHandler<EditQuestionCommand, bool>
 {
     public async Task<Result<bool>> HandleAsync(EditQuestionCommand command, CancellationToken cancellationToken)
@@ -16,6 +17,11 @@ public sealed class EditQuestionHandler(IAdminPassageStore store, ICurrentUser c
         }
         Result<bool> mapped = await AdminQuestionVocabulary.ApplyAsync(draft.Value, command.Input.VocabularyIds,
             vocabularyStore, cancellationToken);
-        return mapped.IsFailure ? mapped : AdminQuestionContent.Apply(draft.Value, command.Input, currentUser, clock);
+        if (mapped.IsFailure)
+        {
+            return mapped;
+        }
+        var linked = await AdminQuestionLesson.ApplyAsync(draft.Value, command.Input.LessonId, lessonStore, cancellationToken);
+        return linked.IsFailure ? linked : AdminQuestionContent.Apply(draft.Value, command.Input, currentUser, clock);
     }
 }

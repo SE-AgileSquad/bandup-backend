@@ -17,13 +17,13 @@ public sealed class ReadingDemoSeederTests(BandUpTestEnvironment environment)
     public async Task Dry_Run_Leaves_No_Rows_And_Repeat_Import_Preserves_All_Draft_Records()
     {
         string connection = await CreateDemoDatabaseAsync();
-        Assert.Equal(11, (await ImportAsync(connection, dryRun: true)).NewRows);
+        Assert.Equal(9, (await ImportAsync(connection, dryRun: true)).NewRows);
         await using var db = BandUpTestEnvironment.CreateContext(connection);
         Assert.False(await db.Passages.AnyAsync(Ct));
         Assert.False(await db.Users.AnyAsync(user => user.Email == ReadingDemoSeeder.AuthorEmail, Ct));
 
         var result = await ImportAsync(connection);
-        Assert.Equal(new ReadingDemoSeedReport(1, 2, 1, 1, 1, 2, 11), result);
+        Assert.Equal(new ReadingDemoSeedReport(1, 2, 1, 1, 1, 0, 9), result);
         var passage = await db.Passages.Include(item => item.Questions).ThenInclude(item => item.AnswerKey).SingleAsync(Ct);
         var question = Assert.Single(passage.Questions, item => item.Type == QuestionType.SentenceCompletion);
         var notGiven = Assert.Single(passage.Questions, item => item.Type == QuestionType.TrueFalseNotGiven);
@@ -48,8 +48,8 @@ public sealed class ReadingDemoSeederTests(BandUpTestEnvironment environment)
         Assert.Equal(LessonStatus.Draft, lesson.Status);
         Assert.Null(lesson.PhotoId);
         Assert.Equal("Birds make nests.", Assert.Single(lesson.Examples).Paraphrase);
-        Assert.All(maps, map => Assert.Equal(lesson.Id, map.LessonId));
-        Assert.Single(maps, map => map.ErrorPattern == "IncorrectCompletion");
+        Assert.Empty(maps);
+        Assert.All(passage.Questions, item => Assert.Null(item.LessonId));
         Assert.Equal(question.Id, pair.QuestionId);
         Assert.Equal(lesson.Id, pair.LessonId);
         Assert.Equal(ParaphrasePairStatus.Draft, pair.Status);
@@ -78,7 +78,7 @@ public sealed class ReadingDemoSeederTests(BandUpTestEnvironment environment)
     }
 
     [Fact]
-    public async Task An_Occupied_Mapping_Is_Not_Replaced()
+    public async Task Retired_Global_Mappings_Are_Preserved_But_Do_Not_Affect_Import()
     {
         string connection = await CreateDemoDatabaseAsync();
         await using var db = BandUpTestEnvironment.CreateContext(connection);
@@ -89,11 +89,9 @@ public sealed class ReadingDemoSeederTests(BandUpTestEnvironment environment)
         db.AddRange(unrelated, LessonMap.Create(unrelated));
         await db.SaveChangesAsync(Ct);
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => ImportAsync(connection));
-        Assert.Contains("mapping SentenceCompletion", error.Message);
+        await ImportAsync(connection);
         Assert.Equal(unrelated.Id, await db.LessonMaps.Select(map => map.LessonId).SingleAsync(Ct));
-        Assert.False(await db.Passages.AnyAsync(Ct));
-        Assert.False(await db.Users.AnyAsync(user => user.Email == ReadingDemoSeeder.AuthorEmail, Ct));
+        Assert.True(await db.Passages.AnyAsync(Ct));
     }
 
     [Fact]
@@ -108,7 +106,7 @@ public sealed class ReadingDemoSeederTests(BandUpTestEnvironment environment)
                 RAISE EXCEPTION 'fixture commit failure' USING ERRCODE = '23514';
             END;
             $$;
-            CREATE CONSTRAINT TRIGGER reject_demo_seed AFTER INSERT ON learning.lesson_map
+            CREATE CONSTRAINT TRIGGER reject_demo_seed AFTER INSERT ON learning.lesson_examples
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.reject_demo_seed();
             """, Ct);
 

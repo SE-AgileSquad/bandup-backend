@@ -389,6 +389,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("explanation");
 
+                    b.Property<Guid?>("LessonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lesson_id");
+
                     b.Property<string>("MisleadingSentence")
                         .HasColumnType("text")
                         .HasColumnName("misleading_sentence");
@@ -422,6 +426,9 @@ namespace BandUp.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_questions");
+
+                    b.HasIndex("LessonId")
+                        .HasDatabaseName("ix_questions_lesson_id");
 
                     b.HasIndex("PassageId")
                         .HasDatabaseName("ix_questions_passage_id");
@@ -2134,6 +2141,12 @@ namespace BandUp.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("BandUp.Domain.Content.Question", b =>
                 {
+                    b.HasOne("BandUp.Domain.Learning.Lesson", null)
+                        .WithMany()
+                        .HasForeignKey("LessonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_questions_lessons_lesson_id");
+
                     b.HasOne("BandUp.Domain.Content.Passage", null)
                         .WithMany("Questions")
                         .HasForeignKey("PassageId")

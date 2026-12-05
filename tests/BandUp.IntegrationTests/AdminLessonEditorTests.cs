@@ -165,12 +165,14 @@ public sealed class AdminLessonEditorTests(BandUpTestEnvironment environment)
         using HttpClient client = await CreateClientAsync(factory, Role.Admin);
         string path = await CreateLessonAsync(client);
         Guid id = Guid.Parse(path.Split('/')[^1]);
-        string pattern = $"editor-test-{Guid.NewGuid():N}";
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
             BandUpDbContext db = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
             Lesson lesson = await db.Lessons.SingleAsync(item => item.Id == id);
-            db.LessonMaps.Add(LessonMap.Create(lesson, pattern));
+            var author = User.Create($"{Guid.NewGuid():N}@example.test", "Author", "hash", DateTimeOffset.UtcNow);
+            var passage = Passage.CreateDraft("Linked", "Text", "Source", "Original", author.Id);
+            passage.AddQuestion(QuestionType.TrueFalseNotGiven, "Question", 1).SetLesson(lesson.Id);
+            db.AddRange(author, passage);
             await db.SaveChangesAsync();
         }
 

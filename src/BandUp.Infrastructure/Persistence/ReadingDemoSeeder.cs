@@ -93,9 +93,6 @@ public static class ReadingDemoSeeder
             == pack.Lessons.Length, "duplicate lesson titles");
         Require(pack.ParaphraseExercises.Select(item => item.Ref).Distinct(StringComparer.Ordinal).Count()
             == pack.ParaphraseExercises.Length, "duplicate exercise references");
-        Require(pack.LessonMappings.DefaultMappings.All(item => item.ErrorPattern is null)
-            && pack.LessonMappings.PatternMappings.All(item => item.ErrorPattern is not null), "mapping groups");
-
         if ((await db.Database.GetPendingMigrationsAsync(ct)).Any())
         {
             throw new InvalidOperationException("The demonstration database must already have the current migrations.");
@@ -182,24 +179,6 @@ public static class ReadingDemoSeeder
             AddOrCheck(db.ParaphrasePairs, candidates, pair, source.Ref, SamePair);
         }
 
-        var mappings = pack.LessonMappings.DefaultMappings.Concat(pack.LessonMappings.PatternMappings).ToArray();
-        Require(mappings.Select(item => (item.QuestionType, item.ErrorPattern)).Distinct().Count() == mappings.Length,
-            "duplicate mapping keys");
-        foreach (var mapping in mappings)
-        {
-            var lesson = lessons[mapping.LessonRef];
-            string? pattern = mapping.ErrorPattern?.ToString();
-            Require(lesson.QuestionType == mapping.QuestionType && (mapping.ErrorPattern is not { } error
-                || LessonRecommendationPolicy.SupportsPattern(mapping.QuestionType, error)), "invalid lesson mapping");
-            var map = WithId(db, LessonMap.Create(lesson, pattern), $"mapping:{mapping.QuestionType}:{pattern}");
-            var candidates = await db.LessonMaps.Where(row => row.Id == map.Id ||
-                (row.QuestionType == map.QuestionType && row.ErrorPattern == pattern)).ToListAsync(ct);
-            // These rows are inactive until a reviewer publishes their target lessons.
-            AddOrCheck(db.LessonMaps, candidates, map, $"mapping {mapping.QuestionType}/{pattern}",
-                (current, expected) => current.QuestionType == expected.QuestionType
-                    && current.ErrorPattern == expected.ErrorPattern && current.LessonId == expected.LessonId);
-        }
-
         int added = db.ChangeTracker.Entries().Count(entry => entry.State == EntityState.Added);
         if (!dryRun)
         {
@@ -207,7 +186,7 @@ public static class ReadingDemoSeeder
             await transaction.CommitAsync(ct);
         }
         return new(pack.Passages.Length, questions.Count, lessons.Count, lessons.Values.Sum(lesson => lesson.Examples.Count),
-            pack.ParaphraseExercises.Length, mappings.Length, added);
+            pack.ParaphraseExercises.Length, 0, added);
     }
 
     private static Guid StableId(string key) =>
@@ -275,7 +254,7 @@ public static class ReadingDemoSeeder
     }
 
     private sealed record Pack(string SchemaVersion, string PackId, string ReviewStatus, PassageInput[] Passages,
-        LessonInput[] Lessons, ExerciseInput[] ParaphraseExercises, MappingInputs LessonMappings);
+        LessonInput[] Lessons, ExerciseInput[] ParaphraseExercises);
     private sealed record PassageInput(string Ref, string Title, string Body, string SourceNote, string UsageBasis,
         QuestionInput[] Questions);
     private sealed record QuestionInput(string Ref, QuestionType Type, string Prompt, int SortOrder, string CorrectAnswer,
@@ -286,6 +265,4 @@ public static class ReadingDemoSeeder
     private sealed record ExampleInput(int SortOrder, string EvidenceSentence, string Paraphrase);
     private sealed record ExerciseInput(string Ref, string SourceSentence, string EquivalentSentence, string DistractorOne,
         string DistractorTwo, string ExerciseExplanation, string? QuestionRef = null, string? LessonRef = null);
-    private sealed record MappingInputs(MappingInput[] DefaultMappings, MappingInput[] PatternMappings);
-    private sealed record MappingInput(QuestionType QuestionType, string LessonRef, ReadingErrorPattern? ErrorPattern = null);
 }

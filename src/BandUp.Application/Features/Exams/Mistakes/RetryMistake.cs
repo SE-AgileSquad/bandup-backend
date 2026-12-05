@@ -68,10 +68,10 @@ public sealed class RetryMistakeHandler(
         LessonRecommendationDto? recommendation = null;
         if (!retry.IsCorrect)
         {
-            IReadOnlyList<LessonDashboardMappingDto> mappings = await lessons.GetRecommendationMappingsAsync(
-                owner, now, [key.Scoring.Type], cancellationToken);
+            IReadOnlyList<LessonDashboardMappingDto> mappings = await lessons.GetQuestionRecommendationMappingsAsync(
+                owner, now, [command.QuestionId], cancellationToken);
             (lessonId, recommendation) = LessonRecommendationPolicy.ForMistake(
-                key.Scoring.Type, pattern, retry.RetriedAt, mappings);
+                key.Scoring.Type, pattern, retry.RetriedAt, mappings, command.QuestionId);
         }
 
         return Result<MistakeRetryResult>.Success(new(outcome, progress, lessonId, recommendation));
