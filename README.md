@@ -35,6 +35,7 @@ Tests live in `tests/`: unit, architecture, and integration (Testcontainers).
 | [docs/implementation-status.md](docs/implementation-status.md) | you want to know what is built and what is not |
 | [docs/auth-local-setup.md](docs/auth-local-setup.md) | you want the complete PowerShell/Docker/secrets/Swagger setup, with fake CAPTCHA |
 | [docs/auth-client-contract.md](docs/auth-client-contract.md) | you are integrating browser session refresh and logout |
+| [docs/profile-frontend-integration.md](docs/profile-frontend-integration.md) | you are integrating the Profile page, name editing and password changes |
 | [docs/auth-session-acceptance.md](docs/auth-session-acceptance.md) | you want the auth acceptance coverage and concurrency limits |
 | [docs/admin-users-api.md](docs/admin-users-api.md) | you are connecting the super-admin Users page |
 | [docs/admin-dashboard-api.md](docs/admin-dashboard-api.md) | you are connecting the Admin home counters |

@@ -53,6 +53,16 @@ public sealed class User : Entity
         LastLoginAt = at;
     }
 
+    public void ChangeDisplayName(string displayName)
+    {
+        string name = displayName?.Trim() ?? string.Empty;
+        if (name.Length is < 1 or > 60)
+        {
+            throw new DomainException("The full name must contain between 1 and 60 characters.");
+        }
+        DisplayName = name;
+    }
+
     public void ChangePassword(string passwordHash) => PasswordHash = passwordHash;
 
     /// <summary>
