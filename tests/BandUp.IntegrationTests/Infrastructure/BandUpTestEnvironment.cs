@@ -22,6 +22,7 @@ public sealed class BandUpTestEnvironment : IAsyncLifetime
         .WithDatabase(Database)
         .WithUsername(UserName)
         .WithPassword(Password)
+        .WithCommand("postgres", "-c", "max_connections=500")
         .Build();
 
     private readonly RedisContainer _redis = new RedisBuilder("redis:7-alpine")
@@ -150,7 +151,11 @@ public sealed class BandUpTestEnvironment : IAsyncLifetime
             await using var create = new NpgsqlCommand($"CREATE DATABASE {database}", admin);
             await create.ExecuteNonQueryAsync(cancellationToken);
         }
-        var connectionString = new NpgsqlConnectionStringBuilder(MigratedConnectionString) { Database = database }.ConnectionString;
+        var connectionString = new NpgsqlConnectionStringBuilder(MigratedConnectionString)
+        {
+            Database = database,
+            Pooling = false
+        }.ConnectionString;
         await using var context = CreateContext(connectionString);
         await context.Database.MigrateAsync(cancellationToken);
         return connectionString;
