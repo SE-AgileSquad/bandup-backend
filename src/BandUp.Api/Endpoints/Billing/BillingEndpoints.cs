@@ -40,7 +40,7 @@ public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options, I
             .Produces<PagedResult<CreditTransactionDto>>()
             .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
         if (options.Value.Provider == CreditPurchaseSettings.MockProvider &&
-            (environment.IsDevelopment() || environment.IsEnvironment("Testing")))
+            CreditPurchaseSettingsValidator.IsMockAllowed(environment, options.Value))
         {
             billing.MapPost("/mock/orders/{orderId:guid}/complete", CompleteMockAsync).WithName("Billing_CompleteMockPayment")
                 .Produces<PurchaseOrderDto>()

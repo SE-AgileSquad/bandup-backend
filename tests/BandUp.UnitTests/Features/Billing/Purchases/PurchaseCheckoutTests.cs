@@ -136,6 +136,19 @@ public sealed class PurchaseCheckoutTests
         new CreditPurchaseSettingsValidator(host).Validate(null, new CreditPurchaseSettings { Enabled = enabled }).Succeeded.ShouldBe(valid);
     }
 
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public void BILL_02_Mock_Requires_Explicit_Opt_In_Outside_Test_Hosts(string name)
+    {
+        IHostEnvironment host = Substitute.For<IHostEnvironment>();
+        host.EnvironmentName.Returns(name);
+        CreditPurchaseSettings settings = new() { Enabled = true, AllowMockInProduction = true };
+
+        new CreditPurchaseSettingsValidator(host).Validate(null, settings).Succeeded.ShouldBeTrue();
+        CreditPurchaseSettingsValidator.IsMockAllowed(host, settings).ShouldBeTrue();
+    }
+
     [Fact]
     public void BILL_02_Configuration_Rejects_Invalid_Lifetimes_Providers_Prices_Currencies_And_Duplicate_Ids()
     {

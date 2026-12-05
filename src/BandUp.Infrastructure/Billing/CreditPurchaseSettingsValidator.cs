@@ -14,9 +14,9 @@ public sealed class CreditPurchaseSettingsValidator(IHostEnvironment? environmen
     {
         if (!settings.Enabled) { return ValidateOptionsResult.Success; }
         List<string> errors = [];
-        if (!IsMockHost(environment))
+        if (!IsMockAllowed(environment, settings))
         {
-            errors.Add("CreditPurchases:Enabled with Mock is allowed only in Development or Testing.");
+            errors.Add("CreditPurchases:Enabled with Mock requires Development/Testing or the explicit AllowMockInProduction opt-in.");
         }
         if (!string.Equals(settings.Provider, CreditPurchaseSettings.MockProvider, StringComparison.Ordinal))
         {
@@ -53,4 +53,7 @@ public sealed class CreditPurchaseSettingsValidator(IHostEnvironment? environmen
 
     internal static bool IsMockHost(IHostEnvironment? environment) =>
         environment is not null && (environment.IsDevelopment() || environment.IsEnvironment("Testing"));
+
+    public static bool IsMockAllowed(IHostEnvironment? environment, CreditPurchaseSettings settings) =>
+        IsMockHost(environment) || settings.AllowMockInProduction;
 }

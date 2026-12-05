@@ -6,6 +6,19 @@ cd "$(dirname "$0")/../.."
 
 : "${API_IMAGE:?API_IMAGE is required}"
 : "${WORKER_IMAGE:?WORKER_IMAGE is required}"
+: "${Features__WritingSubmissionEnabled:?Features__WritingSubmissionEnabled is required}"
+: "${AI__AvalAI__BaseUrl:?AI__AvalAI__BaseUrl is required}"
+: "${AI__AvalAI__Model:?AI__AvalAI__Model is required}"
+: "${AI__AvalAI__MaxOutputTokens:?AI__AvalAI__MaxOutputTokens is required}"
+: "${AI__AvalAI__ApiKey:?AI__AvalAI__ApiKey is required}"
+: "${Writing__Processing__RequestTimeout:?Writing__Processing__RequestTimeout is required}"
+: "${Writing__Processing__LeaseDuration:?Writing__Processing__LeaseDuration is required}"
+: "${Writing__Processing__TotalDeadline:?Writing__Processing__TotalDeadline is required}"
+: "${CAPTCHA_PROVIDER:?CAPTCHA_PROVIDER is required}"
+: "${CAPTCHA_SITE_KEY:?CAPTCHA_SITE_KEY is required}"
+: "${CAPTCHA_SECRET_KEY:?CAPTCHA_SECRET_KEY is required}"
+: "${CreditPurchases__Enabled:?CreditPurchases__Enabled is required}"
+: "${CreditPurchases__AllowMockInProduction:?CreditPurchases__AllowMockInProduction is required}"
 
 ENV_FILE="${BANDUP_ENV_FILE:-/home/fpna/bandup/bandup-backend/infra/env/prod.env}"
 COMPOSE=(
@@ -17,6 +30,24 @@ COMPOSE=(
 
 previous_api="$(docker inspect --format '{{.Config.Image}}' bandup-prod-api-1 2>/dev/null || true)"
 previous_worker="$(docker inspect --format '{{.Config.Image}}' bandup-prod-worker-1 2>/dev/null || true)"
+
+"${COMPOSE[@]}" config --quiet
+"${COMPOSE[@]}" run --rm --no-deps -T --entrypoint sh worker -ec '
+    test "$Features__WritingSubmissionEnabled" = "true"
+    test -n "$AI__AvalAI__BaseUrl"
+    test -n "$AI__AvalAI__Model"
+    test -n "$AI__AvalAI__ApiKey"
+    test "$Writing__Processing__RequestTimeout" = "00:01:30"
+    test "$Writing__Processing__LeaseDuration" = "00:01:40"
+    test "$Writing__Processing__TotalDeadline" = "00:03:30"
+'
+"${COMPOSE[@]}" run --rm --no-deps -T --entrypoint sh api -ec '
+    test "$Captcha__Provider" = "Turnstile"
+    test -n "$Captcha__SiteKey"
+    test -n "$Captcha__SecretKey"
+    test "$CreditPurchases__Enabled" = "true"
+    test "$CreditPurchases__AllowMockInProduction" = "true"
+'
 
 rollback() {
   if [ -n "$previous_api" ] && [ -n "$previous_worker" ]; then

@@ -86,7 +86,7 @@ public sealed class MockPaymentGateway(
     }
 
     private bool Allowed() => options.Value.Enabled && options.Value.Provider == Provider &&
-        CreditPurchaseSettingsValidator.IsMockHost(environment);
+        CreditPurchaseSettingsValidator.IsMockAllowed(environment, options.Value);
 
     private static string Reference(Guid orderId) => $"mock_{orderId:N}";
 }
