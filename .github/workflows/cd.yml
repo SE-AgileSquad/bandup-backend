@@ -100,6 +100,18 @@ jobs:
           EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
           EMAIL_FROM_EMAIL: ${{ vars.EMAIL_FROM_EMAIL }}
           EMAIL_RESEND_API_KEY: ${{ secrets.EMAIL_RESEND_API_KEY }}
+          Features__WritingSubmissionEnabled: ${{ vars.WRITING_SUBMISSION_ENABLED }}
+          AI__AvalAI__BaseUrl: ${{ vars.AI_AVALAI_BASE_URL }}
+          AI__AvalAI__Model: ${{ vars.AI_AVALAI_MODEL }}
+          AI__AvalAI__MaxOutputTokens: ${{ vars.AI_AVALAI_MAX_OUTPUT_TOKENS }}
+          AI__AvalAI__ApiKey: ${{ secrets.AI_AVALAI_API_KEY }}
+          Writing__Processing__RequestTimeout: ${{ vars.WRITING_REQUEST_TIMEOUT }}
+          Writing__Processing__LeaseDuration: ${{ vars.WRITING_LEASE_DURATION }}
+          Writing__Processing__TotalDeadline: ${{ vars.WRITING_TOTAL_DEADLINE }}
+          CreditPurchases__Enabled: ${{ vars.BILLING_ENABLED }}
+          CreditPurchases__Provider: Mock
+          CreditPurchases__AllowMockInProduction: ${{ vars.BILLING_ALLOW_PRODUCTION_MOCK }}
+          CreditPurchases__OrderLifetimeMinutes: ${{ vars.BILLING_ORDER_LIFETIME_MINUTES }}
         run: |
           set -eu
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin

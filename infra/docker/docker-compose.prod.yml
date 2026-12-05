@@ -75,6 +75,25 @@ services:
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
+      CreditPurchases__Enabled: ${CreditPurchases__Enabled:-false}
+      CreditPurchases__Provider: ${CreditPurchases__Provider:-Mock}
+      CreditPurchases__AllowMockInProduction: ${CreditPurchases__AllowMockInProduction:-false}
+      CreditPurchases__OrderLifetimeMinutes: ${CreditPurchases__OrderLifetimeMinutes:-15}
+      CreditPurchases__Packages__0__Id: ${CreditPurchases__Packages__0__Id:-20000000-0000-0000-0000-000000000001}
+      CreditPurchases__Packages__0__Name: ${CreditPurchases__Packages__0__Name:-Starter}
+      CreditPurchases__Packages__0__Credits: ${CreditPurchases__Packages__0__Credits:-10}
+      CreditPurchases__Packages__0__AmountMinor: ${CreditPurchases__Packages__0__AmountMinor:-500}
+      CreditPurchases__Packages__0__Currency: ${CreditPurchases__Packages__0__Currency:-USD}
+      CreditPurchases__Packages__1__Id: ${CreditPurchases__Packages__1__Id:-20000000-0000-0000-0000-000000000002}
+      CreditPurchases__Packages__1__Name: ${CreditPurchases__Packages__1__Name:-Practice}
+      CreditPurchases__Packages__1__Credits: ${CreditPurchases__Packages__1__Credits:-25}
+      CreditPurchases__Packages__1__AmountMinor: ${CreditPurchases__Packages__1__AmountMinor:-1000}
+      CreditPurchases__Packages__1__Currency: ${CreditPurchases__Packages__1__Currency:-USD}
+      CreditPurchases__Packages__2__Id: ${CreditPurchases__Packages__2__Id:-20000000-0000-0000-0000-000000000003}
+      CreditPurchases__Packages__2__Name: ${CreditPurchases__Packages__2__Name:-Intensive}
+      CreditPurchases__Packages__2__Credits: ${CreditPurchases__Packages__2__Credits:-50}
+      CreditPurchases__Packages__2__AmountMinor: ${CreditPurchases__Packages__2__AmountMinor:-1800}
+      CreditPurchases__Packages__2__Currency: ${CreditPurchases__Packages__2__Currency:-USD}
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -107,6 +126,9 @@ services:
       AI__AvalAI__Model: ${AI__AvalAI__Model:-gpt-4.1-mini}
       AI__AvalAI__BaseUrl: ${AI__AvalAI__BaseUrl:-https://api.avalai.ir/v1}
       AI__AvalAI__MaxOutputTokens: ${AI__AvalAI__MaxOutputTokens:-2500}
+      Writing__Processing__RequestTimeout: ${Writing__Processing__RequestTimeout:-00:00:45}
+      Writing__Processing__LeaseDuration: ${Writing__Processing__LeaseDuration:-00:01:00}
+      Writing__Processing__TotalDeadline: ${Writing__Processing__TotalDeadline:-00:02:00}
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
