@@ -81,7 +81,6 @@ services:
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
       CreditPurchases__Enabled: ${CreditPurchases__Enabled:-false}
       CreditPurchases__Provider: ${CreditPurchases__Provider:-Mock}
-      CreditPurchases__AllowMockInProduction: ${CreditPurchases__AllowMockInProduction:-false}
       CreditPurchases__OrderLifetimeMinutes: ${CreditPurchases__OrderLifetimeMinutes:-15}
       CreditPurchases__Packages__0__Id: ${CreditPurchases__Packages__0__Id:-20000000-0000-0000-0000-000000000001}
       CreditPurchases__Packages__0__Name: ${CreditPurchases__Packages__0__Name:-Starter}

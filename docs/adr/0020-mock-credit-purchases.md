@@ -32,9 +32,10 @@ The following are development fixtures for the phase-2 catalog, not commercial p
 
 Phase 2 binds `CreditPurchases:Enabled`, `CreditPurchases:Provider`,
 `CreditPurchases:OrderLifetimeMinutes` and `CreditPurchases:Packages` through Infrastructure
-options. Purchases default to disabled; Mock may be enabled only in Development or an explicit
-test host. Neither selecting Mock in Production nor hiding its routes from Swagger is an
-acceptable production gate. No new API key is needed.
+options. Purchases default to disabled. This project uses Mock payments in every environment;
+`CreditPurchases:Enabled=true` enables the entire flow, including simulated completion.
+No environment-specific opt-in or payment API key is needed. See the
+[deployment guide](../billing/credit-purchases.md#hosted-demo-setup-production-or-staging).
 
 The Application `CreditPurchasePolicy` accepts a supplied lifetime of 1–60 minutes; the planned
 default is 15 minutes. It calculates the expiry from a caller-supplied UTC clock. Domain takes
@@ -125,7 +126,7 @@ an unknown order. List routes use the existing paginated response and limits.
 | `GET /api/billing/credits/transactions` | `page`, `pageSize` | `200 PagedResult<CreditTransactionDto>` |
 | `POST /api/billing/mock/orders/{orderId}/complete` | Explicit `outcome`: `Succeeded`, `Failed`, `Cancelled` | `200 PurchaseOrderDto` |
 
-The simulation route is mapped only in Development/explicit test hosts with Mock selected.
+The simulation route requires purchases enabled and Mock selected in any host environment.
 It must process through payment verification and the shared fulfillment path. Missing, null
 or undefined outcomes fail validation; omission must not default to success. A repeated
 identical completion returns the recorded state without granting credits again.
@@ -150,8 +151,8 @@ exactly `id`, `delta`, `reason`, `referenceId`, `createdAt`; an order reference 
 the existing authorized admin history. Credit responses use `Cache-Control: no-store`.
 
 The existing `CreditPurchases:Enabled` gate continues to control the whole billing group,
-including these reads. With the feature disabled, no billing routes are mapped. Mock remains
-limited to Development/Testing. This scope does not add a live provider, hosted checkout,
+including these reads. With the feature disabled, no billing routes are mapped.
+This scope does not add a live provider, hosted checkout,
 refund workflow, subscriptions or a new spending API.
 
 | Error code | HTTP |

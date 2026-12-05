@@ -10,12 +10,11 @@ using BandUp.Application.Features.Billing.Purchases.ListCreditTransactions;
 using BandUp.Application.Features.Billing.Purchases.ListCreditPackages;
 using BandUp.Application.Features.Billing.Purchases.ListPurchaseOrders;
 using BandUp.Infrastructure.Configuration;
-using BandUp.Infrastructure.Billing;
 using Microsoft.Extensions.Options;
 
 namespace BandUp.Api.Endpoints.Billing;
 
-public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options, IHostEnvironment environment) : IEndpointGroup
+public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options) : IEndpointGroup
 {
     public string Prefix => "billing";
     public bool RequiresDiagnostics => false;
@@ -40,14 +39,10 @@ public sealed class BillingEndpoints(IOptions<CreditPurchaseSettings> options, I
         billing.MapGet("/credits/transactions", ListCreditTransactionsAsync).WithName("Billing_CreditTransactions")
             .Produces<PagedResult<CreditTransactionDto>>()
             .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
-        if (options.Value.Provider == CreditPurchaseSettings.MockProvider &&
-            CreditPurchaseSettingsValidator.IsMockAllowed(environment, options.Value))
-        {
-            billing.MapPost("/mock/orders/{orderId:guid}/complete", CompleteMockAsync).WithName("Billing_CompleteMockPayment")
-                .Produces<PurchaseOrderDto>()
-                .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404)
-                .ProducesProblem(409).ProducesProblem(422).ProducesProblem(502);
-        }
+        billing.MapPost("/mock/orders/{orderId:guid}/complete", CompleteMockAsync).WithName("Billing_CompleteMockPayment")
+            .Produces<PurchaseOrderDto>()
+            .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404)
+            .ProducesProblem(409).ProducesProblem(422).ProducesProblem(502);
     }
 
     private static async Task<IResult> ListPackagesAsync(IDispatcher dispatcher, HttpContext http)
