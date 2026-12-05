@@ -4,7 +4,6 @@ using BandUp.Domain.Billing;
 using BandUp.Infrastructure.Configuration;
 using BandUp.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace BandUp.Infrastructure.Billing;
@@ -12,7 +11,7 @@ namespace BandUp.Infrastructure.Billing;
 /// <summary>No funds are moved. A deterministic reference survives retries and process restarts.</summary>
 public sealed class MockPaymentGateway(
     BandUpDbContext context, IOptions<CreditPurchaseSettings> options,
-    IHostEnvironment environment, TimeProvider timeProvider) : IPaymentGateway, IMockPaymentSimulator
+    TimeProvider timeProvider) : IPaymentGateway, IMockPaymentSimulator
 {
     private (Guid OrderId, string Reference, PurchasePaymentStatus Status)? _simulation;
 
@@ -85,8 +84,7 @@ public sealed class MockPaymentGateway(
         return Result.Success();
     }
 
-    private bool Allowed() => options.Value.Enabled && options.Value.Provider == Provider &&
-        CreditPurchaseSettingsValidator.IsMockAllowed(environment, options.Value);
+    private bool Allowed() => options.Value.Enabled && options.Value.Provider == Provider;
 
     private static string Reference(Guid orderId) => $"mock_{orderId:N}";
 }

@@ -21,9 +21,12 @@ public sealed partial class CreditPurchaseTests
     [Theory]
     [InlineData("Development")]
     [InlineData("Testing")]
+    [InlineData("Production")]
+    [InlineData("Staging")]
     public async Task BILL_05_Mock_Success_Persists_Exactly_One_Grant_And_Survives_A_Restart(string host)
     {
-        await using BandUpApiFactory factory = new(environment, host, Settings());
+        var settings = Settings();
+        await using BandUpApiFactory factory = new(environment, host, settings);
         Learner owner = await LearnerAsync(factory);
         using HttpClient client = owner.Client;
         var created = await CreateAsync(client, PackageId, Guid.NewGuid(), HttpStatusCode.Created);
@@ -35,7 +38,7 @@ public sealed partial class CreditPurchaseTests
         var me = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
         me.GetProperty("creditBalance").GetInt32().ShouldBe(13);
 
-        await using BandUpApiFactory restarted = Factory();
+        await using BandUpApiFactory restarted = new(environment, host, settings);
         using HttpClient retry = Client(restarted, owner.Cookie);
         (await CompleteAsync(retry, created.Order.Id, MockPaymentOutcome.Succeeded)).ShouldBe(completed);
         var detail = await retry.GetFromJsonAsync<PurchaseOrderDto>($"/api/billing/orders/{created.Order.Id}", JsonSerialization.Options);

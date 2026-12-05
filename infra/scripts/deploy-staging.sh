@@ -18,7 +18,6 @@ cd "$(dirname "$0")/../.."
 : "${CAPTCHA_SITE_KEY:?CAPTCHA_SITE_KEY is required}"
 : "${CAPTCHA_SECRET_KEY:?CAPTCHA_SECRET_KEY is required}"
 : "${CreditPurchases__Enabled:?CreditPurchases__Enabled is required}"
-: "${CreditPurchases__AllowMockInProduction:?CreditPurchases__AllowMockInProduction is required}"
 
 ENV_FILE="${BANDUP_ENV_FILE:-/home/fpna/bandup/bandup-backend/infra/env/prod.env}"
 COMPOSE=(
@@ -46,7 +45,6 @@ previous_worker="$(docker inspect --format '{{.Config.Image}}' bandup-prod-worke
     test -n "$Captcha__SiteKey"
     test -n "$Captcha__SecretKey"
     test "$CreditPurchases__Enabled" = "true"
-    test "$CreditPurchases__AllowMockInProduction" = "true"
 '
 
 rollback() {
