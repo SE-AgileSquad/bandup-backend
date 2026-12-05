@@ -10,6 +10,7 @@ using BandUp.Application.Features.Billing.Purchases.ListCreditTransactions;
 using BandUp.Application.Features.Billing.Purchases.ListCreditPackages;
 using BandUp.Application.Features.Billing.Purchases.ListPurchaseOrders;
 using BandUp.Infrastructure.Configuration;
+using BandUp.Infrastructure.Billing;
 using Microsoft.Extensions.Options;
 
 namespace BandUp.Api.Endpoints.Billing;
