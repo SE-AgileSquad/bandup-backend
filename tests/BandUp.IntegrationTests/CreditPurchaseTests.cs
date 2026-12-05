@@ -198,12 +198,15 @@ public sealed partial class CreditPurchaseTests(BandUpTestEnvironment environmen
     }
 
     [Theory]
-    [InlineData("Production")]
-    [InlineData("Development")]
-    public async Task BILL_02_Disabled_Purchases_Have_No_Http_Or_OpenApi_Surface(string host)
+    [InlineData("Production", false)]
+    [InlineData("Production", true)]
+    [InlineData("Development", false)]
+    [InlineData("Staging", true)]
+    public async Task BILL_02_Disabled_Purchases_Have_No_Http_Or_OpenApi_Surface(string host, bool allowMock)
     {
         var settings = Settings();
         settings["CreditPurchases:Enabled"] = "false";
+        settings["CreditPurchases:AllowMockInProduction"] = allowMock ? "true" : "false";
         await using BandUpApiFactory factory = new(environment, host, settings);
         using HttpClient client = factory.CreateClient();
         using var response = await client.GetAsync("/api/billing/packages");
@@ -319,6 +322,7 @@ public sealed partial class CreditPurchaseTests(BandUpTestEnvironment environmen
         {
             ["CreditPurchases:Enabled"] = "true",
             ["CreditPurchases:Provider"] = "Mock",
+            ["CreditPurchases:AllowMockInProduction"] = "false",
             ["CreditPurchases:OrderLifetimeMinutes"] = "15",
         };
         string[] names = ["Starter", "Practice", "Intensive"];

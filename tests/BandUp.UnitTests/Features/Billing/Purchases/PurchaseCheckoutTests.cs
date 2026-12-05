@@ -124,29 +124,31 @@ public sealed class PurchaseCheckoutTests
     }
 
     [Theory]
-    [InlineData("Production", true, false)]
-    [InlineData("Staging", true, false)]
-    [InlineData("Development", true, true)]
-    [InlineData("Testing", true, true)]
-    [InlineData("Production", false, true)]
-    public void BILL_02_Mock_Configuration_Is_Explicitly_Gated_By_Environment(string name, bool enabled, bool valid)
+    [InlineData("Production", true, false, false)]
+    [InlineData("Staging", true, false, false)]
+    [InlineData("Production", true, true, true)]
+    [InlineData("Staging", true, true, true)]
+    [InlineData("Development", true, false, true)]
+    [InlineData("Testing", true, false, true)]
+    [InlineData("Production", false, false, true)]
+    [InlineData("Production", false, true, true)]
+    public void BILL_02_Mock_Configuration_Is_Explicitly_Gated_By_Environment(
+        string name, bool enabled, bool allowMock, bool valid)
     {
         IHostEnvironment host = Substitute.For<IHostEnvironment>();
         host.EnvironmentName.Returns(name);
-        new CreditPurchaseSettingsValidator(host).Validate(null, new CreditPurchaseSettings { Enabled = enabled }).Succeeded.ShouldBe(valid);
+        new CreditPurchaseSettingsValidator(host).Validate(null,
+            new CreditPurchaseSettings { Enabled = enabled, AllowMockInProduction = allowMock }).Succeeded.ShouldBe(valid);
     }
 
-    [Theory]
-    [InlineData("Production")]
-    [InlineData("Staging")]
-    public void BILL_02_Mock_Requires_Explicit_Opt_In_Outside_Test_Hosts(string name)
+    [Fact]
+    public void BILL_02_Mock_Opt_In_Does_Not_Allow_An_Unsupported_Provider()
     {
         IHostEnvironment host = Substitute.For<IHostEnvironment>();
-        host.EnvironmentName.Returns(name);
-        CreditPurchaseSettings settings = new() { Enabled = true, AllowMockInProduction = true };
+        host.EnvironmentName.Returns("Production");
+        CreditPurchaseSettings settings = new() { Enabled = true, AllowMockInProduction = true, Provider = "Unknown" };
 
-        new CreditPurchaseSettingsValidator(host).Validate(null, settings).Succeeded.ShouldBeTrue();
-        CreditPurchaseSettingsValidator.IsMockAllowed(host, settings).ShouldBeTrue();
+        new CreditPurchaseSettingsValidator(host).Validate(null, settings).Failed.ShouldBeTrue();
     }
 
     [Fact]

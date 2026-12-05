@@ -16,8 +16,9 @@ dotnet run --project src/BandUp.Api --launch-profile http
 ```
 
 Development appsettings enables purchases with the three demo USD offers from ADR 0020.
-Base settings disable purchases. Enabled Mock is permitted only with the Development or
-Testing environment; enabling it in Production, Staging or another environment fails validation.
+Base settings disable purchases. Enabled Mock is permitted in Development/Testing by default.
+Production, Staging and other environments require the explicit `AllowMockInProduction=true`
+opt-in; without it, enabling purchases fails startup validation.
 Disabled purchases map no billing routes and expose no billing paths in OpenAPI.
 This includes the balance/history reads: the existing flag controls the whole billing group.
 
@@ -25,6 +26,7 @@ This includes the balance/history reads: the existing flag controls the whole bi
 |---|---|
 | `CreditPurchases:Enabled` | false; true in API Development settings |
 | `CreditPurchases:Provider` | `Mock`, exact spelling |
+| `CreditPurchases:AllowMockInProduction` | false; explicitly permits simulated payments outside Development/Testing |
 | `CreditPurchases:OrderLifetimeMinutes` | 15; valid range 1–60 |
 | `CreditPurchases:Packages:<index>:Id` | Stable, unique, non-empty GUID |
 | `...:Name` | Non-empty display name, up to 100 characters |
@@ -43,6 +45,51 @@ dotnet user-secrets set "CreditPurchases:OrderLifetimeMinutes" "20" --project sr
 
 The Worker does not need purchases enabled. Test hosts explicitly opt in; tests never use
 personal credentials. Development fixture prices are not commercial pricing.
+
+## Hosted demo setup (Production or Staging)
+
+This opt-in exposes simulated payment completion to signed-in active users for their own
+orders. Choosing `Succeeded` grants the configured credits without charging money. Use it
+for a hosted demo; a paid service needs a real payment adapter. Keep the host environment
+as Production/Staging and retain the existing authentication and CAPTCHA settings.
+
+The production Compose file already forwards these API settings, defaulting both flags to
+false. Set the following in the deployment environment or `infra/env/prod.env`:
+
+```dotenv
+CreditPurchases__Enabled=true
+CreditPurchases__Provider=Mock
+CreditPurchases__AllowMockInProduction=true
+CreditPurchases__OrderLifetimeMinutes=15
+```
+
+The existing GitHub Actions **staging environment** uses different variable names. Set these
+under Settings → Environments → staging → Environment variables:
+
+```dotenv
+BILLING_ENABLED=true
+BILLING_ALLOW_PRODUCTION_MOCK=true
+BILLING_ORDER_LIFETIME_MINUTES=15
+```
+
+The workflow maps them to the API settings above and fixes the provider to Mock. Its values
+override the server env file. The staging deployment script currently requires both billing
+flags to be true. The workflow deploys `development` to staging; it does not deploy `main`
+to production automatically.
+
+Compose supplies Starter (10 credits / USD 5), Practice (25 / USD 10) and Intensive (50 / USD 18)
+unless their `CreditPurchases__Packages__<index>__<field>` variables are overridden. A deployment
+outside Compose must configure its own packages; base appsettings has an empty catalog.
+
+Redeploy/recreate the API container after changing environment variables; restarting the
+existing container does not replace its environment. The deployment scripts already apply
+database migrations before rollout, including `AddCreditPurchaseOrders`. This flag needs no
+new migration or Worker setting.
+
+Use the authenticated flow below to verify packages, create an order and complete it twice.
+The balance must increase once by the package quantity and history must contain one
+`PurchaseGrant` for that order. `Enabled=false` removes the entire billing API even when
+`AllowMockInProduction=true`.
 
 ## Swagger flow
 
@@ -209,7 +256,8 @@ success button is enough to add credits in client state. Retry the same order/ou
 an uncertain response rather than creating another purchase. For a transaction with reason
 `PurchaseGrant`, its `referenceId` can open the owner-scoped order detail route.
 
-The mock completion call is a development/test interaction. This feature adds no live payment
+The mock completion call is a simulated demo/test interaction, including explicitly opted-in
+hosted demos. This feature adds no live payment
 service or new endpoint for spending credits. Signup grants, purchase fulfillment and admin
 adjustments use the shared credit service; writing billing integration remains separate.
 
@@ -241,7 +289,8 @@ choice in the current request's adapter, then verifies through the gateway inter
 evidence is constructed from the persisted order, with the simulated status bound to that
 exact order/reference. A separate scope cannot see an uncommitted choice. Ordinary verification
 without staging reports persisted status, initially Pending. This simulation is available only
-in Development/Testing with purchases enabled and Mock selected; it is not live payment proof.
+with purchases enabled and Mock selected, in Development/Testing or with the explicit
+`AllowMockInProduction` opt-in; it is not live payment proof.
 
 Save/commit failures roll back order insertion or the entire payment/credit/fulfillment update.
 The mock choice has no independent side effect to undo; retry it after fixing the database
