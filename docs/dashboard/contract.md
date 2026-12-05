@@ -395,7 +395,7 @@ Sign in and use the same IANA timeZone on Vocabulary requests and the dashboard 
 
 | Method and route | Input and result |
 |---|---|
-| POST /api/vocabulary/cards | Optional query timeZone. JSON body such as `{"word":"nest","contextSentence":"Birds build nests."}`. Saves a card and returns its reviewId and dueDate. |
+| POST /api/vocabulary/cards | Optional query timeZone. JSON body such as `{"vocabularyId":"<catalog-word-uuid>"}`. Select an existing word through GET /api/vocabulary/catalog (with optional search). Saves a personal card and returns its reviewId and dueDate. |
 | GET /api/vocabulary/reviews/due | Optional timeZone, page and pageSize. Use page=1 and pageSize=4 for a four-item preview. totalCount counts all due cards, including overdue ones. |
 | POST /api/vocabulary/reviews/{reviewId}/complete | Optional query timeZone. JSON body `{"isCorrect":true}`. An early review returns 409. |
 | GET /api/dashboard/summary | Optional timeZone. Check nextActions for ReviewVocabulary when a card is due and the action fits the existing priority. |

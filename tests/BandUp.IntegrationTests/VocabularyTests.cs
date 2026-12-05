@@ -43,7 +43,7 @@ public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
         using HttpResponseMessage anonymous = await anonymousClient.GetAsync("/api/vocabulary/reviews/due");
         anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         using HttpResponseMessage saved = await client.PostAsJsonAsync("/api/vocabulary/cards",
-            new { word = " nest ", contextSentence = "The birds build nests." });
+            new { vocabularyId = await CatalogTestData.SeedAsync(environment.MigratedConnectionString, "nest") });
         saved.StatusCode.ShouldBe(HttpStatusCode.Created, await saved.Content.ReadAsStringAsync());
         SavedVocabCardDto card = (await saved.Content.ReadFromJsonAsync<SavedVocabCardDto>())!;
         card.DueDate.ShouldBe(new DateOnly(2026, 11, 14));
@@ -94,6 +94,9 @@ public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
         question.SetExplanation("The birds build nests.", "The birds build nests.");
         question.SetAnswerKey("nests");
         question.VerifyAnswerKey(owner.Id, clock.GetUtcNow());
+        var vocabularyId = await CatalogTestData.SeedAsync(environment.MigratedConnectionString, "nest");
+        question.SetVocabulary([vocabularyId]);
+        question.VerifyAnswerKey(owner.Id, clock.GetUtcNow());
         published.Publish(clock.GetUtcNow());
         Passage draft = Passage.CreateDraft("Draft", "Draft body", "BandUp", "Original", owner.Id);
         Question draftQuestion = draft.AddQuestion(QuestionType.SentenceCompletion, "Draft ___.", 1);
@@ -101,6 +104,9 @@ public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
         {
             db.Users.Add(owner);
             db.Passages.AddRange(published, draft);
+            var attempt = BandUp.Domain.Exams.Attempt.Start(owner.Id, published.Id, clock.GetUtcNow().AddMinutes(-2), TimeSpan.FromMinutes(20));
+            attempt.Submit([], [new(question.Id, question.Type, "nests", [])], Guid.NewGuid().ToString(), clock.GetUtcNow().AddMinutes(-1));
+            db.Attempts.Add(attempt);
             await db.SaveChangesAsync();
         }
 
@@ -108,13 +114,13 @@ public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
         using HttpClient client = CreateClient(factory, owner);
         const string cardsPath = "/api/vocabulary/cards";
         using HttpResponseMessage draftSource = await client.PostAsJsonAsync(cardsPath,
-            new { word = "nest", contextSentence = published.Body, sourceQuestionId = draftQuestion.Id });
+            new { vocabularyId, sourceQuestionId = draftQuestion.Id });
         draftSource.StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-        object input = new { word = "nest", contextSentence = published.Body, sourceQuestionId = question.Id };
+        object input = new { vocabularyId, sourceQuestionId = question.Id };
         Task<HttpResponseMessage> first = client.PostAsJsonAsync(cardsPath, input);
         Task<HttpResponseMessage> second = client.PostAsJsonAsync(cardsPath,
-            new { word = "  NEST  ", contextSentence = published.Body, sourceQuestionId = question.Id });
+            new { vocabularyId, sourceQuestionId = question.Id });
         await Task.WhenAll(first, second);
         using HttpResponseMessage firstResult = await first;
         using HttpResponseMessage secondResult = await second;
@@ -155,8 +161,8 @@ public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
         var second = await SaveAsync("spring", "  ");
         Assert.Null(second.Meaning);
         using var duplicate = await client.PostAsJsonAsync(cards,
-            new { word = "nest", contextSentence = "A replacement context.", meaning = "replacement" }, ct);
-        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+            new { vocabularyId = first.VocabularyId, word = "forged", contextSentence = "forged", meaning = "forged" }, ct);
+        Assert.Equal(HttpStatusCode.Created, duplicate.StatusCode);
 
         using var pageOneResponse = await client.GetAsync(cards + "?pageSize=1", ct);
         Assert.True(pageOneResponse.Headers.CacheControl!.NoStore);
@@ -168,7 +174,7 @@ public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
         Assert.Equal(first.Id, listed.Id);
         Assert.Equal("nest", listed.Word);
         Assert.Equal("The birds build nests.", listed.ContextSentence);
-        Assert.Equal("a bird's home", listed.Meaning);
+        Assert.Equal("a bird's home", listed.Paraphrase);
         Assert.Equal(listed.Meaning, first.Meaning);
         Assert.Empty((await foreign.GetFromJsonAsync<PagedResult<VocabCardDto>>(cards, ct))!.Items);
         using var foreignDelete = await DeleteAsync(foreign, first.Id);
@@ -221,7 +227,7 @@ public sealed partial class VocabularyTests(BandUpTestEnvironment environment)
         async Task<SavedVocabCardDto> SaveAsync(string word, string meaning)
         {
             using var response = await client.PostAsJsonAsync(cards,
-                new { word, contextSentence = "The birds build nests.", meaning }, ct);
+                new { vocabularyId = await CatalogTestData.SeedAsync(environment.MigratedConnectionString, word, meaning) }, ct);
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<SavedVocabCardDto>(ct))!;
         }

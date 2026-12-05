@@ -17,6 +17,7 @@ using BandUp.Infrastructure;
 using BandUp.Infrastructure.Persistence;
 using BandUp.IntegrationTests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 
 namespace BandUp.IntegrationTests;
 
@@ -135,8 +136,13 @@ public sealed class ReadingLearningJourneyTests(BandUpTestEnvironment environmen
         Assert.Single(contextual.Exercises, exercise => exercise.SourceSentence == fixture.LessonSource);
         var contextualAnswer = await AnswerAsync(client, owner, contextual, direct, correct: false, "original-error");
         Assert.Equal(new TrainerScheduleDto(true, practiceDate.AddDays(1), 1, 0), contextualAnswer.Scheduling);
+        Guid vocabularyId = await CatalogTestData.SeedAsync(connection, "nest", "A bird's home", Evidence);
+        await using (var vocabularyDb = BandUpTestEnvironment.CreateContext(connection))
+        {
+            await vocabularyDb.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO content.question_vocabulary (question_id, vocabulary_id) VALUES ({fixture.CompletionId}, {vocabularyId})");
+        }
         var card = Read<SavedVocabCardDto>(await SendAsync(client, owner, HttpMethod.Post, Cards, HttpStatusCode.Created,
-            new { word = "nest", contextSentence = Evidence, sourceQuestionId = fixture.CompletionId, meaning = "A bird's home" }));
+            new { vocabularyId, sourceQuestionId = fixture.CompletionId }));
         Assert.Equal(practiceDate.AddDays(1), card.DueDate);
 
         // A new HTTP client and login recover durable feature state without the original cookies.

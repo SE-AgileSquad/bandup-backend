@@ -39,40 +39,6 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
         return users.Count == 1;
     }
 
-    public Task<OwnedVocabularyCard?> FindCardAsync(Guid userId, string word, CancellationToken cancellationToken) =>
-        (from card in context.VocabCards
-         join review in context.ReviewItems.Where(item => item.ItemType == ReviewItemType.Vocab)
-             on new { card.UserId, Id = (Guid?)card.Id }
-             equals new { review.UserId, Id = review.VocabCardId } into reviews
-         from review in reviews.DefaultIfEmpty()
-         where card.UserId == userId && card.Word == word
-         select new OwnedVocabularyCard(card, review)).SingleOrDefaultAsync(cancellationToken);
-
-    public async Task<ApprovedVocabularySource?> GetApprovedSourceAsync(Guid userId, Guid pairId, CancellationToken cancellationToken)
-    {
-        // Hold approval stable until the card and its schedule commit. The ownership check
-        // below prevents source IDs from exposing explanations before the learner submits.
-        await context.Database.ExecuteSqlInterpolatedAsync(
-            $"SELECT id FROM vocabulary.paraphrase_pairs WHERE id = {pairId} FOR SHARE", cancellationToken);
-        return await (
-            from pair in context.ParaphrasePairs.AsNoTracking()
-            join question in context.Questions.AsNoTracking() on pair.QuestionId equals question.Id
-            join passage in context.Passages.AsNoTracking() on question.PassageId equals passage.Id
-            where pair.Id == pairId && pair.Status == ParaphrasePairStatus.Approved
-                && question.Status == QuestionStatus.Published
-                && context.Attempts.Any(attempt => attempt.UserId == userId && attempt.PassageId == passage.Id
-                    && attempt.Status == AttemptStatus.Submitted)
-            select new ApprovedVocabularySource(question.Id, pair.SourceSentence, pair.EquivalentSentence, passage.Body))
-            .SingleOrDefaultAsync(cancellationToken);
-    }
-
-    public Task<bool> PublishedQuestionExistsAsync(Guid questionId, CancellationToken cancellationToken) =>
-        (from question in context.Questions
-         join passage in context.Passages on question.PassageId equals passage.Id
-         where question.Id == questionId && question.Status == QuestionStatus.Published
-             && passage.Status == PassageStatus.Published
-         select question.Id).AnyAsync(cancellationToken);
-
     public void AddCard(VocabCard card) => context.VocabCards.Add(card);
 
     public void AddReview(ReviewItem review) => context.ReviewItems.Add(review);
@@ -82,11 +48,23 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
     {
         await using var snapshot = await context.Database.BeginTransactionAsync(
             IsolationLevel.RepeatableRead, cancellationToken);
-        var result = await EfStoreOperations.ReadPageAsync(context.VocabCards.AsNoTracking()
-            .Where(card => card.UserId == userId)
-            .OrderByDescending(card => card.CreatedAt).ThenByDescending(card => card.Id)
-            .Select(card => new VocabCardDto(card.Id, card.Word, card.ContextSentence, card.SourceQuestionId,
-                card.Meaning, card.CreatedAt, card.Paraphrase)), page, cancellationToken);
+        var query = from card in context.VocabCards.AsNoTracking()
+                    join review in context.ReviewItems.AsNoTracking() on new { card.UserId, Id = (Guid?)card.Id }
+                        equals new { review.UserId, Id = review.VocabCardId } into schedules
+                    from review in schedules.DefaultIfEmpty()
+                    where card.UserId == userId
+                    orderby card.CreatedAt descending, card.Id descending
+                    select new VocabCardDto(card.Id,
+                        card.CatalogWord != null ? card.CatalogWord.Word : card.Word,
+                        card.CatalogWord != null ? card.CatalogWord.ContextSentence : card.ContextSentence,
+                        card.SourceQuestionId, card.Meaning, card.CreatedAt,
+                        card.CatalogWord != null ? card.CatalogWord.Paraphrase : card.Paraphrase)
+                    {
+                        VocabularyId = card.VocabularyId, ReviewId = review != null ? review.Id : null,
+                        DueDate = review != null ? review.DueDate : null, LeitnerBox = review != null ? review.LeitnerBox : null,
+                        StreakCorrect = review != null ? review.StreakCorrect : null,
+                    };
+        var result = await EfStoreOperations.ReadPageAsync(query, page, cancellationToken);
         await snapshot.CommitAsync(cancellationToken);
         return result;
     }
@@ -114,7 +92,10 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
             && review.DueDate <= today && card.CreatedAt <= now
         orderby review.DueDate, review.Id
         select new DueVocabularyReviewDto(
-            review.Id, card.Id, card.Word, card.ContextSentence, review.DueDate, review.LeitnerBox, card.Paraphrase);
+            review.Id, card.Id, card.CatalogWord != null ? card.CatalogWord.Word : card.Word,
+            card.CatalogWord != null ? card.CatalogWord.ContextSentence : card.ContextSentence,
+            review.DueDate, review.LeitnerBox, card.CatalogWord != null ? card.CatalogWord.Paraphrase : card.Paraphrase)
+        { VocabularyId = card.VocabularyId };
 
     public async Task<VocabularyDashboardReviewsDto> GetReviewsAsync(Guid userId, DateOnly localToday,
         DateTimeOffset weekStartUtc, DateTimeOffset cutoffUtc, int previewLimit, CancellationToken cancellationToken)

@@ -8,4 +8,4 @@ public sealed record CreateQuestionCommand(Guid PassageId, QuestionInput Input) 
 public sealed record QuestionInput(
     QuestionType? Type, string Prompt, int SortOrder, string? CorrectAnswer = null,
     string[]? AcceptedVariants = null, string? Explanation = null, string? EvidenceSentence = null,
-    string? MisleadingSentence = null, string? UnspecifiedPart = null, bool IsVerified = false) : IQuestionContentInput;
+    string? MisleadingSentence = null, string? UnspecifiedPart = null, bool IsVerified = false, Guid[]? VocabularyIds = null) : IQuestionContentInput;

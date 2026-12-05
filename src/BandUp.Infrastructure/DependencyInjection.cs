@@ -212,10 +212,12 @@ public static class DependencyInjection
 
         services.AddScoped<IUserRepository, EfUserRepository>();
         services.AddScoped<IVocabularyStore, EfVocabularyStore>();
+        services.AddScoped<IUserVocabularyStore, EfUserVocabularyStore>();
         services.AddScoped<IVocabularyDashboardQueries, EfVocabularyStore>();
         services.AddScoped<IAdminParaphraseExerciseStore, EfAdminParaphraseExerciseStore>();
         services.AddScoped<IParaphraseTrainerStore, EfParaphraseTrainerStore>();
         services.AddScoped<IAdminPassageStore, EfAdminPassageStore>();
+        services.AddScoped<BandUp.Application.Features.Vocabulary.Admin.IAdminVocabularyStore, EfAdminVocabularyStore>();
         services.AddScoped<IAdminLessonStore, EfAdminLessonStore>();
         services.AddScoped<IAdminLessonMappingStore, EfAdminLessonMappingStore>();
         services.AddScoped<IAdminWritingPromptStore, EfAdminWritingPromptStore>();

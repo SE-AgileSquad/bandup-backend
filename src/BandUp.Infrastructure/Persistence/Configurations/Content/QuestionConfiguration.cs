@@ -13,6 +13,11 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.HasKey(question => question.Id);
         builder.Property(question => question.Id).ValueGeneratedNever();
 
+        builder.HasMany(question => question.VocabularyLinks).WithOne()
+            .HasForeignKey(link => link.QuestionId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(question => question.VocabularyLinks).HasField("_vocabularyLinks")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.Property(question => question.Prompt).IsRequired();
         builder.Property(question => question.Type).HasConversion<string>();
         builder.Property(question => question.Status).HasConversion<string>();

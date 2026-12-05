@@ -16,6 +16,7 @@ public interface IQuestionContentInput
     string? MisleadingSentence { get; }
     string? UnspecifiedPart { get; }
     bool IsVerified { get; }
+    Guid[]? VocabularyIds { get; }
 }
 
 internal static class AdminQuestionContent

@@ -37,9 +37,9 @@ public sealed partial class UserDashboardTests
         using var otherClient = Client(factory, other);
         client.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
 
-        using var legacy = await client.PostAsJsonAsync(VocabularyCards, new { word = "legacy", contextSentence = "A card." }, Ct);
+        using var legacy = await client.PostAsJsonAsync(VocabularyCards, new { vocabularyId = await CatalogTestData.SeedAsync(_connectionString, "legacy", context: "A card.") }, Ct);
         using var local = await client.PostAsJsonAsync(VocabularyCards + TehranQuery,
-            new { word = "local", contextSentence = "Another card." }, Ct);
+            new { vocabularyId = await CatalogTestData.SeedAsync(_connectionString, "local", context: "Another card.") }, Ct);
         Assert.Equal(HttpStatusCode.Created, legacy.StatusCode);
         Assert.Equal(HttpStatusCode.Created, local.StatusCode);
         var legacyCard = (await legacy.Content.ReadFromJsonAsync<SavedVocabCardDto>(Ct))!;
@@ -77,7 +77,7 @@ public sealed partial class UserDashboardTests
         client.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         const string invalid = "?timeZone=Invalid%2FZone";
         const string duplicate = "?timeZone=UTC&timeZone=UTC";
-        object body = new { word = "word", contextSentence = "A card." };
+        object body = new { vocabularyId = await CatalogTestData.SeedAsync(_connectionString, "word", context: "A card.") };
         using var invalidSave = await client.PostAsJsonAsync(VocabularyCards + invalid, body, Ct);
         using var emptyList = await client.GetAsync(VocabularyDue + "?timeZone=", Ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalidSave.StatusCode);

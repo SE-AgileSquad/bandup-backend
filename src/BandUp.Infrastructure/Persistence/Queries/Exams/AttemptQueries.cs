@@ -73,6 +73,22 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
             .Select(passage => new AttemptResultPassage(passage.Title, passage.Body, passage.Version))
             .SingleAsync(cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<BandUp.Application.Features.Vocabulary.CatalogVocabularyDto>>> GetQuestionVocabularyAsync(
+        Guid userId, IReadOnlyCollection<Guid> questionIds, CancellationToken cancellationToken)
+    {
+        var rows = await (from link in context.QuestionVocabulary.AsNoTracking()
+                          join word in context.VocabularyWords.AsNoTracking() on link.VocabularyId equals word.Id
+                          where questionIds.Contains(link.QuestionId)
+                          orderby word.Word, word.Id
+                          select new { link.QuestionId, Item = new BandUp.Application.Features.Vocabulary.CatalogVocabularyDto(
+                              word.Id, word.Word, word.Paraphrase, word.ContextSentence, word.IsActive,
+                              context.VocabCards.Any(card => card.UserId == userId && card.VocabularyId == word.Id),
+                              context.VocabCards.Where(card => card.UserId == userId && card.VocabularyId == word.Id)
+                                  .Select(card => (Guid?)card.Id).SingleOrDefault()) }).ToListAsync(cancellationToken);
+        return rows.GroupBy(row => row.QuestionId).ToDictionary(group => group.Key,
+            group => (IReadOnlyList<BandUp.Application.Features.Vocabulary.CatalogVocabularyDto>)group.Select(row => row.Item).ToArray());
+    }
+
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ParaphrasePairDto>>> GetApprovedParaphrasePairsAsync(
         IReadOnlyCollection<Guid> questionIds,
         CancellationToken cancellationToken)

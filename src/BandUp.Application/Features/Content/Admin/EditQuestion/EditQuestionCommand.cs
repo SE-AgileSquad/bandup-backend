@@ -7,4 +7,4 @@ public sealed record EditQuestionCommand(Guid PassageId, Guid QuestionId, Questi
 public sealed record QuestionEditInput(
     string Prompt, int SortOrder, string? CorrectAnswer = null, string[]? AcceptedVariants = null,
     string? Explanation = null, string? EvidenceSentence = null, string? MisleadingSentence = null,
-    string? UnspecifiedPart = null, bool IsVerified = false) : IQuestionContentInput;
+    string? UnspecifiedPart = null, bool IsVerified = false, Guid[]? VocabularyIds = null) : IQuestionContentInput;

@@ -16,6 +16,7 @@ public sealed class EfAdminPassageStore(BandUpDbContext context) : IAdminPassage
         return await context.Passages
             .Include(passage => passage.Questions)
             .ThenInclude(question => question.AnswerKey)
+            .Include(passage => passage.Questions).ThenInclude(question => question.VocabularyLinks)
             .SingleOrDefaultAsync(passage => passage.Id == id, cancellationToken);
     }
 
@@ -75,6 +76,7 @@ public sealed class EfAdminPassageStore(BandUpDbContext context) : IAdminPassage
         Passage? passage = await context.Passages.AsNoTracking()
             .Include(item => item.Questions)
             .ThenInclude(question => question.AnswerKey)
+            .Include(passage => passage.Questions).ThenInclude(question => question.VocabularyLinks)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         return passage is null ? null : new PassageDetails(
@@ -94,6 +96,7 @@ public sealed class EfAdminPassageStore(BandUpDbContext context) : IAdminPassage
     {
         Question? question = await context.Questions.AsNoTracking()
             .Include(item => item.AnswerKey)
+            .Include(item => item.VocabularyLinks)
             .SingleOrDefaultAsync(item => item.PassageId == passageId && item.Id == questionId, cancellationToken);
 
         return question is null ? null : ToDetails(question);
@@ -104,5 +107,6 @@ public sealed class EfAdminPassageStore(BandUpDbContext context) : IAdminPassage
             question.Explanation, question.EvidenceSentence, question.MisleadingSentence, question.UnspecifiedPart,
             question.AnswerKey is { } key
                 ? new AnswerKeyDetails(key.CorrectAnswer, key.AcceptedVariants, key.VerifiedBy, key.VerifiedAt)
-                : null);
+                : null,
+            question.VocabularyLinks.Select(link => link.VocabularyId).Order().ToArray());
 }

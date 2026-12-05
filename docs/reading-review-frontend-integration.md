@@ -60,12 +60,14 @@ On incorrect or unanswered rows, `relatedLessonId` opens a published lesson, wit
 
 Submit, submission replay, and Result derive diagnostics from the stored grades and the original version's keys. They identify observable answer outcomes. A blank question contributes to the denominator even when no answer row was saved.
 
-Each approved paraphrase pair now includes a stable `id` alongside `sourceSentence` and
-`equivalentSentence`. Show Save on these pairs even when evidenceSentence is absent.
-Send `POST /api/vocabulary/cards` with `{ "sourceParaphrasePairId": "…" }`; the server copies
-the approved expression, paraphrase and exact passage body after checking the learner's
-submitted-result access. Repeated saves reuse the card and preserve its review schedule.
-See [Vocabulary integration](vocabulary-frontend-integration.md) for request and retry details.
+Submitted question results expose `vocabulary` as an array of the admin-mapped shared words,
+including each word's `id`, content, `isActive`, `isSaved` and personal `cardId` when saved.
+Save selected words with `POST /api/vocabulary/cards` and
+`{ "vocabularyId": "…", "sourceQuestionId": "…" }`. Source access requires the caller's
+submitted result and an actual question/word mapping. A question may have zero or many
+words, independently of evidenceSentence. Repeated saves preserve review progress.
+`paraphrasePairs` remains available for explanations and Trainer; its IDs are no longer
+Add Card inputs. See [Vocabulary integration](vocabulary-frontend-integration.md).
 
 ### Frontend responsibilities
 

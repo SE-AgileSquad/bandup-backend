@@ -41,7 +41,8 @@ public sealed record QuestionDetails(
     string? EvidenceSentence,
     string? MisleadingSentence,
     string? UnspecifiedPart,
-    AnswerKeyDetails? AnswerKey);
+    AnswerKeyDetails? AnswerKey,
+    IReadOnlyList<Guid> VocabularyIds);
 
 public sealed record AnswerKeyDetails(
     string CorrectAnswer, IReadOnlyList<string> AcceptedVariants, Guid? VerifiedBy, DateTimeOffset? VerifiedAt)

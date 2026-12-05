@@ -51,6 +51,7 @@ public sealed class ExamResultAndHistoryTests(BandUpTestEnvironment environment)
             });
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
 
         JsonElement body = await ReadJsonAsync(response);
         body.GetProperty("passageTitle").GetString().ShouldBe("EX-28 passage");

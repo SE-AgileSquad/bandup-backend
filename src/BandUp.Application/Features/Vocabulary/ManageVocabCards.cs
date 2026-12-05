@@ -4,7 +4,14 @@ using BandUp.Application.Common;
 namespace BandUp.Application.Features.Vocabulary;
 
 public sealed record VocabCardDto(Guid Id, string Word, string ContextSentence, Guid? SourceQuestionId,
-    string? Meaning, DateTimeOffset CreatedAt, string? Paraphrase = null);
+    string? Meaning, DateTimeOffset CreatedAt, string? Paraphrase = null)
+{
+    public Guid? VocabularyId { get; init; }
+    public Guid? ReviewId { get; init; }
+    public DateOnly? DueDate { get; init; }
+    public int? LeitnerBox { get; init; }
+    public int? StreakCorrect { get; init; }
+}
 
 public sealed record ListVocabCardsQuery(PageRequest Page) : IQuery<PagedResult<VocabCardDto>>;
 

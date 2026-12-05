@@ -37,7 +37,8 @@
             "action": "Learn",
             "reasonCode": "QuestionTypeFallback",
             "isCompleted": false
-          }
+          },
+          "vocabulary": []
         },
         {
           "questionId": "018fa525-5529-7770-8df2-b455acbf0ceb",
@@ -59,7 +60,8 @@
             }
           ],
           "errorPattern": "IncorrectCompletion",
-          "misleadingSentence": null
+          "misleadingSentence": null,
+          "vocabulary": []
         },
         {
           "questionId": "018fa525-5529-7770-8df2-b455acbf0cec",
@@ -75,7 +77,8 @@
           "relatedLessonId": null,
           "paraphrasePairs": [],
           "errorPattern": "IncorrectCompletion",
-          "misleadingSentence": null
+          "misleadingSentence": null,
+          "vocabulary": []
         }
       ],
       "scoreLabel": "estimated"
