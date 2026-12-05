@@ -108,6 +108,7 @@ jobs:
           Writing__Processing__RequestTimeout: ${{ vars.WRITING_REQUEST_TIMEOUT }}
           Writing__Processing__LeaseDuration: ${{ vars.WRITING_LEASE_DURATION }}
           Writing__Processing__TotalDeadline: ${{ vars.WRITING_TOTAL_DEADLINE }}
+          Writing__Processing__MaxAttempts: ${{ vars.WRITING_MAX_ATTEMPTS }}
           CreditPurchases__Enabled: ${{ vars.BILLING_ENABLED }}
           CreditPurchases__Provider: Mock
           CreditPurchases__AllowMockInProduction: ${{ vars.BILLING_ALLOW_PRODUCTION_MOCK }}

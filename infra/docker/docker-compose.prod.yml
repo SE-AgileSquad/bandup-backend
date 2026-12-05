@@ -72,6 +72,10 @@ services:
       Captcha__SiteKey: ${CAPTCHA_SITE_KEY:-}
       Captcha__SecretKey: ${CAPTCHA_SECRET_KEY:-}
       Features__WritingSubmissionEnabled: ${Features__WritingSubmissionEnabled:-false}
+      Writing__Processing__RequestTimeout: ${Writing__Processing__RequestTimeout:-00:00:45}
+      Writing__Processing__LeaseDuration: ${Writing__Processing__LeaseDuration:-00:01:00}
+      Writing__Processing__TotalDeadline: ${Writing__Processing__TotalDeadline:-00:02:00}
+      Writing__Processing__MaxAttempts: ${Writing__Processing__MaxAttempts:-3}
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
@@ -129,6 +133,7 @@ services:
       Writing__Processing__RequestTimeout: ${Writing__Processing__RequestTimeout:-00:00:45}
       Writing__Processing__LeaseDuration: ${Writing__Processing__LeaseDuration:-00:01:00}
       Writing__Processing__TotalDeadline: ${Writing__Processing__TotalDeadline:-00:02:00}
+      Writing__Processing__MaxAttempts: ${Writing__Processing__MaxAttempts:-3}
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
