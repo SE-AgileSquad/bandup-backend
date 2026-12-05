@@ -1,10 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using BandUp.Application.Abstractions;
-using BandUp.Application.Features.Learning;
-using BandUp.Application.Features.Learning.Admin.Mappings;
+using BandUp.Application.Common;
+using BandUp.Application.Features.Content.Admin;
+using BandUp.Application.Features.Exams;
+using BandUp.Application.Features.Learning.Admin;
 using BandUp.Domain.Content;
-using BandUp.Domain.Exams;
 using BandUp.Domain.Identity;
 using BandUp.Domain.Learning;
 using BandUp.Infrastructure;
@@ -13,231 +15,122 @@ using BandUp.IntegrationTests.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
-
 namespace BandUp.IntegrationTests;
-
 [Collection(BandUpCollection.Name)]
 public sealed class AdminLessonMappingTests(BandUpTestEnvironment environment)
 {
-    private const string Path = "/api/admin/lesson-mappings";
-
     [Theory]
     [InlineData(Role.Admin)]
     [InlineData(Role.SuperAdmin)]
-    public async Task Defaults_Are_Saved_Together_And_Only_Published_Matching_Lessons_Are_Selectable(Role role)
+    public async Task Lesson_Search_And_Question_Selection_Replace_The_Global_Mapping_Page(Role role)
     {
-        await using BandUpApiFactory factory = new(environment);
-        using HttpClient client = await ClientAsync(factory, role);
-        Lesson tfng = MakeLesson(QuestionType.TrueFalseNotGiven);
-        Lesson sc = MakeLesson(QuestionType.SentenceCompletion);
-        Lesson draft = MakeLesson(QuestionType.TrueFalseNotGiven, publish: false);
-        Lesson archived = MakeLesson(QuestionType.TrueFalseNotGiven);
+        await using var factory = new BandUpApiFactory(environment);
+        using var client = await ClientAsync(factory, role);
+        string marker = Guid.NewGuid().ToString("N");
+        var first = MakeLesson(marker + " alpha", QuestionType.TrueFalseNotGiven);
+        var second = MakeLesson(marker + " beta", QuestionType.TrueFalseNotGiven);
+        var wrong = MakeLesson(marker + " other type", QuestionType.SentenceCompletion);
+        var draft = Lesson.CreateDraft(marker + " draft", "Body", QuestionType.TrueFalseNotGiven, 0);
+        var archived = MakeLesson(marker + " archived", QuestionType.TrueFalseNotGiven);
         archived.Archive();
-        LessonMap specific = LessonMap.Create(tfng, "mapping-test-" + Guid.NewGuid());
-        await using (BandUpDbContext db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString))
+        await using (var db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString))
         {
-            db.Lessons.AddRange(tfng, sc, draft, archived);
-            db.LessonMaps.Add(specific);
+            db.AddRange(first, second, wrong, draft, archived);
             await db.SaveChangesAsync();
         }
-
-        await SaveAsync(client, tfng.Id, sc.Id);
-        await SaveAsync(client, tfng.Id, sc.Id);
-        LessonMappingRow[] rows = await GetAsync(client);
-        rows.Length.ShouldBe(2);
-        LessonMappingRow row = rows.Single(item => item.QuestionType == tfng.QuestionType);
-        row.SelectedLesson!.Id.ShouldBe(tfng.Id);
-        row.IsEnabled.ShouldBeTrue();
-        row.Options.ShouldContain(option => option.Id == tfng.Id);
-        row.Options.ShouldNotContain(option => option.Id == sc.Id || option.Id == draft.Id || option.Id == archived.Id);
-
-        foreach (Guid invalid in new[] { Guid.NewGuid(), draft.Id, archived.Id, sc.Id })
+        string search = $"/api/admin/lessons/suggestions?questionType=TrueFalseNotGiven&search=%20{marker.ToUpperInvariant()}%20&pageSize=1";
+        var page = await client.GetFromJsonAsync<PagedResult<LessonSummary>>(search, JsonSerialization.Options);
+        page!.TotalCount.ShouldBe(2);
+        page.Items.Single().Id.ShouldBe(first.Id);
+        (await client.GetFromJsonAsync<PagedResult<LessonSummary>>(search + "&page=2", JsonSerialization.Options))!.Items.Single().Id.ShouldBe(second.Id);
+        (await client.GetAsync("/api/admin/lessons/suggestions")).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.GetAsync("/api/admin/lesson-mappings")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var swagger = JsonDocument.Parse(await client.GetStringAsync("/swagger/v1/swagger.json"));
+        swagger.RootElement.GetProperty("paths").TryGetProperty("/api/admin/lesson-mappings", out _).ShouldBeFalse();
+        string passage = await CreateAsync(client, "/api/admin/passages", new
+        { title = "Question lessons", body = "A sentence.", sourceNote = "BandUp", usageBasis = "Original" });
+        string question = await CreateAsync(client, passage + "/questions", Input(first.Id));
+        (await DetailsAsync(client, question)).LessonId.ShouldBe(first.Id);
+        string otherQuestion = await CreateAsync(client, passage + "/questions", Input(second.Id));
+        foreach (Guid id in new[] { wrong.Id, draft.Id, archived.Id, Guid.NewGuid(), Guid.Empty })
         {
-            await SaveAsync(client, invalid, sc.Id, HttpStatusCode.BadRequest);
-            (await GetAsync(client)).Single(item => item.QuestionType == tfng.QuestionType)
-                .SelectedLesson!.Id.ShouldBe(tfng.Id);
+            using var invalid = await client.PutAsJsonAsync(question, Input(id));
+            invalid.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await invalid.Content.ReadAsStringAsync());
+            (await DetailsAsync(client, question)).LessonId.ShouldBe(first.Id);
         }
-
-        // A failure in the second selection must not replace the valid first one either.
-        await SaveAsync(client, null, tfng.Id, HttpStatusCode.BadRequest);
-        (await GetAsync(client)).Single(item => item.QuestionType == tfng.QuestionType)
-            .SelectedLesson!.Id.ShouldBe(tfng.Id);
-
-        await using (BandUpDbContext db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString))
-        {
-            (await db.LessonMaps.CountAsync(map => map.ErrorPattern == null)).ShouldBe(2);
-            (await db.LessonMaps.SingleAsync(map => map.Id == specific.Id)).LessonId.ShouldBe(tfng.Id);
-        }
-
-        // Use the existing lesson endpoint to prove that archive and the admin status agree.
-        using HttpResponseMessage delete = await client.SendAsync(new HttpRequestMessage(
-            HttpMethod.Delete, $"/api/admin/lessons/{tfng.Id}") { Content = JsonContent.Create(new { }) });
-        delete.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        using HttpResponseMessage archive = await client.PostAsJsonAsync($"/api/admin/lessons/{tfng.Id}/archive", new { });
-        archive.StatusCode.ShouldBe(HttpStatusCode.NoContent, await archive.Content.ReadAsStringAsync());
-        row = (await GetAsync(client)).Single(item => item.QuestionType == tfng.QuestionType);
-        row.IsEnabled.ShouldBeFalse();
-        row.SelectedLesson!.Status.ShouldBe(LessonStatus.Archived);
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
-        {
-            var defaults = await scope.ServiceProvider.GetRequiredService<ILessonQueries>()
-                .GetDefaultLessonIdsAsync(Enum.GetValues<QuestionType>(), CancellationToken.None);
-            defaults.ShouldNotContainKey(tfng.QuestionType);
-            defaults[sc.QuestionType].ShouldBe(sc.Id);
-        }
-
-        await SaveAsync(client, null, null);
-        (await GetAsync(client)).ShouldAllBe(item => item.SelectedLesson == null && !item.IsEnabled);
-        await using BandUpDbContext verify = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
-        (await verify.LessonMaps.AnyAsync(map => map.Id == specific.Id)).ShouldBeTrue();
+        using var changed = await client.PutAsJsonAsync(question, Input(second.Id));
+        changed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await DetailsAsync(client, question)).LessonId.ShouldBe(second.Id);
+        using var cleared = await client.PutAsJsonAsync(question, Input(null));
+        cleared.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await DetailsAsync(client, question)).LessonId.ShouldBeNull();
+        using var relinked = await client.PutAsJsonAsync(question, Input(first.Id));
+        relinked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var published = await client.PostAsJsonAsync(passage + "/publish", new { reviewConfirmed = true });
+        published.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        string revision = await CreateAsync(client, passage + "/revisions", new { });
+        var copy = await client.GetFromJsonAsync<PassageDetails>(revision, JsonSerialization.Options);
+        copy!.Questions.Count.ShouldBe(2);
+        copy.Questions.ShouldContain(item => item.LessonId == first.Id);
+        copy.Questions.ShouldContain(item => item.LessonId == second.Id);
+        Guid passageId = Guid.Parse(passage.Split('/')[^1]);
+        Guid firstId = Guid.Parse(question.Split('/')[^1]);
+        Guid secondId = Guid.Parse(otherQuestion.Split('/')[^1]);
+        var publicPassage = await client.GetFromJsonAsync<JsonElement>($"/api/reading/passages/{passageId}");
+        var publicQuestions = publicPassage.GetProperty("questions").EnumerateArray().ToArray();
+        publicQuestions.Single(item => item.GetProperty("id").GetGuid() == firstId)
+            .GetProperty("relatedLessonId").GetGuid().ShouldBe(first.Id);
+        string attempt = await CreateAsync(client, "/api/attempts", new { passageId });
+        using var request = new HttpRequestMessage(HttpMethod.Post, attempt + "/submit")
+        { Content = JsonContent.Create(new { answers = new[]
+            { new { questionId = firstId, selectedAnswer = "True" }, new { questionId = secondId, selectedAnswer = "False" } } }) };
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
+        using var submitted = await client.SendAsync(request);
+        submitted.StatusCode.ShouldBe(HttpStatusCode.OK, await submitted.Content.ReadAsStringAsync());
+        var result = (await submitted.Content.ReadFromJsonAsync<AttemptResultDto>(JsonSerialization.Options))!;
+        result.Questions.Single(item => item.QuestionId == firstId).RelatedLessonId.ShouldBe(first.Id);
+        result.Questions.Single(item => item.QuestionId == firstId).Recommendation.ShouldBeNull();
+        result.Questions.Single(item => item.QuestionId == secondId).RelatedLessonId.ShouldBe(second.Id);
+        result.Questions.Single(item => item.QuestionId == secondId).Recommendation!.ReasonCode
+            .ShouldBe(BandUp.Application.Features.Learning.LessonRecommendationReason.QuestionMapping);
     }
 
-    [Fact]
-    public async Task Concurrent_Full_Saves_Do_Not_Mix_Selections_Or_Create_Duplicate_Defaults()
+    [Theory]
+    [InlineData(false, HttpStatusCode.Unauthorized)]
+    [InlineData(true, HttpStatusCode.Forbidden)]
+    public async Task Suggestions_Require_An_Active_Administrator(bool authenticated, HttpStatusCode expected)
     {
-        await using BandUpApiFactory factory = new(environment);
-        using HttpClient client = await ClientAsync(factory, Role.Admin);
-        Lesson firstTfng = MakeLesson(QuestionType.TrueFalseNotGiven);
-        Lesson firstSc = MakeLesson(QuestionType.SentenceCompletion);
-        Lesson secondTfng = MakeLesson(QuestionType.TrueFalseNotGiven);
-        Lesson secondSc = MakeLesson(QuestionType.SentenceCompletion);
-        await using (BandUpDbContext db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString))
-        {
-            db.Lessons.AddRange(firstTfng, firstSc, secondTfng, secondSc);
-            await db.SaveChangesAsync();
-        }
-        await SaveAsync(client, null, null);
-        await Task.WhenAll(SaveAsync(client, firstTfng.Id, firstSc.Id), SaveAsync(client, secondTfng.Id, secondSc.Id));
-        LessonMappingRow[] rows = await GetAsync(client);
-        Guid tfng = rows.Single(row => row.QuestionType == QuestionType.TrueFalseNotGiven).SelectedLesson!.Id;
-        Guid sc = rows.Single(row => row.QuestionType == QuestionType.SentenceCompletion).SelectedLesson!.Id;
-        (tfng == firstTfng.Id && sc == firstSc.Id || tfng == secondTfng.Id && sc == secondSc.Id).ShouldBeTrue();
+        await using var factory = new BandUpApiFactory(environment);
+        using var client = authenticated ? await ClientAsync(factory, Role.User) : factory.CreateClient();
+        (await client.GetAsync("/api/admin/lessons/suggestions?questionType=TrueFalseNotGiven")).StatusCode.ShouldBe(expected);
     }
-
-    [Fact]
-    public async Task Saving_Rejects_Users_And_Requires_The_Csrf_Header()
+    private static object Input(Guid? lessonId) => new
+    { type = "TrueFalseNotGiven", prompt = "A sentence.", sortOrder = 1, correctAnswer = "True", explanation = "Confirmed.", evidenceSentence = "A sentence.", isVerified = true, lessonId };
+    private static Lesson MakeLesson(string title, QuestionType type)
     {
-        await using BandUpApiFactory factory = new(environment);
-        using HttpClient client = factory.CreateClient();
-        using (HttpResponseMessage anonymous = await client.PutAsJsonAsync(Path, Input(null, null)))
-        {
-            anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        }
-        using HttpClient user = await ClientAsync(factory, Role.User);
-        using (HttpResponseMessage denied = await user.PutAsJsonAsync(Path, Input(null, null)))
-        {
-            denied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        }
-        using HttpClient admin = await ClientAsync(factory, Role.Admin);
-        admin.DefaultRequestHeaders.Remove("X-Requested-With");
-        using HttpResponseMessage csrf = await admin.PutAsJsonAsync(Path, Input(null, null));
-        csrf.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-    }
-
-    [Fact]
-    public async Task Malformed_Selections_Return_Field_Errors_Without_Changing_Defaults()
-    {
-        await using BandUpApiFactory factory = new(environment);
-        using HttpClient client = await ClientAsync(factory, Role.Admin);
-        await SaveAsync(client, null, null);
-        object[] invalid =
-        [
-            new { }, new { mappings = (object?)null }, new { mappings = Array.Empty<object>() },
-            new { mappings = new[] { new { questionType = "TrueFalseNotGiven", lessonId = (Guid?)null } } },
-            new { mappings = new[] { new { questionType = "TrueFalseNotGiven", lessonId = (Guid?)null },
-                new { questionType = "TrueFalseNotGiven", lessonId = (Guid?)null } } },
-            new { mappings = new[] { new { questionType = "Unknown", lessonId = (Guid?)null },
-                new { questionType = "SentenceCompletion", lessonId = (Guid?)null } } },
-            Input(Guid.Empty, null),
-        ];
-        foreach (object input in invalid)
-        {
-            using HttpResponseMessage response = await client.PutAsJsonAsync(Path, input);
-            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync());
-        }
-        (await GetAsync(client)).ShouldAllBe(item => !item.IsEnabled && item.SelectedLesson == null);
-    }
-
-    [Fact]
-    public async Task Pattern_Patches_Validate_Keys_And_Preserve_Legacy_Default_Saves()
-    {
-        await using BandUpApiFactory factory = new(environment);
-        using HttpClient client = await ClientAsync(factory, Role.Admin);
-        const QuestionType type = QuestionType.TrueFalseNotGiven;
-        Lesson fallback = MakeLesson(type);
-        Lesson exact = MakeLesson(type);
-        Lesson archived = MakeLesson(type);
-        archived.Archive();
-        await using BandUpDbContext db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
-        db.Lessons.AddRange(fallback, exact, archived);
-        await db.SaveChangesAsync();
-
-        var selection = new LessonMappingSelection(type, exact.Id, ReadingErrorPattern.TrueAsFalse);
-        await SavePatternsAsync([selection], HttpStatusCode.NoContent);
-        await SaveAsync(client, fallback.Id, null);
-        LessonMappingRow row = (await GetAsync(client)).Single(item => item.QuestionType == type);
-        row.SelectedLesson!.Id.ShouldBe(fallback.Id);
-        row.SupportedErrorPatterns.ShouldNotContain(ReadingErrorPattern.Unanswered);
-        PatternLessonMapping mapped = row.PatternMappings.Single(item => item.ErrorPattern == ReadingErrorPattern.TrueAsFalse);
-        mapped.SelectedLesson.Id.ShouldBe(exact.Id);
-
-        await SavePatternsAsync([selection, selection with { LessonId = null }], HttpStatusCode.BadRequest);
-        await SavePatternsAsync([selection with { ErrorPattern = ReadingErrorPattern.Unanswered }], HttpStatusCode.BadRequest);
-        await SavePatternsAsync([selection with { ErrorPattern = ReadingErrorPattern.IncorrectCompletion }],
-            HttpStatusCode.BadRequest);
-        await SavePatternsAsync([selection with { LessonId = Guid.NewGuid() }], HttpStatusCode.BadRequest);
-        await SavePatternsAsync([selection with { LessonId = archived.Id }], HttpStatusCode.BadRequest);
-        (await GetAsync(client)).Single(item => item.QuestionType == type).PatternMappings
-            .Single(item => item.ErrorPattern == ReadingErrorPattern.TrueAsFalse).SelectedLesson.Id.ShouldBe(exact.Id);
-
-        await SavePatternsAsync([selection with { LessonId = null }], HttpStatusCode.NoContent);
-        row = (await GetAsync(client)).Single(item => item.QuestionType == type);
-        row.SelectedLesson!.Id.ShouldBe(fallback.Id);
-        row.PatternMappings.ShouldNotContain(item => item.ErrorPattern == ReadingErrorPattern.TrueAsFalse);
-
-        async Task SavePatternsAsync(LessonMappingSelection[] selections, HttpStatusCode expected)
-        {
-            using HttpResponseMessage response = await client.PutAsJsonAsync(Path,
-                new SaveLessonMappingsInput(PatternMappings: selections));
-            response.StatusCode.ShouldBe(expected, await response.Content.ReadAsStringAsync());
-        }
-    }
-
-    private static Lesson MakeLesson(QuestionType type, bool publish = true)
-    {
-        Lesson lesson = Lesson.CreateDraft($"Mapping {Guid.NewGuid()}", "Lesson body", type, 0);
-        lesson.AddExample("Evidence", "Paraphrase", 1);
-        if (publish)
-        {
-            lesson.Publish();
-        }
+        var lesson = Lesson.CreateDraft(title, "Body", type, 0);
+        lesson.AddExample("Evidence", "Equivalent", 1);
+        lesson.Publish();
         return lesson;
     }
-
-    private static SaveLessonMappingsInput Input(Guid? tfng, Guid? sc) => new([
-        new(QuestionType.TrueFalseNotGiven, tfng), new(QuestionType.SentenceCompletion, sc)]);
-
-    private static async Task SaveAsync(HttpClient client, Guid? tfng, Guid? sc,
-        HttpStatusCode expected = HttpStatusCode.NoContent)
+    private static async Task<QuestionDetails> DetailsAsync(HttpClient client, string path) =>
+        (await client.GetFromJsonAsync<QuestionDetails>(path, JsonSerialization.Options))!;
+    private static async Task<string> CreateAsync(HttpClient client, string path, object input)
     {
-        using HttpResponseMessage response = await client.PutAsJsonAsync(Path, Input(tfng, sc));
-        response.StatusCode.ShouldBe(expected, await response.Content.ReadAsStringAsync());
+        using var response = await client.PostAsJsonAsync(path, input);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return response.Headers.Location!.OriginalString;
     }
-
-    private static async Task<LessonMappingRow[]> GetAsync(HttpClient client) =>
-        (await client.GetFromJsonAsync<LessonMappingRow[]>(Path, JsonSerialization.Options))!;
-
     private async Task<HttpClient> ClientAsync(BandUpApiFactory factory, Role role)
     {
-        User actor = User.Create($"mapping-{Guid.NewGuid()}@example.test", "Mapper", "test-hash", DateTimeOffset.UtcNow);
-        actor.ChangeRole(role);
-        await using BandUpDbContext db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
-        db.Users.Add(actor);
+        var now = TimeProvider.System.GetUtcNow();
+        var user = User.Create($"{Guid.NewGuid():N}@example.test", "Editor", "hash", now);
+        user.ChangeRole(role);
+        await using var db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
+        db.Users.Add(user);
         await db.SaveChangesAsync();
-        HttpClient client = factory.CreateClient();
-        string token = factory.Services.GetRequiredService<ITokenService>()
-            .CreateAccessToken(actor.Id, role.ToString(), DateTimeOffset.UtcNow).Value;
-        client.DefaultRequestHeaders.Add("Cookie", $"bu_at={token}");
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Cookie", "bu_at=" + factory.Services.GetRequiredService<ITokenService>().CreateAccessToken(user.Id, role.ToString(), now).Value);
         client.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
         return client;
     }

@@ -86,7 +86,7 @@ No separate lesson-question table, answer-key model or learner practice executio
 
 The editor can create a draft, save its text, manage examples and their order, inspect
 publication readiness, publish, archive and delete an unreferenced lesson. All APIs require
-the same Admin/SuperAdmin policy. Lesson mapping and learner progress APIs are outside this change.
+the same Admin/SuperAdmin policy. Direct question-to-lesson selection is documented separately below.
 
 ### Save lesson details
 
@@ -106,7 +106,7 @@ required on create. A draft may have zero examples and be saved while its conten
 The body is stored and returned as supplied; rendering it safely is the frontend's responsibility.
 
 Use PUT with the same text and order fields to save edits. An explicitly supplied different
-question type is allowed only for Draft and only when no mapping references the lesson. This
+question type is allowed only for Draft and only when no Reading question references the lesson. This
 guard protects existing references; it does not add or change any mappings. The type of a
 Published/Archived lesson is fixed. Sending the same type is permitted wherever editing is
 permitted. Forbidden state transitions return 409; unsupported enum values return 400.
@@ -189,13 +189,13 @@ return 204. No final-review checkbox or manual per-example verification is requi
 - Published becomes Archived and returns 204. Repeating it for Archived also returns 204.
 - A draft returns 409; a missing lesson returns 404.
 - The command locks the lesson and changes its status in the existing transaction pipeline.
-  It keeps the original lesson, examples, progress and mappings.
-- Learner lesson lists/details and default lesson recommendations only expose Published
+  It keeps the original lesson, examples, progress and question links.
+- Learner lesson lists/details and contextual lesson recommendations only expose Published
   lessons, so an archived lesson disappears from those surfaces. Admins can still view it
   and find it through the Archived status filter.
 
 The existing `DELETE /api/admin/lessons/{lessonId}` remains permanent deletion, with 409 when
-learner progress or mappings reference the lesson. Use the archive action to retain history.
+learner progress, question links or trainer records reference the lesson. Use the archive action to retain history.
 
 All mutations require `X-Requested-With: bandup` and JSON content; send `{}` for actions
 without input fields. The dashboard's total lesson count continues to include all statuses.
@@ -216,3 +216,6 @@ back requires resolving any Archived rows before restoring the old status constr
 
 The lesson-editor completion adds only API/domain rules and derived response fields. It
 introduces no additional database changes or migration beyond `AddLessonArchivedStatus`.
+
+
+For selecting a lesson in the Reading question editor, use the new [lesson suggestions and direct link contract](question-lesson-links-api.md). The old Lesson Mapping page is retired.

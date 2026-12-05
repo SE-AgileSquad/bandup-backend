@@ -6,7 +6,7 @@ using BandUp.Domain.Exams;
 namespace BandUp.Application.Features.Learning;
 
 public enum LessonRecommendationAction { Learn, Review }
-public enum LessonRecommendationReason { ExactPattern, QuestionTypeFallback, StarterFallback, MistakeAfterCompletion }
+public enum LessonRecommendationReason { ExactPattern, QuestionTypeFallback, StarterFallback, MistakeAfterCompletion, QuestionMapping }
 
 public sealed record LessonRecommendationDto(
     Guid LessonId, QuestionType QuestionType,
@@ -27,8 +27,12 @@ internal static class LessonRecommendationPolicy
 
     public static (Guid? RelatedLessonId, LessonRecommendationDto? Recommendation) ForMistake(
         QuestionType type, ReadingErrorPattern? pattern, DateTimeOffset submittedAt,
-        IReadOnlyList<LessonDashboardMappingDto> mappings)
+        IReadOnlyList<LessonDashboardMappingDto> mappings, Guid? questionId = null)
     {
+        if (questionId.HasValue)
+        {
+            mappings = mappings.Where(mapping => mapping.QuestionId == questionId).ToArray();
+        }
         Guid? contextualLesson = null;
         foreach (var candidate in Candidates(type, pattern is { } observed ? [observed] : [], mappings))
         {
@@ -57,7 +61,7 @@ internal static class LessonRecommendationPolicy
             {
                 var patterns = exams.ErrorPatterns.Where(row => row.QuestionType == type.QuestionType)
                     .OrderByDescending(row => row.Count).ThenBy(row => row.Pattern).Select(row => row.Pattern);
-                foreach (var candidate in Candidates(type.QuestionType, patterns, progress.MappedLessons))
+                foreach (var candidate in Candidates(type.QuestionType, patterns, progress.MappedLessons.Where(mapping => mapping.QuestionId is null || exams.MistakeQuestionIds.Contains(mapping.QuestionId.Value)).ToArray()))
                 {
                     if (Recommend(candidate.Mapping, candidate.Pattern, submittedAt) is { } recommendation)
                     {
@@ -79,8 +83,8 @@ internal static class LessonRecommendationPolicy
         var candidates = patterns.Where(pattern => SupportsPattern(type, pattern))
             .Select(pattern => (Key: (string?)pattern.ToString(), Pattern: (ReadingErrorPattern?)pattern))
             .Append((Key: (string?)null, Pattern: (ReadingErrorPattern?)null))
-            .Select(candidate => (Mapping: mappings.SingleOrDefault(mapping =>
-                mapping.QuestionType == type && mapping.ErrorPattern == candidate.Key), candidate.Pattern));
+            .SelectMany(candidate => mappings.Where(mapping => mapping.QuestionType == type && mapping.ErrorPattern == candidate.Key)
+                .Select(mapping => (Mapping: mapping, candidate.Pattern)));
 
         return candidates.Where(candidate => candidate.Mapping is not null)
             .Select(candidate => (Mapping: candidate.Mapping!, candidate.Pattern))
@@ -99,7 +103,8 @@ internal static class LessonRecommendationPolicy
         }
 
         return new(mapping.LessonId, mapping.QuestionType, pattern, LessonRecommendationAction.Learn,
-            pattern.HasValue ? LessonRecommendationReason.ExactPattern : LessonRecommendationReason.QuestionTypeFallback,
+            mapping.QuestionId.HasValue ? LessonRecommendationReason.QuestionMapping :
+                pattern.HasValue ? LessonRecommendationReason.ExactPattern : LessonRecommendationReason.QuestionTypeFallback,
             false);
     }
 }

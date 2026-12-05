@@ -43,6 +43,7 @@ Tests live in `tests/`: unit, architecture, and integration (Testcontainers).
 | [docs/vocabulary-frontend-integration.md](docs/vocabulary-frontend-integration.md) | you are selecting shared words, managing personal cards or retrying review completions |
 | [docs/admin-passages-api.md](docs/admin-passages-api.md) | you are connecting the admin Passages list and card actions |
 | [docs/admin-lessons-api.md](docs/admin-lessons-api.md) | you are connecting the admin Lessons list, filters and archive action |
+| [docs/question-lesson-links-api.md](docs/question-lesson-links-api.md) | you are selecting a same-type lesson directly in a Reading question |
 | [docs/admin-writing-prompts-api.md](docs/admin-writing-prompts-api.md) | you are connecting the admin Writing Prompts list and editor |
 | [docs/admin-content-photos-api.md](docs/admin-content-photos-api.md) | you are uploading, replacing or displaying Passage, Writing and Lesson photos |
 | [docs/admin-vocabulary-api.md](docs/admin-vocabulary-api.md) | you are managing shared vocabulary and selecting words for Reading questions |

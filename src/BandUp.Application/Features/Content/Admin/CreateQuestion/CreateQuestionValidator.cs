@@ -10,6 +10,7 @@ public sealed class CreateQuestionValidator : AbstractValidator<CreateQuestionCo
             .Must(type => type.HasValue && Enum.IsDefined(type.Value))
             .WithMessage("A supported question type is required.")
             .OverridePropertyName("type");
+        RuleFor(command => command.Input.LessonId).NotEqual(Guid.Empty).OverridePropertyName("lessonId");
         RuleFor(command => command.Input.Prompt).NotEmpty().OverridePropertyName("prompt");
         RuleForEach(command => command.Input.VocabularyIds).NotEqual(Guid.Empty).OverridePropertyName("vocabularyIds");
         RuleFor(command => command.Input.VocabularyIds)

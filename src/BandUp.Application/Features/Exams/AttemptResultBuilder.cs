@@ -31,6 +31,9 @@ internal sealed class AttemptResultBuilder(
         var vocabulary = await attemptQueries.GetQuestionVocabularyAsync(attempt.UserId, questionIds, cancellationToken);
         result = result with { Questions = [.. result.Questions.Select(question => question with
         { Vocabulary = vocabulary is not null && vocabulary.TryGetValue(question.QuestionId, out var words) ? words : [] })] };
+        var directLessons = await lessonQueries.GetQuestionLessonIdsAsync(questionIds, cancellationToken);
+        result = result with { Questions = [.. result.Questions.Select(question => question with
+        { RelatedLessonId = directLessons.GetValueOrDefault(question.QuestionId) is var id && id != Guid.Empty ? id : null })] };
         QuestionType[] mistakeTypes = [.. result.Questions.Where(question => !question.IsCorrect)
             .Select(question => question.Type).Distinct()];
         if (mistakeTypes.Length == 0)
@@ -38,8 +41,8 @@ internal sealed class AttemptResultBuilder(
             return result;
         }
 
-        IReadOnlyList<LessonDashboardMappingDto> mappings = await lessonQueries.GetRecommendationMappingsAsync(
-            attempt.UserId, clock.GetUtcNow(), mistakeTypes, cancellationToken);
+        IReadOnlyList<LessonDashboardMappingDto> mappings = await lessonQueries.GetQuestionRecommendationMappingsAsync(
+            attempt.UserId, clock.GetUtcNow(), questionIds, cancellationToken);
         return result with
         {
             Questions = [.. result.Questions.Select(question =>
@@ -50,7 +53,7 @@ internal sealed class AttemptResultBuilder(
                 }
 
                 var (lessonId, recommendation) = LessonRecommendationPolicy.ForMistake(
-                    question.Type, question.ErrorPattern, result.SubmittedAt, mappings);
+                    question.Type, question.ErrorPattern, result.SubmittedAt, mappings, question.QuestionId);
                 return question with { RelatedLessonId = lessonId, Recommendation = recommendation };
             })],
         };

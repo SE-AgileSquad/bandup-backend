@@ -51,7 +51,7 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
                 on question.Id equals answer.QuestionId into answers
             from answer in answers.DefaultIfEmpty()
             where question.PassageId == latest.PassageId && question.Status == QuestionStatus.Published
-            select new { question.Type, key.CorrectAnswer, SelectedAnswer = answer == null ? null : answer.SelectedAnswer,
+            select new { question.Id, question.Type, key.CorrectAnswer, SelectedAnswer = answer == null ? null : answer.SelectedAnswer,
                 IsCorrect = answer != null && answer.IsCorrect == true })
             .ToListAsync(cancellationToken);
         ReadingAttemptDiagnostics diagnostics = ReadingAttemptDiagnostics.From(rows.Select(row =>
@@ -61,6 +61,7 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
         return new(completed, hasStarted, resume, new(latest.Id, latest.Title))
         {
             LatestMistakeAt = latest.SubmittedAt,
+            MistakeQuestionIds = rows.Where(row => !row.IsCorrect).Select(row => row.Id).ToArray(),
             QuestionTypePerformance = diagnostics.QuestionTypePerformance,
             ErrorPatterns = diagnostics.ErrorPatterns,
         };

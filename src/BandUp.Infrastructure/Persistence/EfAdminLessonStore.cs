@@ -21,11 +21,15 @@ public sealed class EfAdminLessonStore(BandUpDbContext context) : IAdminLessonSt
     public Task AddAsync(Lesson lesson, CancellationToken cancellationToken) =>
         context.Lessons.AddAsync(lesson, cancellationToken).AsTask();
 
-    public Task<bool> HasMappingsAsync(Guid lessonId, CancellationToken cancellationToken) =>
-        context.LessonMaps.AnyAsync(map => map.LessonId == lessonId, cancellationToken);
+    public Task<bool> HasQuestionReferencesAsync(Guid lessonId, CancellationToken cancellationToken) =>
+        context.Questions.AnyAsync(question => question.LessonId == lessonId, cancellationToken);
 
-    public Task<bool> TryDeleteLessonAsync(Guid id, CancellationToken cancellationToken) =>
-        EfStoreOperations.TryDeleteAsync(context.Lessons.Where(lesson => lesson.Id == id), cancellationToken);
+    public async Task<bool> TryDeleteLessonAsync(Guid id, CancellationToken cancellationToken)
+    {
+        // Retired global configuration must not block removal of an otherwise unused lesson.
+        await context.LessonMaps.Where(map => map.LessonId == id).ExecuteDeleteAsync(cancellationToken);
+        return await EfStoreOperations.TryDeleteAsync(context.Lessons.Where(lesson => lesson.Id == id), cancellationToken);
+    }
 
     public Task<bool> TryDeleteExampleAsync(Guid lessonId, Guid exampleId, CancellationToken cancellationToken) =>
         EfStoreOperations.TryDeleteAsync(
@@ -74,7 +78,7 @@ public sealed class EfAdminLessonStore(BandUpDbContext context) : IAdminLessonSt
             lesson.Examples.OrderBy(example => example.SortOrder).ThenBy(example => example.Id)
                 .Select(example => new LessonExampleDetails(
                     example.Id, example.EvidenceSentence, example.Paraphrase, example.SortOrder)).ToArray(),
-            lesson.Status == LessonStatus.Draft && !await HasMappingsAsync(id, cancellationToken),
+            lesson.Status == LessonStatus.Draft && !await HasQuestionReferencesAsync(id, cancellationToken),
             LessonPublicationReadiness.FromIssues(lesson.GetPublicationIssues()),
             await context.MediaImages.Where(image => image.Id == lesson.PhotoId)
                 .Select(image => new PhotoDetails(image.Id, "/api/admin/lessons/" + lesson.Id + "/photo", image.ContentType, image.SizeBytes))

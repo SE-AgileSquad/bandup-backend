@@ -35,7 +35,7 @@
             "questionType": "TrueFalseNotGiven",
             "errorPattern": null,
             "action": "Learn",
-            "reasonCode": "QuestionTypeFallback",
+            "reasonCode": "QuestionMapping",
             "isCompleted": false
           },
           "vocabulary": []

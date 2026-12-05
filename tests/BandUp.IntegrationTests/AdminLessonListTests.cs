@@ -92,7 +92,10 @@ public sealed class AdminLessonListTests(BandUpTestEnvironment environment)
         using HttpClient learner = await CreateClientAsync(factory, Role.User);
         Guid learnerId = (await learner.GetFromJsonAsync<JsonElement>("/api/auth/me")).GetProperty("id").GetGuid();
         Lesson lesson = PublishedLesson($"Archive lesson {Guid.NewGuid():N}", 1);
-        LessonMap mapping = LessonMap.Create(lesson);
+        LessonMap mapping = LessonMap.Create(lesson); // Retired configuration is preserved, but ignored.
+        var passage = Passage.CreateDraft("Direct lesson reference", "Body", "Team", "Original", learnerId);
+        var linkedQuestion = passage.AddQuestion(lesson.QuestionType, "Question", 1);
+        linkedQuestion.SetLesson(lesson.Id);
         LessonProgress progress = LessonProgress.Complete(learnerId, lesson.Id, TimeProvider.System.GetUtcNow());
         await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
         {
@@ -100,12 +103,13 @@ public sealed class AdminLessonListTests(BandUpTestEnvironment environment)
             await db.LessonMaps.Where(item => item.QuestionType == lesson.QuestionType && item.ErrorPattern == null)
                 .ExecuteDeleteAsync();
             db.Lessons.Add(lesson);
+            db.Passages.Add(passage);
             db.LessonMaps.Add(mapping);
             db.LessonProgressEntries.Add(progress);
             await db.SaveChangesAsync();
             var recommended = await scope.ServiceProvider.GetRequiredService<ILessonQueries>()
-                .GetDefaultLessonIdsAsync([lesson.QuestionType], CancellationToken.None);
-            recommended[lesson.QuestionType].ShouldBe(lesson.Id);
+                .GetQuestionLessonIdsAsync([linkedQuestion.Id], CancellationToken.None);
+            recommended[linkedQuestion.Id].ShouldBe(lesson.Id);
         }
 
         string path = $"/api/admin/lessons/{lesson.Id}";
@@ -139,8 +143,8 @@ public sealed class AdminLessonListTests(BandUpTestEnvironment environment)
             (await db.LessonProgressEntries.AnyAsync(item => item.Id == progress.Id)).ShouldBeTrue();
             (await db.LessonMaps.AnyAsync(item => item.Id == mapping.Id)).ShouldBeTrue();
             var recommended = await scope.ServiceProvider.GetRequiredService<ILessonQueries>()
-                .GetDefaultLessonIdsAsync([lesson.QuestionType], CancellationToken.None);
-            recommended.ContainsKey(lesson.QuestionType).ShouldBeFalse();
+                .GetQuestionLessonIdsAsync([linkedQuestion.Id], CancellationToken.None);
+            recommended.ContainsKey(linkedQuestion.Id).ShouldBeFalse();
         }
 
         using (HttpResponseMessage republish = await admin.PostAsJsonAsync($"{path}/publish", new { }))
