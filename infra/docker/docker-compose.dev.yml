@@ -12,6 +12,7 @@ name: bandup-dev
 services:
   db:
     image: pgvector/pgvector:pg17
+    command: ["postgres", "-c", "max_connections=500", "-c", "shared_buffers=256MB"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
