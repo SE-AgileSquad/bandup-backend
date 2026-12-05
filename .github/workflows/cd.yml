@@ -111,6 +111,9 @@ jobs:
           CreditPurchases__Enabled: ${{ vars.BILLING_ENABLED }}
           CreditPurchases__Provider: Mock
           CreditPurchases__OrderLifetimeMinutes: ${{ vars.BILLING_ORDER_LIFETIME_MINUTES }}
+          CLOUDINARY_CLOUD_NAME: ${{ vars.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ vars.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
         run: |
           set -eu
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin

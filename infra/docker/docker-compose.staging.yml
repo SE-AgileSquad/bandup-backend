@@ -15,6 +15,13 @@ services:
       Email__FromEmail: ${EMAIL_FROM_EMAIL:-no-reply@bandup.local}
       Email__ResendApiKey: ${EMAIL_RESEND_API_KEY:-}
       Email__TimeoutSeconds: "30"
+      Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
+      Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
+      Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
 
   worker:
     image: ${WORKER_IMAGE}
+    environment:
+      Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
+      Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
+      Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}

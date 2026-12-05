@@ -16,6 +16,9 @@ public interface IUserRepository : IRepository<User>
     /// </summary>
     Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken);
 
+    /// <summary>Locks and re-reads the owner before profile/password changes in the caller's transaction.</summary>
+    Task<User?> FindForUpdateAsync(Guid userId, CancellationToken cancellationToken);
+
     Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken);
 
     Task<PagedResult<AdminUserDto>> ListForAdminAsync(
