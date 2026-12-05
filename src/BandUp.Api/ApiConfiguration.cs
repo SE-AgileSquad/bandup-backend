@@ -1,4 +1,5 @@
 using BandUp.Api.Auth;
+using BandUp.Api.Endpoints.Profile;
 using BandUp.Api.Errors;
 using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Api.Endpoints.Writing;
@@ -79,6 +80,7 @@ public static class ApiConfiguration
         services.AddScoped<ICurrentUser, CurrentUser>();
 
         services.AddCookieJwtAuthentication();
+        services.AddProfileRateLimiting();
 
         // Singleton: the service is stateless, and endpoint groups are singletons.
         services.AddSingleton<AuthCookieService>();
@@ -126,6 +128,7 @@ public static class ApiConfiguration
             });
             options.OperationFilter<WritingOpenApiFilter>();
             options.OperationFilter<DashboardOpenApiFilter>();
+            options.OperationFilter<ProfileOpenApiFilter>();
         });
 
         services.AddProblemDetails();
@@ -172,7 +175,9 @@ public static class ApiConfiguration
         app.Use(async (context, next) =>
         {
             if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateLearnerResponse>() is not null ||
-                context.Request.Path.StartsWithSegments("/api/dashboard"))
+                context.Request.Path.StartsWithSegments("/api/dashboard") ||
+                context.Request.Path.StartsWithSegments("/api/profile") ||
+                context.Request.Path.Equals("/api/auth/me"))
             {
                 // Run before authorization so challenges and exception responses are private too.
                 context.Response.OnStarting(() =>
@@ -218,6 +223,7 @@ public static class ApiConfiguration
 
         // Keep preflights and authorization ahead of CSRF checks for state-changing requests.
         app.UseMiddleware<CsrfMiddleware>();
+        app.UseRateLimiter();
 
         IOptions<SwaggerSettings> swagger = app.Services.GetRequiredService<IOptions<SwaggerSettings>>();
 

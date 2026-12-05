@@ -163,3 +163,10 @@ atomically. Already-issued access JWTs on other devices retain their normal expi
 
 See [ADR 0016](adr/0016-refresh-logout-contracts-and-commit-outcomes.md) for transaction and
 locking decisions, and [local setup](auth-local-setup.md) for Swagger and fake CAPTCHA.
+
+
+## Profile
+
+For the signed-in Profile page, name updates and password changes with the current password,
+see [Profile frontend integration](profile-frontend-integration.md). Successful password changes
+clear the current session cookies and require a new sign-in. Existing auth routes retain their contracts.
