@@ -40,10 +40,22 @@ public sealed class AdminVocabularyMigrationTests(BandUpTestEnvironment environm
             review.RecordReview(true, now);
             var completion = ReviewEvent.Create(review, true, "UTC", "existing-key");
             db.Users.Add(user);
-            db.VocabCards.Add(card);
-            db.ReviewItems.Add(review);
-            db.ReviewEvents.Add(completion);
             await db.SaveChangesAsync();
+            // Seed only historical columns: the current EF model also knows newer additions.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO vocabulary.vocab_cards (id, user_id, word, context_sentence, meaning, paraphrase, created_at)
+                VALUES ({card.Id}, {card.UserId}, {card.Word}, {card.ContextSentence}, {card.Meaning}, {card.Paraphrase}, {card.CreatedAt})
+                """);
+            db.ReviewItems.Add(review);
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO vocabulary.review_events
+                    (id, user_id, review_item_id, active_review_item_id, is_correct, reviewed_at_utc,
+                     time_zone_id, idempotency_key, leitner_box, due_date, streak_correct)
+                VALUES ({completion.Id}, {completion.UserId}, {completion.ReviewItemId}, {completion.ActiveReviewItemId},
+                    {completion.IsCorrect}, {completion.ReviewedAtUtc}, {completion.TimeZoneId}, {completion.IdempotencyKey},
+                    {completion.LeitnerBox}, {completion.DueDate}, {completion.StreakCorrect})
+                """);
             db.ChangeTracker.Clear();
             await db.Database.MigrateAsync();
             (await db.Database.GetPendingMigrationsAsync()).ShouldBeEmpty();
@@ -52,6 +64,7 @@ public sealed class AdminVocabularyMigrationTests(BandUpTestEnvironment environm
             (await db.QuestionVocabulary.CountAsync()).ShouldBe(0);
             var retained = await db.VocabCards.SingleAsync();
             retained.UserId.ShouldBe(user.Id);
+            retained.VocabularyId.ShouldBeNull();
             retained.Word.ShouldBe(card.Word);
             retained.Meaning.ShouldBe(card.Meaning);
             retained.ContextSentence.ShouldBe(card.ContextSentence);
@@ -62,6 +75,7 @@ public sealed class AdminVocabularyMigrationTests(BandUpTestEnvironment environm
             schedule.LeitnerBox.ShouldBe(review.LeitnerBox);
             schedule.StreakCorrect.ShouldBe(review.StreakCorrect);
             (await db.ReviewEvents.SingleAsync()).Id.ShouldBe(completion.Id);
+            (await db.ReviewEvents.SingleAsync()).ItemType.ShouldBe(ReviewItemType.Vocab);
             db.Model.FindEntityType(typeof(VocabularyWord))!.FindProperty("UserId").ShouldBeNull();
             var word = VocabularyWord.Create("Admin expression", "Equivalent", "Shared context", now);
             db.VocabularyWords.Add(word);

@@ -28,7 +28,7 @@ namespace BandUp.IntegrationTests;
 public sealed partial class VocabularyTests
 {
     [Fact]
-    public async Task Approved_Reading_Pairs_Save_Without_Evidence_And_Enrich_One_Existing_Card_Without_Rescheduling()
+    public async Task Reading_Results_Expose_Mapped_Catalog_Words_And_Saves_Preserve_Existing_Schedules()
     {
         ReviewClock clock = new();
         await using BandUpApiFactory factory = CreateFactory(clock);
@@ -36,103 +36,55 @@ public sealed partial class VocabularyTests
         await SeedVocabularyUsersAsync(factory, owner, other);
         using HttpClient client = CreateClient(factory, owner);
         using HttpClient foreign = CreateClient(factory, other);
+        Guid vocabularyId = await CatalogTestData.SeedAsync(environment.MigratedConnectionString,
+            "laid off", "made redundant", "Some workers were laid off.");
         Passage passage = Passage.CreateDraft("Employment", "The company employed fifty people.", "Original", "Original", owner.Id);
         Question question = passage.AddQuestion(QuestionType.TrueFalseNotGiven, "All staff lost their jobs.", 1);
         question.SetAnswerKey("Not Given");
         question.SetExplanation("Job losses are not discussed.", unspecifiedPart: "Whether anyone was laid off.");
+        question.SetVocabulary([vocabularyId]);
         question.VerifyAnswerKey(owner.Id, clock.GetUtcNow());
         passage.Publish(clock.GetUtcNow());
-        ParaphrasePair approved = ParaphrasePair.CreateDraft("laid off", "made redundant", owner.Id, question.Id);
-        approved.Approve();
-        ParaphrasePair draft = ParaphrasePair.CreateDraft("staff", "employees", owner.Id, question.Id);
         Attempt attempt = Attempt.Start(owner.Id, passage.Id, clock.GetUtcNow().AddMinutes(-2), TimeSpan.FromMinutes(20));
         attempt.Submit([], [new(question.Id, question.Type, "Not Given", [])], Guid.NewGuid().ToString(), clock.GetUtcNow().AddMinutes(-1));
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
+        await using (var db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString))
         {
-            BandUpDbContext db = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
-            db.AddRange(passage, approved, draft, attempt);
+            db.AddRange(passage, attempt);
             await db.SaveChangesAsync();
         }
-        AttemptResultDto firstResult = (await client.GetFromJsonAsync<AttemptResultDto>($"/api/attempts/{attempt.Id}/result", JsonSerialization.Options))!;
-        firstResult.PassageBody.ShouldBe(passage.Body);
+        string resultPath = $"/api/attempts/{attempt.Id}/result";
+        using var firstResponse = await client.GetAsync(resultPath);
+        firstResponse.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        var firstResult = (await firstResponse.Content.ReadFromJsonAsync<AttemptResultDto>(JsonSerialization.Options))!;
         firstResult.Questions.Single().EvidenceSentence.ShouldBeNull();
-        firstResult.Questions.Single().ParaphrasePairs.Single().Id.ShouldBe(approved.Id);
-        using HttpResponseMessage saved = await client.PostAsJsonAsync("/api/vocabulary/cards", new { word = "  LAID OFF ", contextSentence = passage.Body });
-        saved.StatusCode.ShouldBe(HttpStatusCode.Created);
-        SavedVocabCardDto original = (await saved.Content.ReadFromJsonAsync<SavedVocabCardDto>())!;
+        firstResult.Questions.Single().Vocabulary.Single().Id.ShouldBe(vocabularyId);
+        firstResult.Questions.Single().Vocabulary.Single().IsSaved.ShouldBeFalse();
+        using var inaccessible = await foreign.GetAsync(resultPath);
+        inaccessible.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        inaccessible.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        using var anonymous = factory.CreateClient();
+        using var challenge = await anonymous.GetAsync(resultPath);
+        challenge.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        challenge.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        using var badSource = await foreign.PostAsJsonAsync("/api/vocabulary/cards", new { vocabularyId, sourceQuestionId = question.Id });
+        badSource.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        using var saved = await client.PostAsJsonAsync("/api/vocabulary/cards", new { vocabularyId, sourceQuestionId = question.Id });
+        saved.StatusCode.ShouldBe(HttpStatusCode.Created, await saved.Content.ReadAsStringAsync());
+        var card = (await saved.Content.ReadFromJsonAsync<SavedVocabCardDto>())!;
         clock.AdvanceDays(1);
-        using HttpResponseMessage reviewed = await CompleteAsync(client, original.ReviewId, true);
+        using var reviewed = await CompleteAsync(client, card.ReviewId, true);
         reviewed.StatusCode.ShouldBe(HttpStatusCode.OK);
-        VocabularyReviewDto schedule = (await reviewed.Content.ReadFromJsonAsync<VocabularyReviewDto>())!;
-        using HttpResponseMessage enriched = await client.PostAsJsonAsync("/api/vocabulary/cards", new
-        {
-            sourceParaphrasePairId = approved.Id, word = "forged", paraphrase = "forged", contextSentence = "forged",
-        });
-        enriched.StatusCode.ShouldBe(HttpStatusCode.Created, await enriched.Content.ReadAsStringAsync());
-        SavedVocabCardDto enrichedCard = (await enriched.Content.ReadFromJsonAsync<SavedVocabCardDto>())!;
-        enrichedCard.Id.ShouldBe(original.Id);
-        enrichedCard.ReviewId.ShouldBe(original.ReviewId);
-        enrichedCard.DueDate.ShouldBe(schedule.DueDate);
-        using (HttpResponseMessage repeat = await client.PostAsJsonAsync("/api/vocabulary/cards", new
-        {
-            word = "Laid off", contextSentence = passage.Body, paraphrase = "do not overwrite the original paraphrase",
-        }))
-        {
-            repeat.StatusCode.ShouldBe(HttpStatusCode.Created);
-        }
-        using (HttpResponseMessage hidden = await foreign.PostAsJsonAsync("/api/vocabulary/cards", new { sourceParaphrasePairId = approved.Id }))
-        {
-            hidden.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        }
-        using (HttpResponseMessage unapproved = await client.PostAsJsonAsync("/api/vocabulary/cards", new { sourceParaphrasePairId = draft.Id }))
-        {
-            unapproved.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        }
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
-        {
-            BandUpDbContext db = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
-            VocabCard stored = await db.VocabCards.SingleAsync(card => card.UserId == owner.Id);
-            stored.Word.ShouldBe("LAID OFF");
-            stored.Paraphrase.ShouldBe("made redundant");
-            stored.ContextSentence.ShouldBe(passage.Body);
-            ReviewItem review = await db.ReviewItems.SingleAsync(item => item.Id == original.ReviewId);
-            review.LeitnerBox.ShouldBe(schedule.LeitnerBox);
-            review.LastReviewedAt.ShouldBe(schedule.LastReviewedAt);
-            (await db.Passages.SingleAsync(item => item.Id == passage.Id)).Archive();
-            await db.SaveChangesAsync();
-        }
-        // A submitted result's source remains usable after that exact passage version is archived.
-        using (HttpResponseMessage archived = await client.PostAsJsonAsync("/api/vocabulary/cards", new { sourceParaphrasePairId = approved.Id }))
-        {
-            archived.StatusCode.ShouldBe(HttpStatusCode.Created);
-        }
-        AttemptResultDto secondResult = (await client.GetFromJsonAsync<AttemptResultDto>($"/api/attempts/{attempt.Id}/result", JsonSerialization.Options))!;
-        secondResult.Questions.Single().ParaphrasePairs.Single().Id.ShouldBe(approved.Id);
-        clock.AdvanceDays(2);
-        (await ReadDueAsync(client)).Items.Single().Paraphrase.ShouldBe("made redundant");
-        (await ReadDueAsync(foreign)).Items.ShouldBeEmpty();
-        ParaphrasePair fresh = ParaphrasePair.CreateDraft("employed", "hired", owner.Id, question.Id);
-        fresh.Approve();
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
-        {
-            BandUpDbContext db = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
-            db.ParaphrasePairs.Add(fresh);
-            await db.SaveChangesAsync();
-        }
-        using HttpResponseMessage freshResponse = await client.PostAsJsonAsync("/api/vocabulary/cards", new
-        {
-            sourceParaphrasePairId = fresh.Id, word = "forged", paraphrase = "forged", contextSentence = "forged",
-        });
-        freshResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
-        SavedVocabCardDto freshCard = (await freshResponse.Content.ReadFromJsonAsync<SavedVocabCardDto>())!;
-        await using (AsyncServiceScope scope = factory.Services.CreateAsyncScope())
-        {
-            VocabCard stored = await scope.ServiceProvider.GetRequiredService<BandUpDbContext>().VocabCards.SingleAsync(card => card.Id == freshCard.Id);
-            stored.Word.ShouldBe(fresh.SourceSentence);
-            stored.Paraphrase.ShouldBe(fresh.EquivalentSentence);
-            stored.ContextSentence.ShouldBe(passage.Body);
-            stored.SourceQuestionId.ShouldBe(question.Id);
-        }
+        var schedule = (await reviewed.Content.ReadFromJsonAsync<VocabularyReviewDto>())!;
+        using var repeat = await client.PostAsJsonAsync("/api/vocabulary/cards", new { vocabularyId });
+        var duplicate = (await repeat.Content.ReadFromJsonAsync<SavedVocabCardDto>())!;
+        duplicate.Id.ShouldBe(card.Id);
+        duplicate.ReviewId.ShouldBe(card.ReviewId);
+        duplicate.DueDate.ShouldBe(schedule.DueDate);
+        var secondResult = (await client.GetFromJsonAsync<AttemptResultDto>(resultPath, JsonSerialization.Options))!;
+        secondResult.Questions.Single().Vocabulary.Single().IsSaved.ShouldBeTrue();
+        secondResult.Questions.Single().Vocabulary.Single().CardId.ShouldBe(card.Id);
+        using var manual = await client.PostAsJsonAsync("/api/vocabulary/cards", new { word = "user-created", contextSentence = "Not permitted" });
+        manual.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]

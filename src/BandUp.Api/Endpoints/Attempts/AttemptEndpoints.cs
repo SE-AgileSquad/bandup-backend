@@ -1,4 +1,5 @@
 using BandUp.Api.Errors;
+using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Exams;
@@ -67,6 +68,7 @@ public sealed class AttemptEndpoints : IEndpointGroup
 
         endpoints.MapPost("/{attemptId:guid}/submit", SubmitAttemptAsync)
             .WithName("Attempts_Submit")
+            .WithMetadata(new PrivateLearnerResponse())
             .RequireAuthorization()
             .Produces<AttemptResultDto>()
             .ProducesProblem(StatusCodes.Status400BadRequest)
@@ -76,6 +78,7 @@ public sealed class AttemptEndpoints : IEndpointGroup
 
         endpoints.MapGet("/{attemptId:guid}/result", GetAttemptResultAsync)
             .WithName("Attempts_GetResult")
+            .WithMetadata(new PrivateLearnerResponse())
             .RequireAuthorization()
             .Produces<AttemptResultDto>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)

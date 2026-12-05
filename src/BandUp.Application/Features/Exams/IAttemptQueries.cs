@@ -10,6 +10,9 @@ namespace BandUp.Application.Features.Exams;
 /// </summary>
 public interface IAttemptQueries
 {
+    Task<IReadOnlyDictionary<Guid, IReadOnlyList<BandUp.Application.Features.Vocabulary.CatalogVocabularyDto>>> GetQuestionVocabularyAsync(
+        Guid userId, IReadOnlyCollection<Guid> questionIds, CancellationToken cancellationToken);
+
     Task<AttemptDashboardSummaryDto> GetDashboardSummaryAsync(
         Guid userId, DateTimeOffset now, CancellationToken cancellationToken);
 

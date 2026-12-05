@@ -9,4 +9,7 @@ public sealed record DueVocabularyReviewDto(
     string ContextSentence,
     DateOnly DueDate,
     int LeitnerBox,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Paraphrase = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Paraphrase = null)
+{
+    public Guid? VocabularyId { get; init; }
+}

@@ -82,6 +82,8 @@ Refresh the following reads after successful mutations.
 - Lesson completion refreshes the lesson detail, summary and any open Reading result or latest
   Reading preview so the recommendation reflects the new completion state.
 - Card save or deletion refreshes saved cards, the due queue, the reviews widget and summary.
+  Also invalidate the catalog search results, any open Reading result and latest Reading:
+  their isSaved/cardId values change even though the question content and score do not.
   Vocabulary review completion refreshes the due queue, widget and summary. Use the same
   timezone for Vocabulary scheduling and Dashboard requests.
 - Paraphrase review completion refreshes the reviews widget and summary. A My Mistakes retry
@@ -139,12 +141,12 @@ not change either count or the schedule. Both correct and incorrect completions 
 The header remains optional for existing callers; without it, a request is a new completion
 and must pass the normal due check. Use a fresh key for a genuine later review.
 
-Approved Reading paraphrase pairs now include a stable `id`. Show Save for those items even
-when the question has no evidenceSentence. Send `POST /api/vocabulary/cards` with
-`{"sourceParaphrasePairId":"…"}`. The backend checks approval and that the learner has a
-submitted attempt for that passage, then uses the approved expression, paraphrase and exact
-passage body; do not infer Save availability from evidenceSentence. See the
-[Vocabulary integration contract](../vocabulary-frontend-integration.md) for all save and retry cases.
+Reading result questions now expose `vocabulary`: the shared admin-mapped word cards,
+including content, isActive, isSaved and the caller's cardId. Show Add on active, unsaved
+items even when evidenceSentence is absent. Send `POST /api/vocabulary/cards` with
+`{"vocabularyId":"…","sourceQuestionId":"…"}`. The backend checks the mapping and
+submitted-result ownership. Paraphrase pair IDs are no longer Add Card inputs.
+See the [Vocabulary integration contract](../vocabulary-frontend-integration.md).
 
 ## Active study time
 

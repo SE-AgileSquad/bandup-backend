@@ -1584,6 +1584,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_correct");
 
+                    b.Property<string>("ItemType")
+                        .HasColumnType("text")
+                        .HasColumnName("item_type");
+
                     b.Property<int>("LeitnerBox")
                         .HasColumnType("integer")
                         .HasColumnName("leitner_box");
@@ -1740,6 +1744,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
+                    b.Property<Guid?>("VocabularyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vocabulary_id");
+
                     b.Property<string>("Word")
                         .IsRequired()
                         .HasColumnType("citext")
@@ -1754,9 +1762,18 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                     b.HasIndex("SourceQuestionId")
                         .HasDatabaseName("ix_vocab_cards_source_question_id");
 
+                    b.HasIndex("VocabularyId")
+                        .HasDatabaseName("ix_vocab_cards_vocabulary_id");
+
+                    b.HasIndex("UserId", "VocabularyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_vocab_cards_user_id_vocabulary_id")
+                        .HasFilter("vocabulary_id IS NOT NULL");
+
                     b.HasIndex("UserId", "Word")
                         .IsUnique()
-                        .HasDatabaseName("ix_vocab_cards_user_id_word");
+                        .HasDatabaseName("ix_vocab_cards_user_id_word")
+                        .HasFilter("vocabulary_id IS NULL");
 
                     b.ToTable("vocab_cards", "vocabulary");
                 });
@@ -2442,6 +2459,14 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_vocab_cards_users_user_id");
+
+                    b.HasOne("BandUp.Domain.Vocabulary.VocabularyWord", "CatalogWord")
+                        .WithMany()
+                        .HasForeignKey("VocabularyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_vocab_cards_words_vocabulary_id");
+
+                    b.Navigation("CatalogWord");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Writing.WritingFeedback", b =>

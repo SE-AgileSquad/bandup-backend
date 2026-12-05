@@ -17,8 +17,9 @@ public sealed class EfAdminVocabularyStore(BandUpDbContext context) : IAdminVoca
         return await context.VocabularyWords.SingleOrDefaultAsync(word => word.Id == id, cancellationToken);
     }
 
-    public Task<bool> IsReferencedAsync(Guid id, CancellationToken cancellationToken) =>
-        context.QuestionVocabulary.AnyAsync(link => link.VocabularyId == id, cancellationToken);
+    public async Task<bool> IsReferencedAsync(Guid id, CancellationToken cancellationToken) =>
+        await context.QuestionVocabulary.AnyAsync(link => link.VocabularyId == id, cancellationToken)
+        || await context.VocabCards.AnyAsync(card => card.VocabularyId == id, cancellationToken);
 
     public Task<AdminVocabularyDto?> GetAsync(Guid id, CancellationToken cancellationToken) =>
         Project(context.VocabularyWords.AsNoTracking().Where(word => word.Id == id))

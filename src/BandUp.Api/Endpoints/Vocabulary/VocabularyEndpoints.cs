@@ -21,6 +21,10 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             .WithMetadata(new PrivateLearnerResponse())
             .WithMetadata(new ProducesResponseTypeMetadata(StatusCodes.Status401Unauthorized, typeof(void), []));
 
+        vocabulary.MapGet("/catalog", ListCatalogAsync)
+            .WithName("Vocabulary_ListCatalog").Produces<PagedResult<CatalogVocabularyDto>>();
+        vocabulary.MapGet("/summary", SummaryAsync).WithName("Vocabulary_GetSummary").Produces<VocabularySummaryDto>().ProducesProblem(400);
+
         vocabulary.MapPost("/cards", SaveCardAsync)
             .WithName("Vocabulary_SaveCard").Produces<SavedVocabCardDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status403Forbidden)
@@ -46,6 +50,25 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             .WithDescription("Send {} as application/json with X-Requested-With: bandup for cookie sessions.");
     }
 
+    private static async Task<IResult> ListCatalogAsync(int? page, int? pageSize, string? search,
+        IDispatcher dispatcher, HttpContext http)
+    {
+        var query = new ListVocabularyCatalogQuery(new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), search);
+        var result = await dispatcher.QueryAsync<ListVocabularyCatalogQuery, PagedResult<CatalogVocabularyDto>>(query, http.RequestAborted);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> SummaryAsync([FromQuery] string? timeZone, IDispatcher dispatcher, HttpContext http)
+    {
+        var zone = TimeZoneQueryParameter.Read(http.Request, timeZone);
+        if (zone.IsFailure)
+        {
+            return zone.ToProblem(http);
+        }
+        var result = await dispatcher.QueryAsync<GetVocabularySummaryQuery, VocabularySummaryDto>(new(zone.Value), http.RequestAborted);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
     private static async Task<IResult> SaveCardAsync(
         SaveVocabCardInput input, [FromQuery] string? timeZone, IDispatcher dispatcher, HttpContext http)
     {
@@ -55,8 +78,7 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             return zone.ToProblem(http);
         }
         Result<SavedVocabCardDto> result = await dispatcher.SendAsync<SaveVocabCardCommand, SavedVocabCardDto>(
-            new(input.Word, input.ContextSentence, input.SourceQuestionId, zone.Value,
-                input.Meaning, input.Paraphrase, input.SourceParaphrasePairId), http.RequestAborted);
+            new(input.VocabularyId, input.SourceQuestionId, zone.Value), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Created((string?)null, result.Value) : result.ToProblem(http);
     }
 
@@ -111,7 +133,6 @@ public sealed class VocabularyEndpoints : IEndpointGroup
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 
-    public sealed record SaveVocabCardInput(string? Word = null, string? ContextSentence = null, Guid? SourceQuestionId = null,
-        string? Meaning = null, string? Paraphrase = null, Guid? SourceParaphrasePairId = null);
+    public sealed record SaveVocabCardInput(Guid VocabularyId, Guid? SourceQuestionId = null);
     public sealed record ReviewOutcomeInput(bool? IsCorrect);
 }

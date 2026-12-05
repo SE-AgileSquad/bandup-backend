@@ -28,6 +28,9 @@ internal sealed class AttemptResultBuilder(
             await attemptQueries.GetResultPassageAsync(attempt.PassageId, cancellationToken);
 
         AttemptResultDto result = AttemptResultDto.From(attempt, passage, review, paraphrases);
+        var vocabulary = await attemptQueries.GetQuestionVocabularyAsync(attempt.UserId, questionIds, cancellationToken);
+        result = result with { Questions = [.. result.Questions.Select(question => question with
+        { Vocabulary = vocabulary is not null && vocabulary.TryGetValue(question.QuestionId, out var words) ? words : [] })] };
         QuestionType[] mistakeTypes = [.. result.Questions.Where(question => !question.IsCorrect)
             .Select(question => question.Type).Distinct()];
         if (mistakeTypes.Length == 0)

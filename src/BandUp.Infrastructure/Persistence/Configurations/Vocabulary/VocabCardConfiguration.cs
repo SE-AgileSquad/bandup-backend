@@ -17,7 +17,10 @@ internal sealed class VocabCardConfiguration : IEntityTypeConfiguration<VocabCar
         builder.Property(card => card.Word).HasColumnType("citext").IsRequired();
         builder.Property(card => card.ContextSentence).IsRequired();
         builder.Property(card => card.Meaning).HasMaxLength(VocabCard.MaxMeaningLength);
-        builder.HasIndex(card => new { card.UserId, card.Word }).IsUnique();
+        builder.HasIndex(card => new { card.UserId, card.Word }).IsUnique().HasFilter("vocabulary_id IS NULL");
+        builder.HasIndex(card => new { card.UserId, card.VocabularyId }).IsUnique().HasFilter("vocabulary_id IS NOT NULL");
+        builder.HasOne(card => card.CatalogWord).WithMany().HasForeignKey(card => card.VocabularyId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<User>()
             .WithMany()

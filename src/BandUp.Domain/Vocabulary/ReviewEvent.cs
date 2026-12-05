@@ -11,6 +11,7 @@ public sealed class ReviewEvent : Entity
     public Guid ReviewItemId { get; private set; }
     public Guid? ActiveReviewItemId { get; private set; }
     public bool IsCorrect { get; private set; }
+    public ReviewItemType? ItemType { get; private set; }
     public DateTimeOffset ReviewedAtUtc { get; private set; }
     public string TimeZoneId { get; private set; } = null!;
     public string? IdempotencyKey { get; private set; }
@@ -32,7 +33,7 @@ public sealed class ReviewEvent : Entity
         }
         return new ReviewEvent
         {
-            UserId = review.UserId, ReviewItemId = review.Id, ActiveReviewItemId = review.Id, IsCorrect = isCorrect,
+            ItemType = review.ItemType, UserId = review.UserId, ReviewItemId = review.Id, ActiveReviewItemId = review.Id, IsCorrect = isCorrect,
             ReviewedAtUtc = reviewedAt.ToUniversalTime(), TimeZoneId = timeZoneId, IdempotencyKey = idempotencyKey,
             LeitnerBox = review.LeitnerBox, DueDate = review.DueDate, StreakCorrect = review.StreakCorrect,
         };

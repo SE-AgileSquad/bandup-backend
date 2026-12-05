@@ -15,6 +15,7 @@ internal sealed class ReviewEventConfiguration : IEntityTypeConfiguration<Review
             table.HasCheckConstraint("review_events_streak_check", "streak_correct >= 0");
             table.HasCheckConstraint("review_events_active_review_check", "active_review_item_id = review_item_id");
         });
+        builder.Property(completion => completion.ItemType).HasConversion<string>();
         builder.HasKey(completion => completion.Id);
         builder.Property(completion => completion.Id).ValueGeneratedNever();
         builder.Property(completion => completion.IdempotencyKey).HasMaxLength(100);

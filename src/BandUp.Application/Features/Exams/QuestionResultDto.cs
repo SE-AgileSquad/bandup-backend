@@ -25,6 +25,7 @@ public sealed record QuestionResultDto(
     Guid? RelatedLessonId,
     IReadOnlyList<ParaphrasePairDto> ParaphrasePairs)
 {
+    public IReadOnlyList<BandUp.Application.Features.Vocabulary.CatalogVocabularyDto> Vocabulary { get; init; } = [];
     public ReadingErrorPattern? ErrorPattern { get; init; }
 
     public string? MisleadingSentence { get; init; }

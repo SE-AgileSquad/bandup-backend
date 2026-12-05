@@ -1,10 +1,11 @@
 # Admin vocabulary catalog
 
-This stage adds a shared, admin-authored catalog in `vocabulary.words`. It has no
-`user_id`. It is independent of the legacy learner-owned `vocabulary.vocab_cards`,
-paraphrase exercises and review history. Those records and learner endpoints are preserved
-until the separate learner workflow is specified. Existing personal words are not silently
-published into the shared catalog. Learner responses do not yet expose the new mappings.
+Shared admin-authored words live in `vocabulary.words`, without user_id. Learner selections
+live separately in `vocabulary.vocab_cards`, referencing words through vocabulary_id.
+Legacy personal cards remain private and retain their existing schedules/history.
+See [learner vocabulary contract](vocabulary-frontend-integration.md) for catalog search,
+ID-only selection, Reading results and personal review. Existing Paraphrase exercises
+remain a separate feature.
 
 ## Authorization and routes
 
@@ -47,8 +48,8 @@ management. GET by ID still returns inactive words so existing selections can be
 DELETE physically removes an unreferenced catalog word. If any question references it,
 it marks the word inactive, preserving all links. Repeating deletion while it remains
 referenced succeeds. Once all references are removed, DELETE can physically remove it.
-The current learner review tables reference legacy cards, not these catalog entries.
-When learner saving is migrated, its references must also participate in deletion checks.
+Saved personal cards also count as references: a word selected by any learner is deactivated,
+not physically deleted, even when it has no question mappings.
 
 ## Question vocabulary mapping
 

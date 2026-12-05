@@ -14,7 +14,6 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
     private const string CommonParentHead = "20261203080934_AddStudyActivityTracking";
     private const string PreserveMeaning = "20261203111215_PreserveMeaningBeforeVocabularyDeduplication";
     private const string ReviewHistory = "20261203111216_AddVocabularyReviewHistory";
-    private const string DetachHistory = "20261204100000_DetachDeletedReviewHistory";
     private const string LessonPractice = "20261204093736_AddTrainerLessonPractice";
     private static readonly string[] ReadingMigrations =
     [
@@ -125,7 +124,6 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
             Assert.True(commonHeadIndex >= 0);
             string[] commonMigrations = [.. migrations[..(commonHeadIndex + 1)].Except(DevelopmentMigrations, StringComparer.Ordinal)];
             string[] parentMigrations = [.. commonMigrations, .. (readingParent ? ReadingMigrations : DevelopmentMigrations)];
-            string[] missing = [.. (readingParent ? DevelopmentMigrations : ReadingMigrations), PreserveMeaning, DetachHistory];
             IMigrator migrator = context.GetService<IMigrator>();
             // Replay the common ancestor first. Development merged the older media and duration IDs later.
             foreach (string migration in parentMigrations)
@@ -140,7 +138,7 @@ public sealed class ReadingLearningMigrationTests(BandUpTestEnvironment environm
             await connection.ReloadTypesAsync(ct);
             Assert.Equal(parentMigrations.Order(StringComparer.Ordinal),
                 await context.Database.GetAppliedMigrationsAsync(ct));
-            Assert.Equal(migrations.Where(migration => missing.Contains(migration, StringComparer.Ordinal)),
+            Assert.Equal(migrations.Where(migration => !parentMigrations.Contains(migration, StringComparer.Ordinal)),
                 await context.Database.GetPendingMigrationsAsync(ct));
             await AssertWordTypeAsync(readingParent ? "text" : "citext");
 

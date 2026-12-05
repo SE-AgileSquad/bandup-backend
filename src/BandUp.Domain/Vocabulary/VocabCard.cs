@@ -10,6 +10,20 @@ public sealed class VocabCard : Entity
     }
 
     public Guid UserId { get; private set; }
+    public Guid? VocabularyId { get; private set; }
+    public VocabularyWord? CatalogWord { get; private set; }
+
+    public static VocabCard Save(Guid userId, VocabularyWord word, DateTimeOffset now, Guid? sourceQuestionId = null)
+    {
+        if (!word.IsActive)
+        {
+            throw new DomainException("Only active catalog words can be saved.");
+        }
+        var card = Create(userId, word.Word, word.ContextSentence, now, sourceQuestionId, paraphrase: word.Paraphrase);
+        card.VocabularyId = word.Id;
+        return card;
+    }
+
     public Guid? SourceQuestionId { get; private set; }
     public string Word { get; private set; } = null!;
     public string ContextSentence { get; private set; } = null!;
