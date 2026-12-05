@@ -6,7 +6,6 @@ using BandUp.Application.Features.Identity;
 using BandUp.Domain.Billing;
 using BandUp.Infrastructure.Billing;
 using BandUp.Infrastructure.Configuration;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NSubstitute;
@@ -123,40 +122,25 @@ public sealed class PurchaseCheckoutTests
         await _accounts.DidNotReceive().FindByUserIdForUpdateAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
     }
 
-    [Theory]
-    [InlineData("Production", true, false, false)]
-    [InlineData("Staging", true, false, false)]
-    [InlineData("Production", true, true, true)]
-    [InlineData("Staging", true, true, true)]
-    [InlineData("Development", true, false, true)]
-    [InlineData("Testing", true, false, true)]
-    [InlineData("Production", false, false, true)]
-    [InlineData("Production", false, true, true)]
-    public void BILL_02_Mock_Configuration_Is_Explicitly_Gated_By_Environment(
-        string name, bool enabled, bool allowMock, bool valid)
+    [Fact]
+    public void BILL_02_Mock_Configuration_Needs_No_Host_Or_Environment_Opt_In()
     {
-        IHostEnvironment host = Substitute.For<IHostEnvironment>();
-        host.EnvironmentName.Returns(name);
-        new CreditPurchaseSettingsValidator(host).Validate(null,
-            new CreditPurchaseSettings { Enabled = enabled, AllowMockInProduction = allowMock }).Succeeded.ShouldBe(valid);
+        new CreditPurchaseSettingsValidator().Validate(null,
+            new CreditPurchaseSettings { Enabled = true }).Succeeded.ShouldBeTrue();
     }
 
     [Fact]
-    public void BILL_02_Mock_Opt_In_Does_Not_Allow_An_Unsupported_Provider()
+    public void BILL_02_Configuration_Rejects_An_Unsupported_Provider()
     {
-        IHostEnvironment host = Substitute.For<IHostEnvironment>();
-        host.EnvironmentName.Returns("Production");
-        CreditPurchaseSettings settings = new() { Enabled = true, AllowMockInProduction = true, Provider = "Unknown" };
+        CreditPurchaseSettings settings = new() { Enabled = true, Provider = "Unknown" };
 
-        new CreditPurchaseSettingsValidator(host).Validate(null, settings).Failed.ShouldBeTrue();
+        new CreditPurchaseSettingsValidator().Validate(null, settings).Failed.ShouldBeTrue();
     }
 
     [Fact]
     public void BILL_02_Configuration_Rejects_Invalid_Lifetimes_Providers_Prices_Currencies_And_Duplicate_Ids()
     {
-        IHostEnvironment host = Substitute.For<IHostEnvironment>();
-        host.EnvironmentName.Returns("Development");
-        CreditPurchaseSettingsValidator validator = new(host);
+        CreditPurchaseSettingsValidator validator = new();
         CreditPurchaseSettings settings = new() { Enabled = true, OrderLifetimeMinutes = 0, Provider = "Unknown" };
         validator.Validate(null, settings).Failures!.Count().ShouldBe(2);
         settings.OrderLifetimeMinutes = 15;
@@ -171,7 +155,6 @@ public sealed class PurchaseCheckoutTests
         settings.Packages[0].Currency = "USD";
         settings.Packages.Add(settings.Packages[0]);
         validator.Validate(null, settings).Failed.ShouldBeTrue();
-        new CreditPurchaseSettingsValidator().Validate(null, settings).Failed.ShouldBeTrue();
     }
 
     [Fact]

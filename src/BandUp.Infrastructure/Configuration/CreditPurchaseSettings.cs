@@ -7,7 +7,6 @@ public sealed class CreditPurchaseSettings
     public const string SectionName = "CreditPurchases";
     public const string MockProvider = "Mock";
     public bool Enabled { get; set; }
-    public bool AllowMockInProduction { get; set; }
     public string Provider { get; set; } = MockProvider;
     public int OrderLifetimeMinutes { get; set; } = CreditPurchasePolicy.DefaultOrderLifetimeMinutes;
     public List<CreditPackageSettings> Packages { get; set; } = [];

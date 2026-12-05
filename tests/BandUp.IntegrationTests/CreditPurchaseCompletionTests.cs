@@ -19,14 +19,13 @@ namespace BandUp.IntegrationTests;
 public sealed partial class CreditPurchaseTests
 {
     [Theory]
-    [InlineData("Development", false)]
-    [InlineData("Testing", false)]
-    [InlineData("Production", true)]
-    [InlineData("Staging", true)]
-    public async Task BILL_05_Mock_Success_Persists_Exactly_One_Grant_And_Survives_A_Restart(string host, bool allowMock)
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    [InlineData("Production")]
+    [InlineData("Staging")]
+    public async Task BILL_05_Mock_Success_Persists_Exactly_One_Grant_And_Survives_A_Restart(string host)
     {
         var settings = Settings();
-        settings["CreditPurchases:AllowMockInProduction"] = allowMock ? "true" : "false";
         await using BandUpApiFactory factory = new(environment, host, settings);
         Learner owner = await LearnerAsync(factory);
         using HttpClient client = owner.Client;
