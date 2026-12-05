@@ -22,7 +22,6 @@ public sealed class BandUpTestEnvironment : IAsyncLifetime
         .WithDatabase(Database)
         .WithUsername(UserName)
         .WithPassword(Password)
-        .WithCommand("postgres", "-c", "max_connections=500")
         .Build();
 
     private readonly RedisContainer _redis = new RedisBuilder("redis:7-alpine")
