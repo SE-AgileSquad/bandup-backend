@@ -5,7 +5,8 @@ using BandUp.Domain.Content;
 namespace BandUp.Application.Features.Content.Admin.CreateQuestion;
 
 public sealed class CreateQuestionHandler(IAdminPassageStore store, ICurrentUser currentUser, TimeProvider clock,
-    BandUp.Application.Features.Vocabulary.Admin.IAdminVocabularyStore vocabularyStore)
+    BandUp.Application.Features.Vocabulary.Admin.IAdminVocabularyStore vocabularyStore,
+    BandUp.Application.Features.Learning.Admin.IAdminLessonStore lessonStore)
     : ICommandHandler<CreateQuestionCommand, Guid>
 {
     public async Task<Result<Guid>> HandleAsync(CreateQuestionCommand command, CancellationToken cancellationToken)
@@ -27,6 +28,11 @@ public sealed class CreateQuestionHandler(IAdminPassageStore store, ICurrentUser
         if (mapped.IsFailure)
         {
             return Result<Guid>.Failure(mapped.Error!);
+        }
+        var linked = await AdminQuestionLesson.ApplyAsync(question, input.LessonId, lessonStore, cancellationToken);
+        if (linked.IsFailure)
+        {
+            return Result<Guid>.Failure(linked.Error!);
         }
         Result<bool> saved = AdminQuestionContent.Apply(question, input, currentUser, clock);
         return saved.IsSuccess ? Result<Guid>.Success(question.Id) : Result<Guid>.Failure(saved.Error!);

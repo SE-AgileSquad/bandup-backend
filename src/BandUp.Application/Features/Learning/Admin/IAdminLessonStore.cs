@@ -8,7 +8,7 @@ public interface IAdminLessonStore
 {
     Task<Lesson?> LoadForUpdateAsync(Guid id, CancellationToken cancellationToken);
     Task AddAsync(Lesson lesson, CancellationToken cancellationToken);
-    Task<bool> HasMappingsAsync(Guid lessonId, CancellationToken cancellationToken);
+    Task<bool> HasQuestionReferencesAsync(Guid lessonId, CancellationToken cancellationToken);
     Task<bool> TryDeleteLessonAsync(Guid id, CancellationToken cancellationToken);
     Task<bool> TryDeleteExampleAsync(Guid lessonId, Guid exampleId, CancellationToken cancellationToken);
     Task<PagedResult<LessonSummary>> ListAsync(

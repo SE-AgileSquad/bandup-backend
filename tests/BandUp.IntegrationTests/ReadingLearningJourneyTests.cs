@@ -234,7 +234,10 @@ public sealed class ReadingLearningJourneyTests(BandUpTestEnvironment environmen
         direct.ApproveExercise(author, now);
         lessonPair.ApproveExercise(author, now);
         await using var db = BandUpTestEnvironment.CreateContext(connection);
-        db.AddRange(passage, lesson, LessonMap.Create(lesson, nameof(ReadingErrorPattern.TrueAsFalse)), direct, lessonPair);
+        db.AddRange(passage, lesson, direct, lessonPair);
+        await db.SaveChangesAsync(Ct);
+        await db.Questions.Where(question => question.Id == wrong.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(question => question.LessonId, lesson.Id), Ct);
         await db.SaveChangesAsync(Ct);
         return new(passage.Id, wrong.Id, completion.Id, unanswered.Id, lesson.Id, lessonSource);
     }

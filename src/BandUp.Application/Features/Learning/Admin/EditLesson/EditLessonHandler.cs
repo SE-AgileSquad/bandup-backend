@@ -18,10 +18,10 @@ public sealed class EditLessonHandler(IAdminLessonStore store)
 
         LessonEditInput input = command.Input;
         if (input.QuestionType is { } type && type != lesson.QuestionType
-            && await store.HasMappingsAsync(lesson.Id, cancellationToken))
+            && await store.HasQuestionReferencesAsync(lesson.Id, cancellationToken))
         {
-            return Result<bool>.Failure(Error.Conflict("The question type cannot be changed while the lesson has mappings.")
-                with { ValidationErrors = new Dictionary<string, string[]> { ["questionType"] = ["The lesson has existing mappings."] } });
+            return Result<bool>.Failure(Error.Conflict("The question type cannot be changed while questions reference the lesson.")
+                with { ValidationErrors = new Dictionary<string, string[]> { ["questionType"] = ["Questions reference this lesson."] } });
         }
 
         try

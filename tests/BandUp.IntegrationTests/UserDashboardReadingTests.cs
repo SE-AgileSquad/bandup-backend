@@ -138,6 +138,9 @@ public sealed partial class UserDashboardTests
         ParaphrasePair draft = ParaphrasePair.CreateDraft("Draft", "Draft equivalent", owner.Id, passage.Questions[1].Id);
         db.AddRange(passage, submitted, running, lesson, LessonMap.Create(lesson), approved, draft);
         await db.SaveChangesAsync(Ct);
+        await db.Questions.Where(question => question.PassageId == passage.Id && question.Type == lesson.QuestionType)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(question => question.LessonId, lesson.Id), Ct);
+        await db.SaveChangesAsync(Ct);
         passage.Archive();
         await db.SaveChangesAsync(Ct);
         await using BandUpApiFactory factory = Factory();

@@ -49,7 +49,7 @@ Dashboard data after mutations as described in the [Dashboard integration guide]
 
 The result includes `passageBody` and `passageVersion` for its exact `passageId`, including after that version is archived or superseded. The response includes the approved explanation and either an evidence sentence or the information missing from the passage for a Not Given key. Lesson mappings, completion and approved paraphrase pairs are read live. Historical grades and observable error patterns remain tied to the original attempt.
 
-On incorrect or unanswered rows, `relatedLessonId` opens a published lesson, with the exact error-pattern mapping tried before the question-type default. When an eligible action exists, the row also includes `recommendation` with `lessonId`, `questionType`, nullable `errorPattern`, `action`, `reasonCode`, and `isCompleted`. The ID agrees with `relatedLessonId`. `Learn` uses `ExactPattern` or `QuestionTypeFallback` for an incomplete lesson. `Review` uses `MistakeAfterCompletion` only when `submittedAt > completedAt`. An unanswered question can use a type fallback with a null mapping pattern. When no mapped action is eligible, a historical row can keep its published lesson link and omit `recommendation`. Completion records a learner action and does not establish mastery.
+On every question row, including a correct answer, `relatedLessonId` opens the Published lesson explicitly linked to that question by the admin. The lesson must have the same question type. An absent, Draft or Archived link returns null; no type-level or error-pattern fallback is used. On incorrect or unanswered rows, an eligible action also includes `recommendation` with `lessonId`, `questionType`, nullable `errorPattern`, `action`, `reasonCode`, and `isCompleted`. The ID agrees with `relatedLessonId`. `Learn` uses `QuestionMapping` for an incomplete lesson; `Review` uses `MistakeAfterCompletion` only when `submittedAt > completedAt`. The recommendation's `errorPattern` is null; the question's diagnostic `errorPattern` remains independent. When no action is eligible, the published contextual link can remain without a recommendation. Completion records a learner action and does not establish mastery. See [question lesson links](question-lesson-links-api.md).
 
 | Added field | Semantics |
 | --- | --- |
@@ -131,9 +131,9 @@ This synthetic fixture illustrates a correct answer, an incorrect Not Given item
       "recommendation": {
         "lessonId": "01800000-0000-7000-8000-000000000006",
         "questionType": "TrueFalseNotGiven",
-        "errorPattern": "NotGivenAsFalse",
+        "errorPattern": null,
         "action": "Learn",
-        "reasonCode": "ExactPattern",
+        "reasonCode": "QuestionMapping",
         "isCompleted": false
       }
     },

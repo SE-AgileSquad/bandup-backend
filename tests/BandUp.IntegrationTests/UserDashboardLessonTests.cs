@@ -144,6 +144,9 @@ public sealed partial class UserDashboardTests
             LessonProgress.Complete(owner.Id, starter.Id, _now.AddDays(1)));
         await db.SaveChangesAsync(Ct);
 
+        await db.Questions.Where(question => question.PassageId == passage.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(question => question.LessonId,
+                question => question.Type == QuestionType.TrueFalseNotGiven ? tfng.Id : sentence.Id), Ct);
         await using BandUpApiFactory factory = Factory();
         using HttpClient client = Client(factory, owner);
         client.DefaultRequestHeaders.Add("X-Requested-With", "bandup");
@@ -211,6 +214,8 @@ public sealed partial class UserDashboardTests
         }
         await db.SaveChangesAsync(Ct);
 
+        await db.Questions.Where(question => question.PassageId == passage.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(question => question.LessonId, exact.Id), Ct);
         await using BandUpApiFactory factory = Factory();
         using HttpClient client = Client(factory, owner);
         using HttpResponseMessage response = await client.GetAsync($"/api/attempts/{repeated.Id}/result", Ct);
@@ -220,20 +225,26 @@ public sealed partial class UserDashboardTests
         DashboardSummaryDto dashboard = await SummaryAsync(client);
         bool exactIsPublished = status == LessonStatus.Published;
         bool canReview = exactIsPublished && completed;
-        Guid expectedLesson = exactIsPublished ? exact.Id : fallback.Id;
-        Assert.Equal(expectedLesson, question.RelatedLessonId);
+        Guid expectedLesson = exact.Id;
+        Assert.Equal(exactIsPublished ? expectedLesson : (Guid?)null, question.RelatedLessonId);
+        if (!exactIsPublished)
+        {
+            Assert.Null(question.Recommendation);
+            Assert.Equal(fallback.Id, dashboard.SuggestedLesson!.LessonId);
+            Assert.Equal(LessonRecommendationReason.StarterFallback, dashboard.SuggestedLesson.Recommendation!.ReasonCode);
+            return;
+        }
         Assert.NotNull(question.Recommendation);
         Assert.Equal(canReview ? LessonRecommendationAction.Review : LessonRecommendationAction.Learn,
             question.Recommendation.Action);
         LessonRecommendationReason expectedReason = status switch
         {
             LessonStatus.Published when completed => LessonRecommendationReason.MistakeAfterCompletion,
-            LessonStatus.Published => LessonRecommendationReason.ExactPattern,
+            LessonStatus.Published => LessonRecommendationReason.QuestionMapping,
             _ => LessonRecommendationReason.QuestionTypeFallback,
         };
         Assert.Equal(expectedReason, question.Recommendation.ReasonCode);
-        Assert.Equal(exactIsPublished ? ReadingErrorPattern.TrueAsFalse : (ReadingErrorPattern?)null,
-            question.Recommendation.ErrorPattern);
+        Assert.Null(question.Recommendation.ErrorPattern);
         Assert.Equal(canReview, question.Recommendation.IsCompleted);
         Assert.Equal(question.Recommendation, dashboard.SuggestedLesson!.Recommendation);
         Assert.Equal(question.Recommendation, Assert.Single(dashboard.NextActions,

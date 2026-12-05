@@ -140,16 +140,16 @@ A `ReadingMistakes` suggestion also includes `questionType`. Selection considers
 graded Reading attempt as of `generatedAt`, including deadline-finalized results. For each
 represented type with misses, priority is `(incorrect answered + unanswered) / (total + 2)`
 before rounding. Ties use question-type order (`TrueFalseNotGiven`, then `SentenceCompletion`).
-Within each type, try exact mappings in descending observed frequency with ties in diagnostic
-enum order, then the type default. Unanswered questions contribute to priority and can use
-the type default. Skip unavailable and ineligible candidates and try each lesson at most once
-per type. This is a next-action heuristic based on one attempt.
+Within each type, use only Published lessons explicitly linked to incorrectly answered or
+unanswered questions in that latest attempt. Order candidates by lesson sort order, title,
+lesson ID and question ID; try each lesson once per type. Historical global type/pattern
+mappings are ignored. This is a next-action heuristic based on one attempt.
 
 The optional nested `recommendation` has `lessonId`, `questionType`, nullable `errorPattern`,
-`action`, `reasonCode`, and `isCompleted`. An incomplete published lesson is `Learn` with
-`ExactPattern` or `QuestionTypeFallback`. A completed published lesson is `Review` with
+`action`, `reasonCode`, and `isCompleted`. An incomplete linked Published lesson is `Learn`
+with `QuestionMapping`. A completed Published lesson is `Review` with
 `MistakeAfterCompletion` only if the relevant submission is strictly later than `completedAt`.
-The nested pattern identifies the exact mapping and is null for fallback mappings. If all
+The nested `errorPattern` is null; diagnostic patterns do not select the linked lesson. If all
 mistake-based candidates are ineligible, the first incomplete published lesson by sort order,
 title and ID is `Learn` with `StarterFallback`. Return `suggestedLesson: null` if no eligible
 lesson exists. When the legacy `StartLesson` action fits, it uses the same ID and recommendation

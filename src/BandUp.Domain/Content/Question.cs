@@ -23,6 +23,21 @@ public sealed class Question : Entity
         EditDraft(prompt, sortOrder);
     }
 
+    public Guid? LessonId { get; private set; }
+    public void SetLesson(Guid? lessonId)
+    {
+        EnsureDraft();
+        if (lessonId == Guid.Empty)
+        {
+            throw new DomainException("A lesson ID cannot be empty.");
+        }
+        if (LessonId != lessonId)
+        {
+            LessonId = lessonId;
+            InvalidateAnswerKeyVerification();
+        }
+    }
+
     public Guid PassageId { get; private set; }
     public QuestionType Type { get; private set; }
     public string Prompt { get; private set; } = null!;
@@ -211,6 +226,7 @@ public sealed class Question : Entity
         }
 
         copy.SetVocabulary(_vocabularyLinks.Select(link => link.VocabularyId));
+        copy.SetLesson(LessonId);
         return copy;
     }
 

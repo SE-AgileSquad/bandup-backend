@@ -42,7 +42,10 @@ public sealed record QuestionDetails(
     string? MisleadingSentence,
     string? UnspecifiedPart,
     AnswerKeyDetails? AnswerKey,
-    IReadOnlyList<Guid> VocabularyIds);
+    IReadOnlyList<Guid> VocabularyIds)
+{
+    public Guid? LessonId { get; init; }
+}
 
 public sealed record AnswerKeyDetails(
     string CorrectAnswer, IReadOnlyList<string> AcceptedVariants, Guid? VerifiedBy, DateTimeOffset? VerifiedAt)

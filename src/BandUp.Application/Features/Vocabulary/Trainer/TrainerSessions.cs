@@ -116,13 +116,13 @@ public sealed class StartTrainerSessionHandler(
             return [];
         }
 
-        IReadOnlyList<LessonDashboardMappingDto> mappings = await lessons.GetRecommendationMappingsAsync(
-            attempt.UserId, now, [.. mistakes.Select(question => question.Type).Distinct()], ct);
+        IReadOnlyList<LessonDashboardMappingDto> mappings = await lessons.GetQuestionRecommendationMappingsAsync(
+            attempt.UserId, now, [.. mistakes.Select(question => question.QuestionId)], ct);
         Guid[] lessonIds = [.. mistakes.Select(question =>
         {
             ReadingErrorPattern? pattern = ReadingErrorClassifier.Classify(question.Type, question.CorrectAnswer,
                 answers.GetValueOrDefault(question.QuestionId)?.SelectedAnswer, false);
-            return LessonRecommendationPolicy.ForMistake(question.Type, pattern, attempt.SubmittedAt!.Value, mappings)
+            return LessonRecommendationPolicy.ForMistake(question.Type, pattern, attempt.SubmittedAt!.Value, mappings, question.QuestionId)
                 .RelatedLessonId;
         }).Where(id => id.HasValue).Select(id => id.GetValueOrDefault()).Distinct()];
         return await store.SelectContextualAsync(attempt.UserId, [.. mistakes.Select(question => question.QuestionId)], lessonIds, ct);

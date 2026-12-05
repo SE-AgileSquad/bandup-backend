@@ -183,12 +183,9 @@ public static class ContentTestData
 
         if (mapAsDefault)
         {
-            // The default mapping is unique per question type, so a test replaces any earlier one.
-            await context.LessonMaps
-                .Where(map => map.QuestionType == type && map.ErrorPattern == null)
-                .ExecuteDeleteAsync();
-
-            context.LessonMaps.Add(LessonMap.Create(lesson));
+            await context.SaveChangesAsync();
+            await context.Questions.Where(question => question.Type == type)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(question => question.LessonId, lesson.Id));
         }
 
         await context.SaveChangesAsync();

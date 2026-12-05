@@ -43,6 +43,12 @@ public sealed class AdminLessonEndpoints : IEndpointGroup
             .WithName("Admin_ListLessons").Produces<PagedResult<LessonSummary>>()
             .ProducesProblem(StatusCodes.Status400BadRequest);
 
+        lessons.MapGet("/suggestions", (QuestionType? questionType, string? search, int? page, int? pageSize,
+                IDispatcher dispatcher, HttpContext http) =>
+                AdminContentHttp.ReadAsync<LessonSuggestionsQuery, PagedResult<LessonSummary>>(
+                    new(new PageRequest(page ?? 1, pageSize ?? PageRequest.DefaultPageSize), questionType, search), dispatcher, http))
+            .WithName("Admin_SuggestLessons").Produces<PagedResult<LessonSummary>>().ProducesProblem(400);
+
         lessons.MapPost("", (LessonInput input, IDispatcher dispatcher, HttpContext http) =>
                 AdminContentHttp.CreatedAsync(new CreateLessonCommand(input), ResourcePath, dispatcher, http))
             .WithName("Admin_CreateLesson").Produces<AdminContentHttp.CreatedResource>(StatusCodes.Status201Created)

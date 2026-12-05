@@ -18,6 +18,8 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.Navigation(question => question.VocabularyLinks).HasField("_vocabularyLinks")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
+        builder.HasOne<BandUp.Domain.Learning.Lesson>().WithMany().HasForeignKey(question => question.LessonId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Property(question => question.Prompt).IsRequired();
         builder.Property(question => question.Type).HasConversion<string>();
         builder.Property(question => question.Status).HasConversion<string>();

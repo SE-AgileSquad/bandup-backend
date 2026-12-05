@@ -6,6 +6,7 @@ public sealed class EditQuestionValidator : AbstractValidator<EditQuestionComman
 {
     public EditQuestionValidator()
     {
+        RuleFor(command => command.Input.LessonId).NotEqual(Guid.Empty).OverridePropertyName("lessonId");
         RuleFor(command => command.Input.Prompt).NotEmpty().OverridePropertyName("prompt");
         RuleForEach(command => command.Input.VocabularyIds).NotEqual(Guid.Empty).OverridePropertyName("vocabularyIds");
         RuleFor(command => command.Input.VocabularyIds)

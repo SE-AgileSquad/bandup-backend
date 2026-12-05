@@ -13,7 +13,6 @@ using BandUp.Application.Features.Exams;
 using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
-using BandUp.Application.Features.Learning.Admin.Mappings;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Writing.Admin;
 using BandUp.Application.Features.Writing;
@@ -219,7 +218,6 @@ public static class DependencyInjection
         services.AddScoped<IAdminPassageStore, EfAdminPassageStore>();
         services.AddScoped<BandUp.Application.Features.Vocabulary.Admin.IAdminVocabularyStore, EfAdminVocabularyStore>();
         services.AddScoped<IAdminLessonStore, EfAdminLessonStore>();
-        services.AddScoped<IAdminLessonMappingStore, EfAdminLessonMappingStore>();
         services.AddScoped<IAdminWritingPromptStore, EfAdminWritingPromptStore>();
         services.AddScoped<EfWritingSubmissionStore>();
         services.AddScoped<IWritingSubmissionQueries, EfWritingSubmissionQueries>();

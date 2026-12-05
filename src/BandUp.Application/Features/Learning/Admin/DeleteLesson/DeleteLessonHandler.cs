@@ -17,6 +17,6 @@ public sealed class DeleteLessonHandler(IAdminLessonStore store)
 
         return await store.TryDeleteLessonAsync(lesson.Id, cancellationToken)
             ? Result<bool>.Success(true)
-            : Result<bool>.Failure(Error.Conflict("The lesson is referenced by a lesson mapping or learner progress."));
+            : Result<bool>.Failure(Error.Conflict("The lesson is referenced by questions, learner progress or trainer exercises."));
     }
 }
