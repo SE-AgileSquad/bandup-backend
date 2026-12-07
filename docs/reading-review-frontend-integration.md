@@ -180,3 +180,9 @@ This synthetic fixture illustrates a correct answer, an incorrect Not Given item
   ]
 }
 ```
+
+
+## Content photos
+
+Current learner catalogs include `photo` metadata or null. Use its learner URL with session
+cookies to read the image; admin photo URLs remain restricted. See the [learner photo contract](learner-content-photos-api.md) for routes, eligibility and browser integration.

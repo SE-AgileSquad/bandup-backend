@@ -1,3 +1,5 @@
+using BandUp.Api.Endpoints.Media;
+using BandUp.Application.Features.Media.Admin;
 using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Api.Errors;
 using BandUp.Application.Abstractions;
@@ -21,6 +23,8 @@ public sealed class LessonEndpoints : IEndpointGroup
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapLearnerPhoto("/{lessonId:guid}/photo", PhotoOwner.Lesson, "Lessons_GetPhoto");
+
         endpoints.MapGet("/", ListLessonsAsync)
             .WithName("Lessons_List")
             .WithMetadata(new PrivateLearnerResponse())

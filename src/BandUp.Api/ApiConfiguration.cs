@@ -1,4 +1,5 @@
 using BandUp.Api.Auth;
+using BandUp.Api.Endpoints.Media;
 using BandUp.Api.Errors;
 using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Api.Endpoints.Writing;
@@ -126,6 +127,7 @@ public static class ApiConfiguration
             });
             options.OperationFilter<WritingOpenApiFilter>();
             options.OperationFilter<DashboardOpenApiFilter>();
+            options.OperationFilter<LearnerPhotoOpenApiFilter>();
         });
 
         services.AddProblemDetails();
@@ -168,6 +170,20 @@ public static class ApiConfiguration
         {
             app.UseForwardedHeaders();
         }
+
+        app.Use(async (context, next) =>
+        {
+            if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateLearnerPhotoResponse>() is not null)
+            {
+                context.Response.OnStarting(() =>
+                {
+                    context.Response.Headers.CacheControl = "private, no-store";
+                    context.Response.Headers.XContentTypeOptions = "nosniff";
+                    return Task.CompletedTask;
+                });
+            }
+            await next(context);
+        });
 
         app.Use(async (context, next) =>
         {

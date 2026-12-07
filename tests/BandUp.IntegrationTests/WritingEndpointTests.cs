@@ -58,7 +58,8 @@ public sealed partial class WritingEndpointTests(BandUpTestEnvironment environme
             var item = Assert.Single(items, item => item.GetProperty("id").GetGuid() == expected);
             Assert.Equal("Cities", item.GetProperty("title").GetString());
             Assert.Equal("Discuss urban growth.", item.GetProperty("promptText").GetString());
-            Assert.Equal(3, item.EnumerateObject().Count());
+            Assert.Equal(JsonValueKind.Null, item.GetProperty("photo").ValueKind);
+            Assert.Equal(4, item.EnumerateObject().Count());
         }
     }
 

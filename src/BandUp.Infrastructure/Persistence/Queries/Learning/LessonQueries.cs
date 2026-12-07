@@ -1,3 +1,4 @@
+using BandUp.Application.Features.Media.Learner;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Learning;
 using BandUp.Domain.Content;
@@ -18,7 +19,12 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
         IQueryable<Lesson> eligible = PublishedLessons()
             .Where(lesson => !completed.Any(progress => progress.LessonId == lesson.Id));
         IQueryable<LessonSummaryDto> starters = InCatalogOrder(eligible)
-            .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder));
+            .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder)
+            {
+                Photo = context.MediaImages.Where(image => image.Id == lesson.PhotoId)
+                    .Select(image => new ContentPhotoDto(image.Id, "/api/lessons/" + lesson.Id + "/photo", image.ContentType, image.SizeBytes))
+                    .SingleOrDefault(),
+            });
         var latest = context.Attempts.AsNoTracking().Where(attempt => attempt.UserId == userId
             && attempt.Status == BandUp.Domain.Exams.AttemptStatus.Submitted && attempt.SubmittedAt <= cutoff)
             .OrderByDescending(attempt => attempt.SubmittedAt).ThenByDescending(attempt => attempt.Id).Take(1);
@@ -57,6 +63,9 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
             .Take(page.PageSize)
             .Select(lesson => new LessonSummaryDto(lesson.Id, lesson.Title, lesson.QuestionType, lesson.SortOrder)
             {
+                Photo = context.MediaImages.Where(image => image.Id == lesson.PhotoId)
+                    .Select(image => new ContentPhotoDto(image.Id, "/api/lessons/" + lesson.Id + "/photo", image.ContentType, image.SizeBytes))
+                    .SingleOrDefault(),
                 CompletedAt = completed.Where(progress => progress.LessonId == lesson.Id)
                     .Select(progress => (DateTimeOffset?)progress.CompletedAt).SingleOrDefault(),
             })
@@ -85,6 +94,9 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
                 lesson.Body,
                 lesson.QuestionType,
                 lesson.SortOrder,
+                Photo = context.MediaImages.Where(image => image.Id == lesson.PhotoId)
+                    .Select(image => new ContentPhotoDto(image.Id, "/api/lessons/" + lesson.Id + "/photo", image.ContentType, image.SizeBytes))
+                    .SingleOrDefault(),
                 HasPracticeExercises = practice.Any(),
                 CompletedAt = completed.Where(progress => progress.LessonId == lesson.Id)
                     .Select(progress => (DateTimeOffset?)progress.CompletedAt)
@@ -115,6 +127,7 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
             header.CompletedAt)
         {
             HasPracticeExercises = header.HasPracticeExercises,
+            Photo = header.Photo,
         };
     }
 

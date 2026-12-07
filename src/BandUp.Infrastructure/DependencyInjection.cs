@@ -71,6 +71,7 @@ public static class DependencyInjection
             .RemoveAllLoggers();
         services.AddSingleton<IImageStorage, CloudinaryImageStorage>();
         services.AddScoped<IAdminPhotoStore, EfAdminPhotoStore>();
+        services.AddScoped<BandUp.Application.Features.Media.Learner.ILearnerPhotoStore, EfLearnerPhotoStore>();
         services.AddSingleton<ImageCleanupService>();
         services.AddHostedService<ImageCleanupWorker>();
 
