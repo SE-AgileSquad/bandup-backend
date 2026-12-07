@@ -18,6 +18,28 @@ public sealed class EfUserRepository(BandUpDbContext context) : IUserRepository
     public Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         _inner.GetByIdAsync(id, cancellationToken);
 
+    public async Task<User?> FindForUpdateAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("User updates require an open transaction.");
+        }
+        User? fresh = await context.Users
+            .FromSqlInterpolated($"SELECT * FROM identity.users WHERE id = {userId} FOR UPDATE")
+            .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+        if (fresh is null) { return null; }
+        User? tracked = context.Users.Local.FirstOrDefault(user => user.Id == userId);
+        if (tracked is null) { context.Attach(fresh); return fresh; }
+        var entry = context.Entry(tracked);
+        if (entry.State != EntityState.Unchanged)
+        {
+            throw new InvalidOperationException("Lock the user before changing profile or password state.");
+        }
+        entry.CurrentValues.SetValues(fresh);
+        entry.OriginalValues.SetValues(fresh);
+        return tracked;
+    }
+
     public Task AddAsync(User entity, CancellationToken cancellationToken) =>
         _inner.AddAsync(entity, cancellationToken);
 

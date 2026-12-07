@@ -14,11 +14,11 @@ cd "$(dirname "$0")/../.."
 : "${Writing__Processing__RequestTimeout:?Writing__Processing__RequestTimeout is required}"
 : "${Writing__Processing__LeaseDuration:?Writing__Processing__LeaseDuration is required}"
 : "${Writing__Processing__TotalDeadline:?Writing__Processing__TotalDeadline is required}"
+: "${Writing__Processing__MaxAttempts:?Writing__Processing__MaxAttempts is required}"
 : "${CAPTCHA_PROVIDER:?CAPTCHA_PROVIDER is required}"
 : "${CAPTCHA_SITE_KEY:?CAPTCHA_SITE_KEY is required}"
 : "${CAPTCHA_SECRET_KEY:?CAPTCHA_SECRET_KEY is required}"
 : "${CreditPurchases__Enabled:?CreditPurchases__Enabled is required}"
-: "${CreditPurchases__AllowMockInProduction:?CreditPurchases__AllowMockInProduction is required}"
 
 ENV_FILE="${BANDUP_ENV_FILE:-/home/fpna/bandup/bandup-backend/infra/env/prod.env}"
 COMPOSE=(
@@ -37,16 +37,17 @@ previous_worker="$(docker inspect --format '{{.Config.Image}}' bandup-prod-worke
     test -n "$AI__AvalAI__BaseUrl"
     test -n "$AI__AvalAI__Model"
     test -n "$AI__AvalAI__ApiKey"
-    test "$Writing__Processing__RequestTimeout" = "00:01:30"
-    test "$Writing__Processing__LeaseDuration" = "00:01:40"
-    test "$Writing__Processing__TotalDeadline" = "00:03:30"
+    test "$AI__AvalAI__MaxOutputTokens" = "4000"
+    test "$Writing__Processing__RequestTimeout" = "00:04:00"
+    test "$Writing__Processing__LeaseDuration" = "00:04:10"
+    test "$Writing__Processing__TotalDeadline" = "00:05:00"
+    test "$Writing__Processing__MaxAttempts" = "1"
 '
 "${COMPOSE[@]}" run --rm --no-deps -T --entrypoint sh api -ec '
     test "$Captcha__Provider" = "Turnstile"
     test -n "$Captcha__SiteKey"
     test -n "$Captcha__SecretKey"
     test "$CreditPurchases__Enabled" = "true"
-    test "$CreditPurchases__AllowMockInProduction" = "true"
 '
 
 rollback() {

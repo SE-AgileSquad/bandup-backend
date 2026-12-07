@@ -2,22 +2,16 @@ using BandUp.Application.Features.Billing.Purchases;
 using BandUp.Domain.Billing;
 using BandUp.Domain.Common;
 using BandUp.Infrastructure.Configuration;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace BandUp.Infrastructure.Billing;
 
-public sealed class CreditPurchaseSettingsValidator(IHostEnvironment? environment = null)
-    : IValidateOptions<CreditPurchaseSettings>
+public sealed class CreditPurchaseSettingsValidator : IValidateOptions<CreditPurchaseSettings>
 {
     public ValidateOptionsResult Validate(string? name, CreditPurchaseSettings settings)
     {
         if (!settings.Enabled) { return ValidateOptionsResult.Success; }
         List<string> errors = [];
-        if (!IsMockAllowed(environment, settings))
-        {
-            errors.Add("CreditPurchases:Enabled with Mock requires Development/Testing or the explicit AllowMockInProduction opt-in.");
-        }
         if (!string.Equals(settings.Provider, CreditPurchaseSettings.MockProvider, StringComparison.Ordinal))
         {
             errors.Add("CreditPurchases:Provider must be Mock.");
@@ -50,10 +44,4 @@ public sealed class CreditPurchaseSettingsValidator(IHostEnvironment? environmen
         }
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }
-
-    internal static bool IsMockHost(IHostEnvironment? environment) =>
-        environment is not null && (environment.IsDevelopment() || environment.IsEnvironment("Testing"));
-
-    public static bool IsMockAllowed(IHostEnvironment? environment, CreditPurchaseSettings settings) =>
-        IsMockHost(environment) || settings.AllowMockInProduction;
 }

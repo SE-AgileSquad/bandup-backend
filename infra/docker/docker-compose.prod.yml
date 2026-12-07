@@ -72,12 +72,15 @@ services:
       Captcha__SiteKey: ${CAPTCHA_SITE_KEY:-}
       Captcha__SecretKey: ${CAPTCHA_SECRET_KEY:-}
       Features__WritingSubmissionEnabled: ${Features__WritingSubmissionEnabled:-false}
+      Writing__Processing__RequestTimeout: ${Writing__Processing__RequestTimeout:-00:00:45}
+      Writing__Processing__LeaseDuration: ${Writing__Processing__LeaseDuration:-00:01:00}
+      Writing__Processing__TotalDeadline: ${Writing__Processing__TotalDeadline:-00:02:00}
+      Writing__Processing__MaxAttempts: ${Writing__Processing__MaxAttempts:-3}
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
       CreditPurchases__Enabled: ${CreditPurchases__Enabled:-false}
       CreditPurchases__Provider: ${CreditPurchases__Provider:-Mock}
-      CreditPurchases__AllowMockInProduction: ${CreditPurchases__AllowMockInProduction:-false}
       CreditPurchases__OrderLifetimeMinutes: ${CreditPurchases__OrderLifetimeMinutes:-15}
       CreditPurchases__Packages__0__Id: ${CreditPurchases__Packages__0__Id:-20000000-0000-0000-0000-000000000001}
       CreditPurchases__Packages__0__Name: ${CreditPurchases__Packages__0__Name:-Starter}
@@ -129,6 +132,7 @@ services:
       Writing__Processing__RequestTimeout: ${Writing__Processing__RequestTimeout:-00:00:45}
       Writing__Processing__LeaseDuration: ${Writing__Processing__LeaseDuration:-00:01:00}
       Writing__Processing__TotalDeadline: ${Writing__Processing__TotalDeadline:-00:02:00}
+      Writing__Processing__MaxAttempts: ${Writing__Processing__MaxAttempts:-3}
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}

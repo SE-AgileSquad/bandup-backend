@@ -150,7 +150,11 @@ public sealed class BandUpTestEnvironment : IAsyncLifetime
             await using var create = new NpgsqlCommand($"CREATE DATABASE {database}", admin);
             await create.ExecuteNonQueryAsync(cancellationToken);
         }
-        var connectionString = new NpgsqlConnectionStringBuilder(MigratedConnectionString) { Database = database }.ConnectionString;
+        var connectionString = new NpgsqlConnectionStringBuilder(MigratedConnectionString)
+        {
+            Database = database,
+            Pooling = false
+        }.ConnectionString;
         await using var context = CreateContext(connectionString);
         await context.Database.MigrateAsync(cancellationToken);
         return connectionString;

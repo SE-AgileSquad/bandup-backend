@@ -108,10 +108,13 @@ jobs:
           Writing__Processing__RequestTimeout: ${{ vars.WRITING_REQUEST_TIMEOUT }}
           Writing__Processing__LeaseDuration: ${{ vars.WRITING_LEASE_DURATION }}
           Writing__Processing__TotalDeadline: ${{ vars.WRITING_TOTAL_DEADLINE }}
+          Writing__Processing__MaxAttempts: ${{ vars.WRITING_MAX_ATTEMPTS }}
           CreditPurchases__Enabled: ${{ vars.BILLING_ENABLED }}
           CreditPurchases__Provider: Mock
-          CreditPurchases__AllowMockInProduction: ${{ vars.BILLING_ALLOW_PRODUCTION_MOCK }}
           CreditPurchases__OrderLifetimeMinutes: ${{ vars.BILLING_ORDER_LIFETIME_MINUTES }}
+          CLOUDINARY_CLOUD_NAME: ${{ vars.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ vars.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
         run: |
           set -eu
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin

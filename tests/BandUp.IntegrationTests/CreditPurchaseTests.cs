@@ -27,6 +27,8 @@ public sealed partial class CreditPurchaseTests(BandUpTestEnvironment environmen
     [Theory]
     [InlineData("Development")]
     [InlineData("Testing")]
+    [InlineData("Production")]
+    [InlineData("Staging")]
     public async Task BILL_02_Learner_Can_Browse_Create_Replay_And_Read_Orders_Without_Receiving_Credits(string host)
     {
         await using BandUpApiFactory factory = new(environment, host, Settings());
@@ -190,16 +192,20 @@ public sealed partial class CreditPurchaseTests(BandUpTestEnvironment environmen
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
-    public async Task BILL_02_Enabled_Mock_Fails_Outside_Allowed_Environments(string host)
+    public async Task BILL_02_Unsupported_Provider_Fails_At_Startup(string host)
     {
-        await using BandUpApiFactory factory = new(environment, host, Settings());
+        var settings = Settings();
+        settings["CreditPurchases:Provider"] = "Unknown";
+        await using BandUpApiFactory factory = new(environment, host, settings);
         var exception = Should.Throw<OptionsValidationException>(() => factory.CreateClient());
-        exception.Message.ShouldContain("CreditPurchases:Enabled");
+        exception.Message.ShouldContain("CreditPurchases:Provider");
     }
 
     [Theory]
     [InlineData("Production")]
     [InlineData("Development")]
+    [InlineData("Staging")]
+    [InlineData("Testing")]
     public async Task BILL_02_Disabled_Purchases_Have_No_Http_Or_OpenApi_Surface(string host)
     {
         var settings = Settings();

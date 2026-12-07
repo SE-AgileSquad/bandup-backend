@@ -50,6 +50,10 @@ Nginx already points at the right certificate path.
 
 ## Deploying
 
+For simulated credit purchases on a hosted demo, follow the
+[billing deployment settings](../docs/billing/credit-purchases.md#hosted-demo-setup-production-or-staging),
+including the GitHub staging variables and the API container recreation requirement.
+
 CI builds and tests every push and pull request to `main` and `development`
 ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). CD
 ([`.github/workflows/cd.yml`](../.github/workflows/cd.yml)) runs only after CI succeeds on either
