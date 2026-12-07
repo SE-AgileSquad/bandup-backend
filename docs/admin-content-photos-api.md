@@ -1,7 +1,8 @@
 # Admin content photos
 
 Each Passage, Writing Prompt and Lesson has one optional image. Existing content starts with no
-photo. This feature is scoped to the admin panel; it does not add learner media routes.
+photo. Management remains in the admin panel. Published content is also readable through
+the separate [learner photo routes](learner-content-photos-api.md).
 
 ## Routes
 

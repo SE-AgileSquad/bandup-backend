@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using BandUp.Application.Features.Media.Learner;
+
 namespace BandUp.Application.Features.Reading;
 
 public sealed record PassageDto(
@@ -6,4 +9,8 @@ public sealed record PassageDto(
     string Body,
     int Version,
     DateTimeOffset? PublishedAt,
-    IReadOnlyList<QuestionDto> Questions);
+    IReadOnlyList<QuestionDto> Questions)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ContentPhotoDto? Photo { get; init; }
+}

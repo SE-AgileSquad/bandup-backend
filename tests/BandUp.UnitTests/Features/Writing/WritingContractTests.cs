@@ -27,7 +27,11 @@ public sealed class WritingContractTests
         WritingSubmissionHistoryItemDto item = Assert.Single(history.Items);
         Assert.Equal(submission.PromptId, detail.PromptSnapshot.Id);
         Assert.Equal(submission.EssayText, detail.EssayText);
-        Assert.Equal(Assert.Single(prompts.Items), detail.PromptSnapshot);
+        var catalogPrompt = Assert.Single(prompts.Items);
+        Assert.Equal(catalogPrompt.Id, detail.PromptSnapshot.Id);
+        Assert.Equal(catalogPrompt.Title, detail.PromptSnapshot.Title);
+        Assert.Equal(catalogPrompt.PromptText, detail.PromptSnapshot.PromptText);
+        Assert.Null(catalogPrompt.Photo);
         Assert.Equal(detail.SubmissionId, item.SubmissionId);
         Assert.Equal(result.SubmissionId, item.SubmissionId);
         Assert.Equal(detail.PromptSnapshot.Id, item.PromptId);

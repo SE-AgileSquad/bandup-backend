@@ -1,3 +1,4 @@
+using BandUp.Application.Features.Media.Learner;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Reading;
 using BandUp.Domain.Content;
@@ -17,7 +18,12 @@ internal sealed class ReadingQueries(BandUpDbContext context) : IReadingQueries
             .OrderByDescending(passage => passage.PublishedAt).ThenBy(passage => passage.Title).ThenBy(passage => passage.Id)
             .Select(passage => new PassageSummaryDto(passage.Id, passage.Title, passage.Version, passage.PublishedAt,
                 context.Questions.Count(question => question.PassageId == passage.Id
-                    && question.Status == QuestionStatus.Published)))
+                    && question.Status == QuestionStatus.Published))
+            {
+                Photo = context.MediaImages.Where(image => image.Id == passage.PhotoId)
+                    .Select(image => new ContentPhotoDto(image.Id, "/api/reading/passages/" + passage.Id + "/photo", image.ContentType, image.SizeBytes))
+                    .SingleOrDefault(),
+            })
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<PagedResult<PassageSummaryDto>> ListPublishedPassagesAsync(
@@ -42,7 +48,12 @@ internal sealed class ReadingQueries(BandUpDbContext context) : IReadingQueries
                 passage.Version,
                 passage.PublishedAt,
                 context.Questions.Count(question =>
-                    question.PassageId == passage.Id && question.Status == QuestionStatus.Published)))
+                    question.PassageId == passage.Id && question.Status == QuestionStatus.Published))
+            {
+                Photo = context.MediaImages.Where(image => image.Id == passage.PhotoId)
+                    .Select(image => new ContentPhotoDto(image.Id, "/api/reading/passages/" + passage.Id + "/photo", image.ContentType, image.SizeBytes))
+                    .SingleOrDefault(),
+            })
             .ToListAsync(cancellationToken);
 
         return PagedResult<PassageSummaryDto>.Create(items, page, totalCount);
@@ -60,6 +71,9 @@ internal sealed class ReadingQueries(BandUpDbContext context) : IReadingQueries
                 passage.Body,
                 passage.Version,
                 passage.PublishedAt,
+                Photo = context.MediaImages.Where(image => image.Id == passage.PhotoId)
+                    .Select(image => new ContentPhotoDto(image.Id, "/api/reading/passages/" + passage.Id + "/photo", image.ContentType, image.SizeBytes))
+                    .SingleOrDefault(),
             })
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -81,7 +95,7 @@ internal sealed class ReadingQueries(BandUpDbContext context) : IReadingQueries
                 null))
             .ToListAsync(cancellationToken);
 
-        return new PassageDto(header.Id, header.Title, header.Body, header.Version, header.PublishedAt, questions);
+        return new PassageDto(header.Id, header.Title, header.Body, header.Version, header.PublishedAt, questions) { Photo = header.Photo };
     }
 
     public async Task<IReadOnlyList<Guid>> GetQuestionIdsAsync(Guid passageId, CancellationToken cancellationToken) =>

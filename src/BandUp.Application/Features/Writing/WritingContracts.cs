@@ -1,4 +1,5 @@
 using BandUp.Domain.Writing;
+using BandUp.Application.Features.Media.Learner;
 using System.Text.Json.Serialization;
 
 namespace BandUp.Application.Features.Writing;
@@ -15,7 +16,14 @@ public static class WritingErrorCodes
 
 public sealed record WritingPromptDto(Guid Id, string Title, string PromptText);
 
-public sealed record WritingPromptListDto(IReadOnlyList<WritingPromptDto> Items);
+// Catalog presentation is distinct from the immutable text snapshot in submission details.
+public sealed record WritingPromptListItemDto(Guid Id, string Title, string PromptText)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ContentPhotoDto? Photo { get; init; }
+}
+
+public sealed record WritingPromptListDto(IReadOnlyList<WritingPromptListItemDto> Items);
 
 public sealed record WritingSubmissionDetailDto(Guid SubmissionId, string EssayText, WritingPromptDto PromptSnapshot);
 

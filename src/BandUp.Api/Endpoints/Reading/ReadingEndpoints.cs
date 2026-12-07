@@ -1,3 +1,5 @@
+using BandUp.Api.Endpoints.Media;
+using BandUp.Application.Features.Media.Admin;
 using BandUp.Api.Errors;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
@@ -19,6 +21,8 @@ public sealed class ReadingEndpoints : IEndpointGroup
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapLearnerPhoto("/passages/{passageId:guid}/photo", PhotoOwner.Passage, "Reading_GetPassagePhoto");
+
         endpoints.MapGet("/passages", ListPassagesAsync)
             .WithName("Reading_ListPassages")
             .RequireAuthorization()

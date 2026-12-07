@@ -1,3 +1,5 @@
+using BandUp.Api.Endpoints.Media;
+using BandUp.Application.Features.Media.Admin;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -33,6 +35,8 @@ public sealed class WritingEndpoints(IConfiguration configuration) : IEndpointGr
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapLearnerPhoto("/prompts/{promptId:guid}/photo", PhotoOwner.WritingPrompt, "Writing_GetPromptPhoto");
+
         endpoints.MapGet("/prompts", ListPromptsAsync)
             .WithName("Writing_ListPrompts")
             .WithMetadata(new PrivateWritingResponse())

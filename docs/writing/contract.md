@@ -57,7 +57,7 @@ BandUp uses four equal-weight scores from 0–9 on half-band increments. Round t
 
 Writing Mode A requires an approved BandUp question and the learner’s own essay. Reject custom question text on submission. Backend Master approved all six API contracts. Card 1 owns the contracts and Card 2 owns their runtime implementation. The AI feature owner implements the APIs and coordinates with Frontend and Backend Master.
 
-GET /api/writing/prompts returns the active approved prompts available to the signed-in learner. Include only currently approved, active Task 2 prompts. Return the entire picker in ascending prompt ID order, or {"items":[]} when empty. Each item requires id, title and promptText. Submit the selected id and render the supplied text.
+GET /api/writing/prompts returns the active approved prompts available to the signed-in learner. Include only currently approved, active Task 2 prompts. Return the entire picker in ascending prompt ID order, or {"items":[]} when empty. Each item requires id, title and promptText, and includes photo metadata or null. Use the learner photo URL with session cookies; see [content photos](../learner-content-photos-api.md). Submit the selected id and render the supplied text.
 
 See the [prompts response](examples/prompts.json).
 

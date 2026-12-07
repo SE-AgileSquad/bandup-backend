@@ -28,7 +28,8 @@ The request lines below use the session settings above. All response bodies use 
     {
       "id": "018fa524-bc4b-7e8a-8ee0-5a719b49e6b1",
       "title": "Public transport",
-      "promptText": "Discuss the effect of public transport on congestion."
+      "promptText": "Discuss the effect of public transport on congestion.",
+      "photo": null
     }
   ]
 }
@@ -255,3 +256,9 @@ These recommendations are non-binding. Back off between status polls and allow o
 ## Card 2 input limits for runtime integration
 
 The approved POST limit is 64 KiB (65,536 bytes) for the entire JSON body, including JSON escapes. The API returns 413 for a larger body, including streamed requests. The decoded essay may contain at most 8,000 Unicode scalar values and must contain 100–350 words inclusive. Invalid essay content, including malformed surrogate sequences and U+0000, returns 400. Count supplementary characters as one scalar. Preserve the original string when retrying.
+
+
+## Content photos
+
+Current learner catalogs include `photo` metadata or null. Use its learner URL with session
+cookies to read the image; admin photo URLs remain restricted. See the [learner photo contract](../learner-content-photos-api.md) for routes, eligibility and browser integration.

@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using BandUp.Application.Features.Media.Learner;
+
 namespace BandUp.Application.Features.Reading;
 
 /// <summary>
@@ -8,4 +11,8 @@ public sealed record PassageSummaryDto(
     string Title,
     int Version,
     DateTimeOffset? PublishedAt,
-    int QuestionCount);
+    int QuestionCount)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public ContentPhotoDto? Photo { get; init; }
+}

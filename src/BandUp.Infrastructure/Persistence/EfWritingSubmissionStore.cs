@@ -1,3 +1,4 @@
+using BandUp.Application.Features.Media.Learner;
 using System.Data;
 using BandUp.Application.Features.Writing;
 using BandUp.Domain.Writing;
@@ -12,13 +13,19 @@ internal sealed class EfWritingSubmissionStore(BandUpDbContext context) : IWriti
     {
         var published = context.WritingPrompts.AsNoTracking()
             .Where(prompt => prompt.Status == WritingPromptStatus.Published)
-            .OrderBy(prompt => prompt.Id).AsAsyncEnumerable();
-        List<WritingPromptDto> items = [];
-        await foreach (var prompt in published.WithCancellation(cancellationToken))
-        {
-            if (prompt.IsEligibleForSubmission())
+            .OrderBy(prompt => prompt.Id).Select(prompt => new
             {
-                items.Add(new(prompt.Id, prompt.Title, prompt.TaskText));
+                Prompt = prompt,
+                Photo = context.MediaImages.Where(image => image.Id == prompt.PhotoId)
+                    .Select(image => new ContentPhotoDto(image.Id, "/api/writing/prompts/" + prompt.Id + "/photo", image.ContentType, image.SizeBytes))
+                    .SingleOrDefault(),
+            }).AsAsyncEnumerable();
+        List<WritingPromptListItemDto> items = [];
+        await foreach (var row in published.WithCancellation(cancellationToken))
+        {
+            if (row.Prompt.IsEligibleForSubmission())
+            {
+                items.Add(new(row.Prompt.Id, row.Prompt.Title, row.Prompt.TaskText) { Photo = row.Photo });
             }
         }
         return new(items);
