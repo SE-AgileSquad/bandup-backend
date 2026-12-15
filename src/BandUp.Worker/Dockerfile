@@ -1,6 +1,4 @@
-# syntax=docker/dockerfile:1
-
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props BandUp.sln ./
@@ -15,7 +13,7 @@ COPY src/ src/
 COPY docs/writing/schemas/writing-feedback.model.v1.schema.json docs/writing/schemas/
 RUN dotnet publish src/BandUp.Worker/BandUp.Worker.csproj -c Release -o /app --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
 WORKDIR /app
 
 RUN useradd --create-home --uid 5678 appuser
