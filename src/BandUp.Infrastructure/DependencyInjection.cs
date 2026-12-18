@@ -14,6 +14,7 @@ using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
 using BandUp.Application.Features.Reading;
+using BandUp.Application.Features.Search;
 using BandUp.Application.Features.Writing.Admin;
 using BandUp.Application.Features.Writing;
 using BandUp.Application.Features.Writing.Finalization;
@@ -21,6 +22,7 @@ using BandUp.Application.Features.Writing.Publishing;
 using BandUp.Application.Features.Writing.SubmitWritingEssay;
 using BandUp.Infrastructure.Caching;
 using BandUp.Infrastructure.AI;
+using BandUp.Infrastructure.AI.Retrieval;
 using BandUp.Infrastructure.Billing;
 using BandUp.Infrastructure.Email;
 using BandUp.Infrastructure.Configuration;
@@ -32,6 +34,7 @@ using BandUp.Infrastructure.Persistence.Queries.Admin;
 using BandUp.Infrastructure.Persistence.Queries.Exams;
 using BandUp.Infrastructure.Persistence.Queries.Learning;
 using BandUp.Infrastructure.Persistence.Queries.Reading;
+using BandUp.Infrastructure.Persistence.Search;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,6 +60,7 @@ public static class DependencyInjection
         // implementation; the Worker keeps this one, because it has no request.
         services.TryAddScoped<ICurrentUser, NullCurrentUser>();
 
+        services.AddLocalRetrievalInference();
         services.AddPersistence();
         services.AddCaching(configuration);
         services.AddMessaging(configuration, initializeBrokerOnStartup);
@@ -65,6 +69,17 @@ public static class DependencyInjection
         services.AddEmailDelivery();
         services.AddBilling();
         services.AddCreditPurchases();
+        services.AddSearchRetrieval();
+        services.AddSingleton<ISearchChunker, SearchChunker>();
+        services.AddScoped<ISearchSourceReader, EfSearchSourceReader>();
+        services.AddScoped<ISearchIndexStore, EfSearchIndexStore>();
+        services.AddScoped<ISearchProcessingAuthority, EfSearchProcessingAuthority>();
+        services.AddScoped<ISearchReconciliationCatalog, EfSearchReconciliationCatalog>();
+        services.AddScoped<ISearchIndexEncoder, SearchIndexEncoder>();
+        services.AddScoped<SearchIndexingWorkflow>();
+        services.AddScoped<ISearchMutationNotifier, SearchMutationNotifier>();
+        services.AddOptions<SearchIndexingOptions>().BindConfiguration(SearchIndexingOptions.Section)
+            .Validate(options => options.IsValid(), "Search indexing settings are out of range.").ValidateOnStart();
         services.AddOptions<CloudinarySettings>().BindConfiguration("Cloudinary");
         services.AddHttpClient("CloudinaryImages", client => client.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })

@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="BandUp.IntegrationTests" />
+    <InternalsVisibleTo Include="BandUp.UnitTests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,7 +24,9 @@
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Pgvector.EntityFrameworkCore" />
     <PackageReference Include="RabbitMQ.Client" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="Serilog.Sinks.Console" />

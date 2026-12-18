@@ -1,3 +1,4 @@
+using BandUp.Api.Endpoints.Search;
 using BandUp.Api.Auth;
 using BandUp.Api.Endpoints.Profile;
 using BandUp.Api.Endpoints.Media;
@@ -82,6 +83,7 @@ public static class ApiConfiguration
 
         services.AddCookieJwtAuthentication();
         services.AddProfileRateLimiting();
+        services.AddRateLimiter(options => options.AddPolicy<string, SearchRateLimitPolicy>(SearchEndpoints.RateLimitPolicy));
 
         // Singleton: the service is stateless, and endpoint groups are singletons.
         services.AddSingleton<AuthCookieService>();
@@ -130,6 +132,7 @@ public static class ApiConfiguration
             options.OperationFilter<WritingOpenApiFilter>();
             options.OperationFilter<DashboardOpenApiFilter>();
             options.OperationFilter<ProfileOpenApiFilter>();
+            options.OperationFilter<SearchOpenApiFilter>();
             options.OperationFilter<LearnerPhotoOpenApiFilter>();
         });
 

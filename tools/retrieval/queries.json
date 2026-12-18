@@ -1,0 +1,17 @@
+[
+  {"id": "Q01", "type": "passage", "text": "Where did newly planted shade make the biggest difference to summer heat?"},
+  {"id": "Q02", "type": "passage", "text": "Did sitting quietly after studying help people remember unfamiliar word pairs?"},
+  {"id": "Q03", "type": "passage", "text": "Did delivering water at the roots save water while producing about the same amount of lettuce?"},
+  {"id": "Q04", "type": "passage", "text": "Why did the museum want to combine compass distances with visible landmarks?"},
+  {"id": "Q05", "type": "passage", "text": "How did moving jobs to sunnier hours and storing power affect the island workshop?"},
+  {"id": "Q06", "type": "passage", "text": "Did studying words in example sentences help learners use them in unfamiliar sentences?"},
+  {"id": "Q07", "type": "terminology", "text": "IELTS Reading True False Not Given"},
+  {"id": "Q08", "type": "concept", "text": "When does missing information make a claim undecidable instead of contradicted?"},
+  {"id": "Q09", "type": "concept", "text": "How can you swap the things being compared without changing the claim?"},
+  {"id": "Q10", "type": "concept", "text": "How do I locate the exact phrase that belongs in a sentence completion gap?"},
+  {"id": "Q11", "type": "terminology", "text": "Sentence completion singular and plural noun forms after articles and quantities"},
+  {"id": "Q12", "type": "paraphrase", "text": "Show an example in which access to a room was limited to employees."},
+  {"id": "Q13", "type": "paraphrase", "text": "Find a paraphrase where a technician turns a machine off."},
+  {"id": "Q14", "type": "paraphrase", "text": "Find an example about putting specimens inside marked containers."},
+  {"id": "Q15", "type": "concept", "text": "Does a better group average mean every person in that group did better?"}
+]

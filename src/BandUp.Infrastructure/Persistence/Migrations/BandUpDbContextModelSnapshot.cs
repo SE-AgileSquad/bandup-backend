@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+using NpgsqlTypes;
+using Pgvector;
 
 #nullable disable
 
@@ -2085,6 +2087,188 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Infrastructure.Persistence.Search.ActiveSearchVersionRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ChunkerVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("chunker_version");
+
+                    b.Property<string>("EncoderVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("encoder_version");
+
+                    b.Property<Guid>("Generation")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generation");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
+                    b.Property<string>("ModelRevision")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("model_revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_processing_authority");
+
+                    b.ToTable("processing_authority", "search", t =>
+                        {
+                            t.HasCheckConstraint("processing_authority_singleton", "id = 1");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Infrastructure.Persistence.Search.IndexedSourceRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ChunkerVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("chunker_version");
+
+                    b.Property<string>("ContentFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("content_fingerprint");
+
+                    b.Property<string>("EncoderVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("encoder_version");
+
+                    b.Property<DateTimeOffset>("IndexedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("indexed_at");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
+                    b.Property<string>("ModelRevision")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("model_revision");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source_kind");
+
+                    b.Property<int?>("SourceRevision")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_revision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_indexed_sources");
+
+                    b.HasIndex("SourceKind", "SourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_indexed_sources_source_kind_source_id");
+
+                    b.HasIndex("Model", "ModelRevision", "EncoderVersion", "ChunkerVersion")
+                        .HasDatabaseName("ix_indexed_sources_processing_version");
+
+                    b.ToTable("indexed_sources", "search", t =>
+                        {
+                            t.HasCheckConstraint("indexed_sources_fingerprint", "content_fingerprint ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("indexed_sources_source_shape", "source_id <> '00000000-0000-0000-0000-000000000000' AND ((source_kind = 'ReadingPassage' AND source_revision IS NOT NULL AND source_revision > 0) OR (source_kind = 'Lesson' AND source_revision IS NULL))");
+
+                            t.HasCheckConstraint("indexed_sources_version_required", "btrim(model) <> '' AND btrim(model_revision) <> '' AND btrim(encoder_version) <> '' AND btrim(chunker_version) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Infrastructure.Persistence.Search.SearchChunkRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CitationField")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("citation_field");
+
+                    b.Property<int>("CitationLength")
+                        .HasColumnType("integer")
+                        .HasColumnName("citation_length");
+
+                    b.Property<int>("CitationStart")
+                        .HasColumnType("integer")
+                        .HasColumnName("citation_start");
+
+                    b.Property<Vector>("Embedding")
+                        .IsRequired()
+                        .HasColumnType("vector(384)")
+                        .HasColumnName("embedding");
+
+                    b.Property<Guid?>("ExampleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("example_id");
+
+                    b.Property<Guid>("IndexedSourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("indexed_source_id");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer")
+                        .HasColumnName("ordinal");
+
+                    b.Property<NpgsqlTsVector>("SearchText")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("tsvector")
+                        .HasColumnName("search_text")
+                        .HasComputedColumnSql("to_tsvector('pg_catalog.english'::regconfig, text)", true);
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<int>("TokenCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("token_count");
+
+                    b.HasKey("Id")
+                        .HasName("pk_search_chunks");
+
+                    b.HasIndex("SearchText")
+                        .HasDatabaseName("ix_search_chunks_search_text");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchText"), "gin");
+
+                    b.HasIndex("IndexedSourceId", "Ordinal")
+                        .IsUnique()
+                        .HasDatabaseName("ix_search_chunks_indexed_source_id_ordinal");
+
+                    b.ToTable("search_chunks", "search", t =>
+                        {
+                            t.HasCheckConstraint("search_chunks_citation_shape", "citation_start >= 0 AND citation_length > 0 AND ((citation_field IN ('Title', 'Body') AND example_id IS NULL) OR (citation_field = 'Example' AND example_id IS NOT NULL AND example_id <> '00000000-0000-0000-0000-000000000000'))");
+
+                            t.HasCheckConstraint("search_chunks_content", "ordinal >= 0 AND token_count BETWEEN 2 AND 220 AND btrim(text) <> ''");
+
+                            t.HasCheckConstraint("search_chunks_nonzero_embedding", "vector_norm(embedding) > 0");
+                        });
+                });
+
             modelBuilder.Entity("BandUp.Domain.Billing.PurchaseOrder", b =>
                 {
                     b.HasOne("BandUp.Domain.Billing.CreditLedgerEntry", null)
@@ -2523,6 +2707,16 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_writing_submissions_users_user_id");
+                });
+
+            modelBuilder.Entity("BandUp.Infrastructure.Persistence.Search.SearchChunkRow", b =>
+                {
+                    b.HasOne("BandUp.Infrastructure.Persistence.Search.IndexedSourceRow", null)
+                        .WithMany()
+                        .HasForeignKey("IndexedSourceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_search_chunks_indexed_sources_indexed_source_id");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Content.Passage", b =>

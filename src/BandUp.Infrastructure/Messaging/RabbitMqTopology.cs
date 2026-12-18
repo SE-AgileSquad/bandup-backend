@@ -33,6 +33,8 @@ public sealed class RabbitMqTopology(MessageRoutes routes)
                     durable: true,
                     exclusive: false,
                     autoDelete: false,
+                    arguments: queue == MessageRoutes.SearchIndexingQueue
+                        ? new Dictionary<string, object?> { ["x-max-length"] = 1024 } : null,
                     cancellationToken: cancellationToken);
             }
 

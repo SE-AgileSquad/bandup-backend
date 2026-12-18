@@ -10,6 +10,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="../WritingRefundPostingProbe.cs" />
+    <None Update="Features/Search/onnx-golden.jsonl" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

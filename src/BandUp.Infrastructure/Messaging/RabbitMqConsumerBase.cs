@@ -42,6 +42,7 @@ public abstract class RabbitMqConsumerBase<TMessage>(
     protected enum DeliveryDisposition { Acknowledge, Reject, Reconnect }
 
     protected abstract string QueueName { get; }
+    protected virtual Task WaitUntilReadyAsync(CancellationToken stoppingToken) => Task.CompletedTask;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -51,6 +52,7 @@ public abstract class RabbitMqConsumerBase<TMessage>(
             {
                 try
                 {
+                    await WaitUntilReadyAsync(stoppingToken);
                     await ConsumeUntilDisconnectedAsync(stoppingToken);
                 }
                 catch (Exception exception) when (!stoppingToken.IsCancellationRequested &&
