@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using BandUp.Domain.Exams;
 using BandUp.Domain.Writing;
 using BandUp.Domain.Media;
+using Pgvector.EntityFrameworkCore;
 
 namespace BandUp.Infrastructure.Persistence;
 
@@ -241,6 +242,12 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
         DateTimeOffset now = _clock.GetUtcNow();
         // PostgreSQL timestamps keep microseconds; .NET clocks can also return 100 ns ticks.
         return now.AddTicks(-(now.Ticks % 10));
+    }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        // Apply the shared model's vector mapping to host, design-time and test contexts.
+        optionsBuilder.UseNpgsql(npgsql => npgsql.UseVector());
     }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -1,8 +1,12 @@
 using BandUp.Application;
+using BandUp.Application.Features.Search;
 using BandUp.Infrastructure;
+using BandUp.Infrastructure.AI.Retrieval;
+using BandUp.Infrastructure.Messaging;
 using BandUp.Infrastructure.Logging;
 using BandUp.Worker.Consumers;
 using BandUp.Worker.Writing;
+using BandUp.Worker.Search;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Sentry;
@@ -83,6 +87,17 @@ public static class WorkerHost
         builder.Services.AddHostedService<WritingExpirationService>();
         builder.Services.AddHostedService<WritingEvaluationConsumer>();
         builder.Services.AddHostedService<WritingProcessingRecoveryService>();
+        builder.Services.DisableWorkerReranking();
+        if (builder.Configuration.GetValue<bool>($"{SearchIndexingOptions.Section}:Enabled"))
+        {
+            builder.Services.AddSingleton<SearchIndexJobRunner>();
+            builder.Services.AddHostedService<SearchIndexingStartup>();
+            builder.Services.AddHostedService<SearchReconciliationService>();
+            if (builder.Services.Any(service => service.ServiceType == typeof(RabbitMqConnectionProvider)))
+            {
+                builder.Services.AddHostedService<SearchIndexingConsumer>();
+            }
+        }
 
         return builder.Build();
     }

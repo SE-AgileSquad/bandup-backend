@@ -2,6 +2,7 @@ using BandUp.Application;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Behaviors;
 using BandUp.Application.Common;
+using BandUp.Application.Features.Search;
 using BandUp.Infrastructure.Messaging;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +30,7 @@ public sealed class PipelineTests
             typeof(LoggingBehavior<,>),
             typeof(ValidationBehavior<,>),
             typeof(TransactionBehavior<,>),
+            typeof(SearchMutationBehavior<,>),
         ]);
     }
 

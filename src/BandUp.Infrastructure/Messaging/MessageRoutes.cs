@@ -10,6 +10,8 @@ public sealed class MessageRoutes
     public const string PingQueue = "system.ping";
     public const string WritingEvaluationQueue = "bandup.writing.evaluation.v1";
     public const string WritingEvaluationRoutingKey = "writing.evaluation.requested.v1";
+    public const string SearchIndexingQueue = "bandup.search.indexing.v1";
+    public const string SearchIndexingRoutingKey = "search.source.changed.v1";
 
     private readonly Dictionary<Type, (string Queue, string RoutingKey)> _routes = [];
 
@@ -22,7 +24,8 @@ public sealed class MessageRoutes
     /// </summary>
     public static MessageRoutes CreateDefault() =>
         new MessageRoutes().Map<PingRequested>(PingQueue)
-            .Map<WritingEvaluationRequestedV1>(WritingEvaluationQueue, WritingEvaluationRoutingKey);
+            .Map<WritingEvaluationRequestedV1>(WritingEvaluationQueue, WritingEvaluationRoutingKey)
+            .Map<SearchSourceChangedV1>(SearchIndexingQueue, SearchIndexingRoutingKey);
 
     public MessageRoutes Map<TMessage>(string queue, string? routingKey = null)
         where TMessage : class

@@ -7,6 +7,7 @@ using BandUp.Application.Features.Identity.VerifyResetCode;
 using BandUp.Application.Features.Identity.RequestOtpLogin;
 using BandUp.Application.Features.Identity.VerifyOtpLogin;
 using BandUp.Application.Features.Writing.Evaluation;
+using BandUp.Application.Features.Search;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -43,6 +44,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
         services.AddScoped(typeof(IPipelineBehavior<,>), typeof(TransactionBehavior<,>));
+        services.AddScoped(typeof(IPipelineBehavior<,>), typeof(SearchMutationBehavior<,>));
 
         return services;
     }

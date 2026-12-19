@@ -1,11 +1,12 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
+using BandUp.Application.Features.Search;
 using BandUp.Domain.Common;
 using BandUp.Domain.Content;
 
 namespace BandUp.Application.Features.Content.Admin.PublishPassage;
 
-public sealed class PublishPassageHandler(IAdminPassageStore store, TimeProvider clock)
+public sealed class PublishPassageHandler(IAdminPassageStore store, TimeProvider clock, ISearchMutationNotifier? search = null)
     : ICommandHandler<PublishPassageCommand, bool>
 {
     public async Task<Result<bool>> HandleAsync(PublishPassageCommand command, CancellationToken cancellationToken)
@@ -49,6 +50,7 @@ public sealed class PublishPassageHandler(IAdminPassageStore store, TimeProvider
             if (previous is { Status: PassageStatus.Published })
             {
                 previous.Archive();
+                search?.Schedule(new(SearchSourceKind.ReadingPassage, previous.Id));
             }
         }
 

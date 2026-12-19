@@ -1,0 +1,4 @@
+-r requirements.txt
+onnx==1.17.0
+protobuf==5.27.2
+# Also requires torch==2.5.1+cpu from the PyTorch CPU wheel index.
