@@ -14,6 +14,9 @@ internal static class ListeningErrors
     internal static Error AttemptsUnavailable() => new(
         "LISTENING_ATTEMPTS_UNAVAILABLE", "Listening attempts are temporarily unavailable.", ErrorType.Unavailable);
 
+    internal static Error AudioUnavailable() => new(
+        "LISTENING_AUDIO_UNAVAILABLE", "The Listening audio could not be loaded. Try again.", ErrorType.Unavailable);
+
     internal static Error AttemptNotFound() => new(
         "LISTENING_ATTEMPT_NOT_FOUND", "The Listening attempt does not exist.", ErrorType.NotFound);
 
@@ -24,7 +27,7 @@ internal static class ListeningErrors
         "LISTENING_ATTEMPT_CLOSED", "The Listening attempt has already been submitted.", ErrorType.Conflict);
 
     internal static Error AttemptNotStarted() => new(
-        "LISTENING_ATTEMPT_NOT_STARTED", "Start the Listening attempt before saving answers or submitting it.", ErrorType.Conflict);
+        "LISTENING_ATTEMPT_NOT_STARTED", "Start the Listening attempt to perform this action.", ErrorType.Conflict);
 
     internal static Error AttemptNotSubmitted() => new(
         "LISTENING_ATTEMPT_NOT_SUBMITTED", "Submit the Listening attempt before accessing its result or review.", ErrorType.Conflict);

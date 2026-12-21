@@ -1,3 +1,4 @@
+using BandUp.Application.Common;
 using BandUp.Domain.Listening;
 
 namespace BandUp.Application.Features.Listening.Learner;
@@ -15,4 +16,8 @@ public interface IListeningAttemptStore
     Task<ListeningAttempt?> GetOwnedForUpdateAsync(Guid userId, Guid attemptId, CancellationToken cancellationToken);
 
     Task AddAsync(ListeningAttempt attempt, CancellationToken cancellationToken);
+
+    /// <summary>Returns owned attempts, newest preparation first, without loading answers or content.</summary>
+    Task<PagedResult<ListeningAttemptHistoryItemDto>> ListOwnedAsync(
+        Guid userId, PageRequest page, Guid? recordingVersionId, DateTimeOffset now, CancellationToken cancellationToken);
 }

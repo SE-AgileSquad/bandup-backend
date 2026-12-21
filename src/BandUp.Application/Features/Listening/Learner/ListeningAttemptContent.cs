@@ -11,7 +11,7 @@ internal static class ListeningAttemptContent
             recording.Status is not (ListeningRecordingStatus.Published or ListeningRecordingStatus.Archived) ||
             string.IsNullOrWhiteSpace(recording.Title) || recording.Part is < 1 or > 4 ||
             recording.Audio.AudioAssetId == Guid.Empty || recording.Audio.Status != ListeningAudioStatus.Ready ||
-            recording.Audio.SizeBytes is <= 0 or > 30_000_000 ||
+            recording.Audio.SizeBytes is <= 0 or > ListeningAttempt.MaxAudioSizeBytes ||
             recording.Audio.DurationMs is <= 0 or > ListeningAttempt.MaxAudioDurationMs ||
             !HasValidTranscript(recording.Transcript, recording.Audio.DurationMs))
         {

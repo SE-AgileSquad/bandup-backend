@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using BandUp.Api.Endpoints.Dashboard;
 using BandUp.Api.Errors;
 using BandUp.Application.Abstractions;
+using BandUp.Application.Common;
 using BandUp.Application.Features.Listening.Learner;
 
 namespace BandUp.Api.Endpoints.Listening;
@@ -19,6 +20,9 @@ public sealed class ListeningAttemptEndpoints : IEndpointGroup
         attempts.MapPost("", PrepareAsync).WithName("Listening_PrepareAttempt")
             .Produces<ListeningAttemptStateDto>(201).Produces<ListeningAttemptStateDto>()
             .ProducesProblem(400).ProducesProblem(401).ProducesProblem(409).ProducesProblem(502);
+        attempts.MapGet("", ListHistoryAsync).WithName("Listening_ListAttemptHistory")
+            .Produces<PagedResult<ListeningAttemptHistoryItemDto>>()
+            .ProducesProblem(400).ProducesProblem(401).ProducesProblem(502);
         attempts.MapGet("/{id:guid}", GetAsync).WithName("Listening_GetAttempt")
             .Produces<ListeningAttemptStateDto>()
             .ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(502);
@@ -37,6 +41,7 @@ public sealed class ListeningAttemptEndpoints : IEndpointGroup
         attempts.MapGet("/{id:guid}/review", GetReviewAsync).WithName("Listening_GetReview")
             .Produces<ListeningReviewDto>()
             .ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(502);
+        ListeningAudioEndpoints.Map(attempts);
     }
 
     private static async Task<IResult> PrepareAsync(
@@ -58,6 +63,14 @@ public sealed class ListeningAttemptEndpoints : IEndpointGroup
     private static async Task<IResult> GetAsync(Guid id, IDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         var result = await dispatcher.QueryAsync<GetListeningAttemptQuery, ListeningAttemptStateDto>(new(id), ct);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> ListHistoryAsync(IDispatcher dispatcher, HttpContext http, CancellationToken ct,
+        int page = 1, int pageSize = PageRequest.DefaultPageSize, Guid? recordingVersionId = null)
+    {
+        var result = await dispatcher.QueryAsync<ListListeningAttemptHistoryQuery, PagedResult<ListeningAttemptHistoryItemDto>>(
+            new(page, pageSize, recordingVersionId), ct);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 

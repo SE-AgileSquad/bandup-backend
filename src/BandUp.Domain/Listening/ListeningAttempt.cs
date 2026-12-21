@@ -8,6 +8,7 @@ public sealed class ListeningAttempt : Entity
     public const int QuestionsPerPart = 10;
     public const int MaxAnswerLength = 500;
     public const int MaxAudioDurationMs = 15 * 60 * 1000;
+    public const long MaxAudioSizeBytes = 30_000_000;
 
     private readonly List<ListeningAttemptAnswer> _answers = [];
 
