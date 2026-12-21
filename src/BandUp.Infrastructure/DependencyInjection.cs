@@ -13,6 +13,7 @@ using BandUp.Application.Features.Exams;
 using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
+using BandUp.Application.Features.Listening.Learner;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Search;
 using BandUp.Application.Features.Writing.Admin;
@@ -62,6 +63,10 @@ public static class DependencyInjection
 
         services.AddLocalRetrievalInference();
         services.AddPersistence();
+        services.AddOptions<ListeningAttemptTimingOptions>().BindConfiguration(ListeningAttemptTimingOptions.SectionName)
+            .Validate(options => options.FinalAnswerSeconds >= 0, "Listening final-answer time cannot be negative.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<ListeningAttemptTimingOptions>>().Value);
         services.AddCaching(configuration);
         services.AddMessaging(configuration, initializeBrokerOnStartup);
         services.AddSecurity(configuration);

@@ -29,7 +29,7 @@ public sealed class GetListeningRecordingHandler(
             return Result<ListeningRecordingDto>.Failure(ListeningErrors.RecordingNotFound());
         }
 
-        if (recording.Audio.Status != ListeningAudioStatus.Ready)
+        if (!ListeningAttemptContent.IsUsable(recording, query.RecordingVersionId))
         {
             return Result<ListeningRecordingDto>.Failure(ListeningErrors.ContentUnavailable());
         }
