@@ -24,7 +24,10 @@ internal static class ListeningErrors
         "LISTENING_ATTEMPT_CLOSED", "The Listening attempt has already been submitted.", ErrorType.Conflict);
 
     internal static Error AttemptNotStarted() => new(
-        "LISTENING_ATTEMPT_NOT_STARTED", "Start the Listening attempt before saving answers.", ErrorType.Conflict);
+        "LISTENING_ATTEMPT_NOT_STARTED", "Start the Listening attempt before saving answers or submitting it.", ErrorType.Conflict);
+
+    internal static Error AttemptNotSubmitted() => new(
+        "LISTENING_ATTEMPT_NOT_SUBMITTED", "Submit the Listening attempt before accessing its result or review.", ErrorType.Conflict);
 
     internal static Error AttemptExpired() => new(
         "LISTENING_ATTEMPT_EXPIRED", "The Listening attempt deadline has passed.", ErrorType.Conflict);

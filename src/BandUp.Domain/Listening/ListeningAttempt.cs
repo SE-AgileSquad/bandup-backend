@@ -23,6 +23,11 @@ public sealed class ListeningAttempt : Entity
     public DateTimeOffset PreparedAt { get; private set; }
     public DateTimeOffset? StartedAt { get; private set; }
     public DateTimeOffset? DeadlineAt { get; private set; }
+    public DateTimeOffset? SubmittedAt { get; private set; }
+    public ListeningSubmissionReason? SubmissionReason { get; private set; }
+    public int CorrectCount { get; private set; }
+    public int IncorrectCount { get; private set; }
+    public int UnansweredCount { get; private set; }
     public ListeningAttemptStatus Status { get; private set; } = ListeningAttemptStatus.Ready;
     public IReadOnlyList<ListeningAttemptAnswer> Answers => _answers.AsReadOnly();
 
@@ -126,6 +131,51 @@ public sealed class ListeningAttempt : Entity
         {
             existing.Change(selectedOptionId, text);
         }
+    }
+
+    public void FinalizeSubmission(IReadOnlyList<ListeningAnswerGrade> grades, DateTimeOffset now)
+    {
+        if (Status == ListeningAttemptStatus.Submitted)
+        {
+            return;
+        }
+
+        if (Status != ListeningAttemptStatus.InProgress || now < StartedAt)
+        {
+            throw new DomainException("Start the Listening attempt before submitting it.");
+        }
+
+        if (grades.Count != QuestionsPerPart || grades.Any(grade => grade.AnswerSlotId == Guid.Empty ||
+                !Enum.IsDefined(grade.Outcome)) || grades.Select(grade => grade.AnswerSlotId).Distinct().Count() != QuestionsPerPart)
+        {
+            throw new DomainException("A submitted Listening attempt requires a grade for each of its ten slots.");
+        }
+
+        var gradesBySlot = grades.ToDictionary(grade => grade.AnswerSlotId);
+        var saved = _answers.ToDictionary(answer => answer.AnswerSlotId);
+        if (saved.Keys.Any(id => !gradesBySlot.ContainsKey(id)) || grades.Any(grade =>
+                saved.ContainsKey(grade.AnswerSlotId) == (grade.Outcome == ListeningAnswerOutcome.Unanswered)))
+        {
+            throw new DomainException("Listening grades must correspond to the saved answers.");
+        }
+
+        foreach (var grade in grades)
+        {
+            if (!saved.TryGetValue(grade.AnswerSlotId, out var answer))
+            {
+                answer = new ListeningAttemptAnswer(Id, grade.AnswerSlotId, null, null);
+                _answers.Add(answer);
+            }
+
+            answer.SetOutcome(grade.Outcome);
+        }
+
+        CorrectCount = grades.Count(grade => grade.Outcome == ListeningAnswerOutcome.Correct);
+        IncorrectCount = grades.Count(grade => grade.Outcome == ListeningAnswerOutcome.Incorrect);
+        UnansweredCount = grades.Count(grade => grade.Outcome == ListeningAnswerOutcome.Unanswered);
+        SubmissionReason = IsExpired(now) ? ListeningSubmissionReason.Deadline : ListeningSubmissionReason.Manual;
+        SubmittedAt = AtDatabasePrecision(now);
+        Status = ListeningAttemptStatus.Submitted;
     }
 
     private static DateTimeOffset AtDatabasePrecision(DateTimeOffset value)

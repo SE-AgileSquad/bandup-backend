@@ -49,6 +49,11 @@ public sealed class PrepareListeningAttemptHandler(
             {
                 return Result<PrepareListeningAttemptResult>.Failure(ListeningErrors.ContentUnavailable());
             }
+            var now = clock.GetUtcNow();
+            if (existing.IsExpired(now))
+            {
+                ListeningSubmission.Complete(existing, retained, now);
+            }
             return Prepared(existing, retained, created: false);
         }
 

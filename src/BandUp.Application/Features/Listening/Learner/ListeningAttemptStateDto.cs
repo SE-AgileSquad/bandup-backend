@@ -13,7 +13,8 @@ public sealed record ListeningAttemptStateDto(
     internal static ListeningAttemptStateDto From(
         ListeningAttempt attempt, ListeningRecordingDefinition recording, DateTimeOffset now)
     {
-        var saved = attempt.Answers.ToDictionary(answer => answer.AnswerSlotId);
+        var saved = attempt.Answers.Where(answer => answer.Outcome != ListeningAnswerOutcome.Unanswered)
+            .ToDictionary(answer => answer.AnswerSlotId);
         var answers = recording.Questions.OrderBy(question => question.Number)
             .Where(question => saved.ContainsKey(question.AnswerSlotId))
             .Select(question => saved[question.AnswerSlotId])

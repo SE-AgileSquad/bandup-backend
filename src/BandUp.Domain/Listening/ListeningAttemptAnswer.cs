@@ -17,10 +17,13 @@ public sealed class ListeningAttemptAnswer : Entity
     public Guid AnswerSlotId { get; private set; }
     public Guid? SelectedOptionId { get; private set; }
     public string? Text { get; private set; }
+    public ListeningAnswerOutcome? Outcome { get; private set; }
 
     internal void Change(Guid? selectedOptionId, string? text)
     {
         SelectedOptionId = selectedOptionId;
         Text = text;
     }
+
+    internal void SetOutcome(ListeningAnswerOutcome outcome) => Outcome = outcome;
 }

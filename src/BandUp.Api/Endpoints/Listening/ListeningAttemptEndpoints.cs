@@ -28,6 +28,15 @@ public sealed class ListeningAttemptEndpoints : IEndpointGroup
         attempts.MapPut("/{id:guid}/answers/{answerSlotId:guid}", SaveAsync).WithName("Listening_SaveAnswer")
             .Produces<ListeningAttemptStateDto>()
             .ProducesProblem(400).ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(502);
+        attempts.MapPost("/{id:guid}/submit", SubmitAsync).WithName("Listening_SubmitAttempt")
+            .Produces<ListeningResultDto>()
+            .ProducesProblem(400).ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(502);
+        attempts.MapGet("/{id:guid}/result", GetResultAsync).WithName("Listening_GetResult")
+            .Produces<ListeningResultDto>()
+            .ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(502);
+        attempts.MapGet("/{id:guid}/review", GetReviewAsync).WithName("Listening_GetReview")
+            .Produces<ListeningReviewDto>()
+            .ProducesProblem(401).ProducesProblem(404).ProducesProblem(409).ProducesProblem(502);
     }
 
     private static async Task<IResult> PrepareAsync(
@@ -67,11 +76,33 @@ public sealed class ListeningAttemptEndpoints : IEndpointGroup
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 
+    private static async Task<IResult> SubmitAsync(Guid id, SubmitListeningAttemptRequest _,
+        IDispatcher dispatcher, HttpContext http, CancellationToken ct)
+    {
+        var result = await dispatcher.SendAsync<SubmitListeningAttemptCommand, ListeningResultDto>(new(id), ct);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> GetResultAsync(Guid id, IDispatcher dispatcher, HttpContext http, CancellationToken ct)
+    {
+        var result = await dispatcher.QueryAsync<GetListeningResultQuery, ListeningResultDto>(new(id), ct);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> GetReviewAsync(Guid id, IDispatcher dispatcher, HttpContext http, CancellationToken ct)
+    {
+        var result = await dispatcher.QueryAsync<GetListeningReviewQuery, ListeningReviewDto>(new(id), ct);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record PrepareListeningAttemptRequest(Guid RecordingVersionId);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record StartListeningAttemptRequest;
+
+    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+    public sealed record SubmitListeningAttemptRequest;
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record SaveListeningAnswerRequest(Guid? SelectedOptionId, string? Text);
