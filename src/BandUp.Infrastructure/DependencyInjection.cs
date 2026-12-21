@@ -287,6 +287,7 @@ public static class DependencyInjection
         services.AddScoped<ICreditLedgerRepository, EfCreditLedgerRepository>();
 
         services.AddScoped<IAttemptRepository, EfAttemptRepository>();
+        services.AddScoped<IListeningAttemptStore, EfListeningAttemptStore>();
         services.AddScoped<IAnswerKeyQueries, AnswerKeyQueries>();
         services.AddScoped<IAttemptQueries, AttemptQueries>();
         services.AddScoped<IMistakeStore, EfMistakeStore>();

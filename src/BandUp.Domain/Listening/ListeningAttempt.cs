@@ -126,7 +126,7 @@ public sealed class ListeningAttempt : Entity
 
         if (existing is null)
         {
-            _answers.Add(new ListeningAttemptAnswer(Id, answerSlotId, selectedOptionId, text));
+            _answers.Add(new ListeningAttemptAnswer(Id, RecordingVersionId, answerSlotId, selectedOptionId, text));
         }
         else
         {
@@ -164,7 +164,7 @@ public sealed class ListeningAttempt : Entity
         {
             if (!saved.TryGetValue(grade.AnswerSlotId, out var answer))
             {
-                answer = new ListeningAttemptAnswer(Id, grade.AnswerSlotId, null, null);
+                answer = new ListeningAttemptAnswer(Id, RecordingVersionId, grade.AnswerSlotId, null, null);
                 _answers.Add(answer);
             }
 
