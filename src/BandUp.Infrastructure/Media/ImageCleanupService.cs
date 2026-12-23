@@ -16,6 +16,7 @@ public sealed class ImageCleanupService(IServiceScopeFactory scopes, TimeProvide
         {
             var db = scope.ServiceProvider.GetRequiredService<BandUpDbContext>();
             candidates = await db.MediaImages.AsNoTracking().Where(image => image.CreatedAt < cutoff
+                && !db.Users.Any(user => user.PhotoId == image.Id)
                 && !db.Passages.Any(passage => passage.PhotoId == image.Id)
                 && !db.Lessons.Any(lesson => lesson.PhotoId == image.Id)
                 && !db.WritingPrompts.Any(prompt => prompt.PhotoId == image.Id))
@@ -29,7 +30,8 @@ public sealed class ImageCleanupService(IServiceScopeFactory scopes, TimeProvide
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var image = await db.MediaImages.FromSqlInterpolated(
                 $"SELECT * FROM media.images WHERE id = {id} FOR UPDATE SKIP LOCKED").SingleOrDefaultAsync(cancellationToken);
-            if (image is null || await db.Passages.AnyAsync(item => item.PhotoId == id, cancellationToken)
+            if (image is null || await db.Users.AnyAsync(user => user.PhotoId == id, cancellationToken)
+                || await db.Passages.AnyAsync(item => item.PhotoId == id, cancellationToken)
                 || await db.Lessons.AnyAsync(item => item.PhotoId == id, cancellationToken)
                 || await db.WritingPrompts.AnyAsync(item => item.PhotoId == id, cancellationToken))
             {
