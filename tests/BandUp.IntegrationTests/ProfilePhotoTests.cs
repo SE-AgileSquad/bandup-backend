@@ -65,6 +65,8 @@ public sealed class ProfilePhotoTests(BandUpTestEnvironment environment)
         }
         (await owner.GetAsync(first.Url)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         (await owner.GetFromJsonAsync<JsonElement>("/api/profile")).GetProperty("photo").ValueKind.ShouldBe(JsonValueKind.Null);
+        await CleanAsync(factory);
+        images.Files.ShouldBeEmpty();
     }
 
     [Theory]

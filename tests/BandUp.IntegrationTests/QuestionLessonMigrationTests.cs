@@ -36,7 +36,12 @@ public sealed class QuestionLessonMigrationTests(BandUpTestEnvironment environme
             lesson.AddExample("Evidence", "Equivalent", 1);
             lesson.Publish();
             var passage = Passage.CreateDraft("Existing passage", "Body", "Team", "Original", author.Id);
-            db.AddRange(author, lesson, passage, LessonMap.Create(lesson));
+            // Insert historical columns only; the current User model includes later migrations.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO identity.users (id, email, display_name, password_hash, role, is_active, created_at)
+                VALUES ({author.Id}, {author.Email}, {author.DisplayName}, {author.PasswordHash}, 'User', true, {author.CreatedAt})
+                """);
+            db.AddRange(lesson, passage, LessonMap.Create(lesson));
             await db.SaveChangesAsync();
             Guid questionId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
