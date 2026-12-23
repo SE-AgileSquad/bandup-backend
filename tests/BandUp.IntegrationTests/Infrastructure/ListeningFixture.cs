@@ -1,3 +1,7 @@
+using System.Text.Json;
+using BandUp.Domain.Listening;
+using BandUp.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Listening;
 
@@ -33,6 +37,38 @@ internal sealed class ListeningFixture : IListeningContentReader, IListeningAudi
         _recording = new(Guid.NewGuid(), Guid.NewGuid(), 1, "Community radio announcement", 2, "Listen to the event announcements.",
             "Learner integration fixture", "Team-created test content", null, ListeningRecordingStatus.Published,
             DateTimeOffset.UnixEpoch, new(Guid.NewGuid(), "audio/mpeg", AudioBytes.Length, 120_000, ListeningAudioStatus.Ready), transcript, questions);
+    }
+
+    internal Task SeedAsync(string connection, Guid author) => SeedAsync(connection, author, Recording);
+    internal static async Task SeedAsync(string connection, Guid author, ListeningRecordingDefinition definition)
+    {
+        await using var db = BandUpTestEnvironment.CreateContext(connection);
+        if (await db.ListeningRecordings.AnyAsync(r => r.Id == definition.RecordingVersionId))
+        {
+            return;
+        }
+
+        var audio = ListeningAudioAsset.Reserve("mp3", definition.RecordingVersionId, author, DateTimeOffset.UtcNow);
+        db.Entry(audio).Property(a => a.Id).CurrentValue = definition.Audio.AudioAssetId;
+        audio.Ready("mp3", definition.Audio.SizeBytes, definition.Audio.DurationMs, DateTimeOffset.UtcNow);
+        db.ListeningAudioAssets.Add(audio);
+        var row = ListeningRecording.Create(author, DateTimeOffset.UtcNow, definition.RecordingId, definition.Version);
+        db.Entry(row).Property(r => r.Id).CurrentValue = definition.RecordingVersionId;
+        row.Edit(definition.Title, definition.Part, definition.Context, definition.SourceNote, definition.UsageBasis, null, DateTimeOffset.UtcNow);
+        row.SetAudio(audio.Id, DateTimeOffset.UtcNow);
+        foreach (var item in definition.Questions)
+        {
+            var question = ListeningContentQuestion.Create(row.Id);
+            db.Entry(question).Property(q => q.Id).CurrentValue = item.AnswerSlotId;
+            question.Edit(item.Number, JsonSerializer.Serialize(item)); question.Verify(true); row.Questions.Add(question);
+        }
+        foreach (var item in definition.Transcript)
+        {
+            row.Transcript.Add(ListeningContentSegment.Create(row.Id, item.Id, item.Order, item.Text, item.StartMs, item.EndMs));
+        }
+
+        row.ConfirmReview(true); row.Publish(definition.PublishedAt);
+        db.ListeningRecordings.Add(row); await db.SaveChangesAsync();
     }
 
     internal void Archive() => _status = ListeningRecordingStatus.Archived;

@@ -70,6 +70,11 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
 
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
 
+    public DbSet<ListeningRecording> ListeningRecordings => Set<ListeningRecording>();
+    public DbSet<ListeningAudioAsset> ListeningAudioAssets => Set<ListeningAudioAsset>();
+    public DbSet<ListeningContentQuestion> ListeningContentQuestions => Set<ListeningContentQuestion>();
+    public DbSet<ListeningContentSegment> ListeningTranscriptSegments => Set<ListeningContentSegment>();
+
     public DbSet<ListeningAttempt> ListeningAttempts => Set<ListeningAttempt>();
 
     public DbSet<ListeningAttemptAnswer> ListeningAttemptAnswers => Set<ListeningAttemptAnswer>();

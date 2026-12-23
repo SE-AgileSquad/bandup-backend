@@ -32,6 +32,8 @@ internal sealed class ListeningAttemptAnswerConfiguration : IEntityTypeConfigura
                 OR (selected_option_id IS NULL AND text IS NULL AND outcome IS NOT NULL AND outcome = 'Unanswered')
                 """);
         });
-        // RecordingVersionId participates in the parent FK and is ready for the Admin question-slot FK.
+
+        builder.HasOne<ListeningContentQuestion>().WithMany().HasForeignKey(a => new { a.RecordingVersionId, a.AnswerSlotId })
+            .HasPrincipalKey(q => new { q.RecordingVersionId, q.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 }

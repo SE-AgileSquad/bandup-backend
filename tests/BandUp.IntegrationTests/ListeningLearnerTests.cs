@@ -1,3 +1,4 @@
+using BandUp.Infrastructure.Listening;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -24,14 +25,21 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
     };
 
     [Fact]
-    public async Task Development_Content_Exercises_Real_Audio_And_Result_Without_Admin_Adapters()
+    public async Task Development_Sample_Exercises_Real_Content_Reader_Audio_And_Result()
     {
-        // Use the ordinary Development host, with its bundled recording and real PostgreSQL store.
-        await using var factory = new BandUpApiFactory(environment);
+        // Persist the development sample; production reads come from the real content tables.
+        var demo = new DevelopmentListeningContent();
+        await using var factory = new BandUpApiFactory(environment, configureServices: services =>
+        {
+            services.RemoveAll<IListeningAudioReader>(); services.AddSingleton<IListeningAudioReader>(demo);
+        });
         using var client = ContentTestData.CreateClient(factory);
         var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "listening-development");
+        var sample = (await demo.ListPublishedAsync(new(1, 20), null, CancellationToken.None)).Items.Single();
+        await ListeningFixture.SeedAsync(environment.MigratedConnectionString, owner.Id,
+            (await demo.GetVersionAsync(sample.RecordingVersionId, CancellationToken.None))!);
         var catalog = await ReadAsync<PagedResult<ListeningRecordingSummary>>(client, ContentTestData.Get($"{BasePath}/recordings", owner));
-        var recording = catalog.Items.Single();
+        var recording = catalog.Items.Single(r => r.RecordingVersionId == sample.RecordingVersionId);
         recording.Title.ShouldBe("Community radio announcement");
         recording.QuestionCount.ShouldBe(10);
         recording.DurationMs.ShouldBeGreaterThan(70_000);
@@ -93,6 +101,7 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
         await using var factory = CreateFactory(fixture);
         using var client = ContentTestData.CreateClient(factory);
         var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "listening-owner");
+        await fixture.SeedAsync(environment.MigratedConnectionString, owner.Id);
         var other = await ContentTestData.RegisterAndLoginAsync(factory, client, "listening-other");
         var recording = fixture.Recording;
 
@@ -228,6 +237,7 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
         await using var factory = CreateFactory(fixture);
         using var client = ContentTestData.CreateClient(factory);
         var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "listening-race");
+        await fixture.SeedAsync(environment.MigratedConnectionString, owner.Id);
         var recording = fixture.Recording;
         Guid id = (await PrepareAsync(client, owner, recording.RecordingVersionId)).State.AttemptId;
         await ReadAsync<ListeningAttemptStateDto>(client, ContentTestData.Send(HttpMethod.Post, $"{AttemptPath(id)}/start", owner, new { }));
@@ -255,6 +265,7 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
         await using var factory = CreateFactory(fixture, clock);
         using var client = ContentTestData.CreateClient(factory);
         var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "listening-deadline");
+        await fixture.SeedAsync(environment.MigratedConnectionString, owner.Id);
         var recording = fixture.Recording;
         Guid id = (await PrepareAsync(client, owner, recording.RecordingVersionId)).State.AttemptId;
         var active = await ReadAsync<ListeningAttemptStateDto>(client,

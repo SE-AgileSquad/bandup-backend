@@ -70,7 +70,9 @@ internal sealed class ListeningAttemptConfiguration : IEntityTypeConfiguration<L
         builder.HasOne<User>().WithMany().HasForeignKey(attempt => attempt.UserId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_listening_attempts_users_user_id");
 
-        // The exact Admin recording and asset foreign keys are added once the shared content schema is merged.
+        builder.HasOne<ListeningRecording>().WithMany().HasForeignKey(a => new { a.RecordingVersionId, a.RecordingId })
+            .HasPrincipalKey(r => new { r.Id, r.RecordingId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ListeningAudioAsset>().WithMany().HasForeignKey(a => a.AudioAssetId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(attempt => attempt.Answers).WithOne()
             .HasForeignKey(answer => new { answer.AttemptId, answer.RecordingVersionId })
             .HasPrincipalKey(attempt => new { attempt.Id, attempt.RecordingVersionId })

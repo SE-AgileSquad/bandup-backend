@@ -2,7 +2,7 @@ using BandUp.Domain.Media;
 
 namespace BandUp.Application.Features.Media.Admin;
 
-public enum PhotoOwner { Passage, WritingPrompt, Lesson }
+public enum PhotoOwner { Passage, WritingPrompt, Lesson, Listening }
 public sealed record PhotoDetails(Guid Id, string Url, string ContentType, long SizeBytes);
 public sealed record PhotoOwnerState(bool IsReadOnly, Guid? PhotoId);
 public sealed record PhotoDownload(byte[] Bytes, string ContentType);
@@ -27,6 +27,7 @@ public static class PhotoUrls
 {
     public static string For(PhotoOwner owner, Guid id) => owner switch
     {
+        PhotoOwner.Listening => $"/api/admin/listening/recordings/{id}/photo",
         PhotoOwner.Passage => $"/api/admin/passages/{id}/photo",
         PhotoOwner.WritingPrompt => $"/api/admin/writing-prompts/{id}/photo",
         PhotoOwner.Lesson => $"/api/admin/lessons/{id}/photo",

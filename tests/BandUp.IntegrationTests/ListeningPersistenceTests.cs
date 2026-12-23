@@ -16,7 +16,8 @@ public sealed class ListeningPersistenceTests(BandUpTestEnvironment environment)
     public async Task LST_08_Database_Enforces_One_Open_Attempt_One_Answer_Per_Slot_And_Matching_Version()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
-        var recording = new ListeningFixture().Recording;
+        var fixture = new ListeningFixture();
+        var recording = fixture.Recording;
         var now = DateTimeOffset.UtcNow;
         var user = User.Create($"listening-constraints-{Guid.NewGuid():N}@example.com", "Constraint test", "test-hash", now);
         var attempt = ListeningAttempt.Prepare(user.Id, recording.RecordingId, recording.RecordingVersionId,
@@ -28,6 +29,8 @@ public sealed class ListeningPersistenceTests(BandUpTestEnvironment environment)
         await using (var db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString))
         {
             db.Users.Add(user);
+            await db.SaveChangesAsync(ct);
+            await fixture.SeedAsync(environment.MigratedConnectionString, user.Id);
             db.ListeningAttempts.Add(attempt);
             await db.SaveChangesAsync(ct);
         }
@@ -55,7 +58,7 @@ public sealed class ListeningPersistenceTests(BandUpTestEnvironment environment)
             VALUES ({Guid.NewGuid()}, {attempt.Id}, {Guid.NewGuid()}, {Guid.NewGuid()}, '3')
             """, ct));
         foreignVersion.SqlState.ShouldBe(PostgresErrorCodes.ForeignKeyViolation);
-        foreignVersion.ConstraintName.ShouldBe("fk_listening_attempt_answers_attempt_version");
+        foreignVersion.ConstraintName.ShouldBeOneOf("fk_listening_attempt_answers_attempt_version", "fk_attempt_answers_questions_recording_version_id_answer_slot_~");
 
         var invalidShape = await Should.ThrowAsync<PostgresException>(() => verification.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO listening.attempt_answers (id, attempt_id, recording_version_id, answer_slot_id, selected_option_id, text)

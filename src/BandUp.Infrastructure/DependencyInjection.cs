@@ -1,3 +1,4 @@
+using BandUp.Application.Features.Listening.Admin;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.Admin;
@@ -305,6 +306,16 @@ public static class DependencyInjection
 
         services.AddScoped<IAttemptRepository, EfAttemptRepository>();
         services.AddScoped<IListeningAttemptStore, EfListeningAttemptStore>();
+        services.AddScoped<EfListeningContentStore>();
+        services.AddScoped<IAdminListeningStore>(p => p.GetRequiredService<EfListeningContentStore>());
+        services.AddScoped<IListeningContentReader>(p => p.GetRequiredService<EfListeningContentStore>());
+        services.AddScoped<IListeningAudioReader>(p => p.GetRequiredService<EfListeningContentStore>());
+        services.AddSingleton<IListeningAudioStorage, CloudinaryListeningAudioStorage>();
+        services.AddSingleton<ListeningAudioMaintenance>();
+        services.AddHostedService<ListeningAudioMaintenanceWorker>();
+        services.AddHttpClient("ListeningAudio", c => c.Timeout = TimeSpan.FromMinutes(2))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
         services.AddScoped<IAnswerKeyQueries, AnswerKeyQueries>();
         services.AddScoped<IAttemptQueries, AttemptQueries>();
         services.AddScoped<IMistakeStore, EfMistakeStore>();

@@ -1,3 +1,4 @@
+using BandUp.Application.Features.Listening.Admin;
 using BandUp.Application.Features.Media.Admin;
 using BandUp.Domain.Content;
 using BandUp.Domain.Writing;
@@ -8,10 +9,15 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace BandUp.Infrastructure.Persistence;
 
-public sealed class EfAdminPhotoStore(BandUpDbContext context, IServiceScopeFactory scopes) : IAdminPhotoStore
+public sealed class EfAdminPhotoStore(BandUpDbContext context, IServiceScopeFactory scopes, IAdminListeningStore listening) : IAdminPhotoStore
 {
     public async Task<PhotoOwnerState?> LoadForUpdateAsync(PhotoOwner owner, Guid id, CancellationToken cancellationToken)
     {
+        if (owner == PhotoOwner.Listening)
+        {
+            var recording = await listening.LockAsync(id, cancellationToken);
+            return recording is null ? null : new(recording.Status != "Draft", recording.CoverImageId);
+        }
         if (owner == PhotoOwner.Lesson)
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM learning.lessons WHERE id = {id} FOR UPDATE", cancellationToken);
@@ -31,7 +37,11 @@ public sealed class EfAdminPhotoStore(BandUpDbContext context, IServiceScopeFact
 
     public void SetPhoto(PhotoOwner owner, Guid id, Guid? photoId, DateTimeOffset now)
     {
-        if (owner == PhotoOwner.Lesson)
+        if (owner == PhotoOwner.Listening)
+        {
+            context.ListeningRecordings.Local.Single(r => r.Id == id).SetCover(photoId, now);
+        }
+        else if (owner == PhotoOwner.Lesson)
         {
             context.Lessons.Local.Single(item => item.Id == id).SetPhoto(photoId);
         }
@@ -61,6 +71,7 @@ public sealed class EfAdminPhotoStore(BandUpDbContext context, IServiceScopeFact
     {
         Guid? imageId = owner switch
         {
+            PhotoOwner.Listening => await context.ListeningRecordings.Where(r => r.Id == id).Select(r => r.CoverImageId).SingleOrDefaultAsync(cancellationToken),
             PhotoOwner.Passage => await context.Passages.Where(item => item.Id == id).Select(item => item.PhotoId).SingleOrDefaultAsync(cancellationToken),
             PhotoOwner.WritingPrompt => await context.WritingPrompts.Where(item => item.Id == id).Select(item => item.PhotoId).SingleOrDefaultAsync(cancellationToken),
             PhotoOwner.Lesson => await context.Lessons.Where(item => item.Id == id).Select(item => item.PhotoId).SingleOrDefaultAsync(cancellationToken),

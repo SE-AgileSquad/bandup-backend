@@ -17,6 +17,13 @@ public sealed class ListeningCatalogEndpoints : IEndpointGroup
         var catalog = endpoints.MapGroup("/recordings").RequireAuthorization()
             .WithMetadata(new PrivateLearnerResponse());
 
+        catalog.MapGet("/{versionId:guid}/photo", async (Guid versionId, IDispatcher dispatcher, HttpContext http) =>
+        {
+            var result = await dispatcher.QueryAsync<GetListeningCoverQuery, BandUp.Application.Features.Media.Admin.PhotoDownload>(new(versionId), http.RequestAborted);
+            http.Response.Headers.XContentTypeOptions = "nosniff";
+            return result.IsSuccess ? Results.File(result.Value.Bytes, result.Value.ContentType) : result.ToProblem(http);
+        });
+
         catalog.MapGet("", ListAsync)
             .WithName("Listening_ListRecordings")
             .Produces<PagedResult<ListeningRecordingSummary>>()

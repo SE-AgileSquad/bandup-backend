@@ -30,16 +30,18 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<AuthSettings> 
     public async Task InvokeAsync(HttpContext httpContext)
     {
         bool photoUpload = httpContext.GetEndpoint()?.Metadata.GetMetadata<PhotoUploadMetadata>() is not null;
-        if (photoUpload)
+        bool audioUpload = httpContext.GetEndpoint()?.Metadata.GetMetadata<ListeningAudioUploadMetadata>() is not null;
+        long maxRequestBytes = audioUpload ? BandUp.Application.Features.Listening.Admin.ListeningAudioFile.MaxRequestBytes : ImageFileInfo.MaxRequestBytes;
+        if (photoUpload || audioUpload)
         {
             if (httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
             {
-                limit.MaxRequestBodySize = ImageFileInfo.MaxRequestBytes;
+                limit.MaxRequestBodySize = maxRequestBytes;
             }
-            if (httpContext.Request.ContentLength > ImageFileInfo.MaxRequestBytes)
+            if (httpContext.Request.ContentLength > maxRequestBytes)
             {
                 var tooLarge = ProblemDetailsFactory.ForError(Error.Validation(new Dictionary<string, string[]>
-                    { ["file"] = ["The photo request exceeds the size limit."] }), httpContext);
+                { ["file"] = ["The media request exceeds the size limit."] }), httpContext);
                 tooLarge.Status = StatusCodes.Status413PayloadTooLarge;
                 tooLarge.Title = "Payload Too Large";
                 httpContext.Response.StatusCode = tooLarge.Status.Value;
@@ -47,7 +49,7 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<AuthSettings> 
                 return;
             }
         }
-        if (IsSafe(httpContext.Request.Method) || !HasSession(httpContext) || IsAcceptable(httpContext.Request, photoUpload))
+        if (IsSafe(httpContext.Request.Method) || !HasSession(httpContext) || IsAcceptable(httpContext.Request, photoUpload || audioUpload))
         {
             await next(httpContext);
             return;
@@ -56,7 +58,7 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<AuthSettings> 
         ProblemDetails problem = ProblemDetailsFactory.ForError(
             Error.Validation(new Dictionary<string, string[]>
             {
-                [ExpectedHeader] = [$"Requests with a session must send '{ExpectedHeader}: {ExpectedHeaderValue}' and JSON (or multipart on photo upload endpoints)."],
+                [ExpectedHeader] = [$"Requests with a session must send '{ExpectedHeader}: {ExpectedHeaderValue}' and JSON (or multipart on authorized media upload endpoints)."],
             }),
             httpContext);
 

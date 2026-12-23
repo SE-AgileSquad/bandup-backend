@@ -28,15 +28,17 @@ public sealed class AdminPhotoMigrationTests(BandUpTestEnvironment environment)
             await using BandUpDbContext db = BandUpTestEnvironment.CreateContext(connection);
             IMigrator migrator = db.GetService<IMigrator>();
             string[] all = db.Database.GetMigrations().ToArray();
-            string[] branchMigrations = all.Where(IsPhotoBranchMigration).ToArray();
-            branchMigrations.Length.ShouldBe(3);
+            string[] branchMigrations = all.Where(name => IsPhotoBranchMigration(name)
+                || name.EndsWith("_AddListeningAdminContent", StringComparison.Ordinal)
+                || name.EndsWith("_AddListeningContentReferences", StringComparison.Ordinal)).ToArray();
+            branchMigrations.Length.ShouldBe(5);
             await db.Database.OpenConnectionAsync();
             // Recreate development: apply every other migration, even newer ones, without
-            // recording this branch's three older IDs. Each generated script contains only
+            // recording the older photo IDs or dependent Listening content migration. Each generated script contains only
             // one migration and its actual history entry; no migration is falsely marked applied.
             for (int index = 0; index < all.Length; index++)
             {
-                if (IsPhotoBranchMigration(all[index]))
+                if (branchMigrations.Contains(all[index]))
                 {
                     continue;
                 }

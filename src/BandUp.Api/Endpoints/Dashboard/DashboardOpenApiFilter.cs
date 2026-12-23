@@ -29,7 +29,7 @@ internal sealed class DashboardOpenApiFilter : IOperationFilter
             timeZone.Description = "Learner's IANA timezone, for example Asia/Tehran. Omit it for UTC.";
         }
 
-        if (context.ApiDescription.HttpMethod is "PUT" or "POST")
+        if (context.ApiDescription.HttpMethod is "PUT" or "POST" or "PATCH" or "DELETE")
         {
             operation.Parameters ??= [];
             operation.Parameters.Add(new OpenApiParameter
