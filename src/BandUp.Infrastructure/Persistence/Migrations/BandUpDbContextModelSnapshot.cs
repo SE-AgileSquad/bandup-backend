@@ -1050,6 +1050,10 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 
+                    b.Property<Guid?>("PhotoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("photo_id");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1064,6 +1068,9 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                     b.HasIndex("Email")
                         .IsUnique()
                         .HasDatabaseName("ux_users_email");
+
+                    b.HasIndex("PhotoId")
+                        .HasDatabaseName("ix_users_photo_id");
 
                     b.ToTable("users", "identity", t =>
                         {
@@ -2461,6 +2468,15 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_refresh_tokens_users_user_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Identity.User", b =>
+                {
+                    b.HasOne("BandUp.Domain.Media.MediaImage", null)
+                        .WithMany()
+                        .HasForeignKey("PhotoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_users_images_photo_id");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Learning.Lesson", b =>

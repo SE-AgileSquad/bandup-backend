@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using BandUp.Application.Features.Media.Admin;
+using BandUp.Api.Endpoints.Admin;
 using BandUp.Api.Auth;
 using BandUp.Api.Errors;
 using BandUp.Application.Abstractions;
@@ -14,6 +17,11 @@ public sealed class ProfileEndpoints(AuthCookieService cookies) : IEndpointGroup
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
         var profile = endpoints.MapGroup("").RequireAuthorization().WithMetadata(new PrivateProfileResponse());
+        profile.MapPost("/photo", UploadPhotoAsync).DisableAntiforgery().WithMetadata(new PhotoUploadMetadata())
+            .WithName("Profile_UploadPhoto").Produces<PhotoDetails>().ProducesProblem(400).ProducesProblem(401).ProducesProblem(413).ProducesProblem(502);
+        profile.MapGet("/photo", ReadPhotoAsync).WithName("Profile_GetPhoto").Produces(200).ProducesProblem(401).ProducesProblem(404).ProducesProblem(502);
+        profile.MapDelete("/photo", DeletePhotoAsync).Accepts<DeletePhotoRequest>("application/json")
+            .WithName("Profile_DeletePhoto").Produces(204).ProducesProblem(400).ProducesProblem(401);
         profile.MapGet("", GetAsync).WithName("Profile_Get").Produces<ProfileDto>().ProducesProblem(401)
             .WithSummary("Read your profile and current Writing credit balance.");
         profile.MapPatch("", UpdateAsync).WithName("Profile_Update").Accepts<UpdateProfileRequest>("application/json")
@@ -30,7 +38,7 @@ public sealed class ProfileEndpoints(AuthCookieService cookies) : IEndpointGroup
     {
         var result = await dispatcher.QueryAsync<GetMeQuery, MeDto>(new(), ct);
         return result.IsSuccess
-            ? TypedResults.Ok(new ProfileDto(result.Value.Id, result.Value.DisplayName, result.Value.Email, result.Value.CreditBalance))
+            ? TypedResults.Ok(new ProfileDto(result.Value.Id, result.Value.DisplayName, result.Value.Email, result.Value.CreditBalance) { Photo = result.Value.Photo })
             : result.ToProblem(http);
     }
 
@@ -48,7 +56,32 @@ public sealed class ProfileEndpoints(AuthCookieService cookies) : IEndpointGroup
         return TypedResults.NoContent();
     }
 
-    public sealed record ProfileDto(Guid Id, string FullName, string Email, int? CreditBalance);
+    private static async Task<IResult> UploadPhotoAsync(IFormFile file, IDispatcher dispatcher, HttpContext http, CancellationToken ct)
+    {
+        if (file.Length is <= 0 or > ImageFileInfo.MaxFileBytes)
+        { return BandUp.Application.Common.Error.Validation(new Dictionary<string, string[]> { ["file"] = ["Upload an image between 1 byte and 5 MB."] }).ToProblem(http); }
+        using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer, ct);
+        var result = await dispatcher.SendAsync<UploadProfilePhotoCommand, PhotoDetails>(new(buffer.ToArray()), ct);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+    private static async Task<IResult> ReadPhotoAsync(IDispatcher dispatcher, HttpContext http, CancellationToken ct)
+    {
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        var result = await dispatcher.QueryAsync<GetProfilePhotoQuery, PhotoDownload>(new(), ct);
+        return result.IsSuccess ? TypedResults.File(result.Value.Bytes, result.Value.ContentType) : result.ToProblem(http);
+    }
+    private static async Task<IResult> DeletePhotoAsync([Microsoft.AspNetCore.Mvc.FromBody] DeletePhotoRequest _, IDispatcher dispatcher, HttpContext http, CancellationToken ct)
+    {
+        var result = await dispatcher.SendAsync<DeleteProfilePhotoCommand, bool>(new(), ct);
+        return result.IsSuccess ? TypedResults.NoContent() : result.ToProblem(http);
+    }
+    public sealed record DeletePhotoRequest;
+    public sealed record ProfileDto(Guid Id, string FullName, string Email, int? CreditBalance)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+        public PhotoDetails? Photo { get; init; }
+    }
     public sealed record UpdateProfileRequest(string FullName);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 }

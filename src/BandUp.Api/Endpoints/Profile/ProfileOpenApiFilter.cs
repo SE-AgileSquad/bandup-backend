@@ -16,7 +16,7 @@ internal sealed class ProfileOpenApiFilter : IOperationFilter
         {
             [new OpenApiSecuritySchemeReference(WritingOpenApiFilter.SessionScheme, context.Document)] = [],
         });
-        if (context.ApiDescription.HttpMethod is "PATCH" or "POST")
+        if (context.ApiDescription.HttpMethod is "PATCH" or "POST" or "DELETE")
         {
             operation.Parameters ??= [];
             operation.Parameters.Add(new OpenApiParameter

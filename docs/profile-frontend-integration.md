@@ -15,13 +15,14 @@ PATCH/POST require JSON and `X-Requested-With: bandup`.
   "id": "019b0000-0000-7000-8000-000000000001",
   "fullName": "Sara Rahimi",
   "email": "sara@example.com",
-  "creditBalance": 3
+  "creditBalance": 3,
+  "photo": null
 }
 ```
 
 `fullName` is the existing identity `displayName`, not a second stored name. Email and Writing
 credit balance are read-only here. `creditBalance` is null if the account has no credit account;
-show unavailable, not an invented zero. Initials/avatar circles are derived by the frontend.
+show unavailable, not an invented zero. When photo is absent, initials/avatar circles are derived by the frontend.
 `GET /api/auth/me` remains compatible, returning `displayName` and its existing fields.
 Never send or expect password hashes or authentication tokens in profile JSON.
 
@@ -84,6 +85,13 @@ a 500 must not be presented as a successful password update. The user can sign i
 
 ## Storage and deployment
 
-No schema changes or migration are required. The implementation updates the existing
-`identity.users.display_name` and `password_hash`, and reuses the current session/recovery stores.
-No real database update is necessary for this feature.
+Name/password updates use the existing user and session/recovery fields. Profile photos require
+the AddUserProfilePhoto migration, which adds nullable identity.users.photo_id referencing
+media.images. Apply it before deploying avatar support; see the linked photo contract.
+
+
+## Profile photo
+
+Upload, replace, read and remove your own avatar through `/api/profile/photo`. Profile and
+`/api/auth/me` responses now include nullable `photo` metadata. See [profile photos](profile-photos-api.md)
+for multipart requests, private downloads and the AddUserProfilePhoto migration.

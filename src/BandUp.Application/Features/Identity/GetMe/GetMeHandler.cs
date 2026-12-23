@@ -1,3 +1,4 @@
+using BandUp.Application.Features.Identity.Profile;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Domain.Identity;
@@ -11,7 +12,7 @@ namespace BandUp.Application.Features.Identity.GetMe;
 public sealed class GetMeHandler(
     ICurrentUser currentUser,
     IUserRepository userRepository,
-    ICreditService creditService) : IQueryHandler<GetMeQuery, MeDto>
+    ICreditService creditService, IProfilePhotoStore photos) : IQueryHandler<GetMeQuery, MeDto>
 {
     public async Task<Result<MeDto>> HandleAsync(
         GetMeQuery query,
@@ -31,11 +32,12 @@ public sealed class GetMeHandler(
 
         int? balance = await creditService.GetBalanceAsync(userId, cancellationToken);
 
+        var image = await photos.GetAsync(userId, cancellationToken);
         return Result<MeDto>.Success(new MeDto(
             user.Id,
             user.Email,
             user.DisplayName,
             user.Role.ToString(),
-            balance));
+            balance) { Photo = image is null ? null : ProfilePhoto.Details(image) });
     }
 }

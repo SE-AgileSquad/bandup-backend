@@ -1,3 +1,6 @@
+using System.Text.Json.Serialization;
+using BandUp.Application.Features.Media.Admin;
+
 namespace BandUp.Application.Features.Identity.GetMe;
 
 /// <summary>
@@ -9,4 +12,8 @@ public sealed record MeDto(
     string Email,
     string DisplayName,
     string Role,
-    int? CreditBalance);
+    int? CreditBalance)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public PhotoDetails? Photo { get; init; }
+}
