@@ -195,6 +195,7 @@ public static class ApiConfiguration
         {
             if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateLearnerResponse>() is not null ||
                 context.Request.Path.StartsWithSegments("/api/dashboard") ||
+                context.Request.Path.StartsWithSegments("/api/admin/billing") ||
                 context.Request.Path.StartsWithSegments("/api/profile") ||
                 context.Request.Path.Equals("/api/auth/me"))
             {
