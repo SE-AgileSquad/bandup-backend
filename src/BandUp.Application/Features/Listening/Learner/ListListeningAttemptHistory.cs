@@ -8,7 +8,8 @@ namespace BandUp.Application.Features.Listening.Learner;
 public sealed record ListeningAttemptHistoryItemDto(
     Guid AttemptId, Guid RecordingId, Guid RecordingVersionId, string Title, int Part, int DurationMs,
     ListeningAttemptStatus Status, DateTimeOffset PreparedAt, DateTimeOffset? StartedAt, DateTimeOffset? DeadlineAt,
-    DateTimeOffset? SubmittedAt, bool IsExpired, int? RawScore, int TotalQuestions, ListeningSubmissionReason? SubmissionReason);
+    DateTimeOffset? SubmittedAt, bool IsExpired, int? RawScore, int TotalQuestions, ListeningSubmissionReason? SubmissionReason,
+    int AnsweredCount);
 
 public sealed record ListListeningAttemptHistoryQuery(
     int Page = 1, int PageSize = PageRequest.DefaultPageSize, Guid? RecordingVersionId = null)

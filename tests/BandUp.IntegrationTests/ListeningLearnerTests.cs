@@ -24,6 +24,69 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
     };
 
     [Fact]
+    public async Task Development_Content_Exercises_Real_Audio_And_Result_Without_Admin_Adapters()
+    {
+        // Use the ordinary Development host, with its bundled recording and real PostgreSQL store.
+        await using var factory = new BandUpApiFactory(environment);
+        using var client = ContentTestData.CreateClient(factory);
+        var owner = await ContentTestData.RegisterAndLoginAsync(factory, client, "listening-development");
+        var catalog = await ReadAsync<PagedResult<ListeningRecordingSummary>>(client, ContentTestData.Get($"{BasePath}/recordings", owner));
+        var recording = catalog.Items.Single();
+        recording.Title.ShouldBe("Community radio announcement");
+        recording.QuestionCount.ShouldBe(10);
+        recording.DurationMs.ShouldBeGreaterThan(70_000);
+
+        var preparation = await PrepareAsync(client, owner, recording.RecordingVersionId);
+        Guid id = preparation.State.AttemptId;
+        preparation.State.Recording.Questions.Count.ShouldBe(10);
+        using (var head = new HttpRequestMessage(HttpMethod.Head, $"{AttemptPath(id)}/audio"))
+        {
+            head.Headers.Add("Cookie", owner.AccessCookie);
+            using var response = await client.SendAsync(head);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            response.Content.Headers.ContentLength!.Value.ShouldBeGreaterThan(100_000);
+            response.Content.Headers.ContentType!.MediaType.ShouldBe("audio/mpeg");
+        }
+
+        await ReadAsync<ListeningAttemptStateDto>(client, ContentTestData.Send(HttpMethod.Post, $"{AttemptPath(id)}/start", owner, new { }));
+        using (var audioRequest = ContentTestData.Get($"{AttemptPath(id)}/audio", owner))
+        {
+            audioRequest.Headers.TryAddWithoutValidation("Range", "bytes=0-127");
+            using var audio = await client.SendAsync(audioRequest);
+            audio.StatusCode.ShouldBe(HttpStatusCode.PartialContent);
+            byte[] bytes = await audio.Content.ReadAsByteArrayAsync();
+            bytes.Length.ShouldBe(128);
+            // The tagged MP3 is a real encoded audio asset, not the synthetic bytes used by the other tests.
+            bytes[..3].ShouldBe("ID3"u8.ToArray());
+        }
+
+        var choice = preparation.State.Recording.Questions[0];
+        (await SaveAsync(client, owner, id, choice.AnswerSlotId, choice.Options.Single(option => option.Text == "10:00").Id, null))
+            .ShouldBe(HttpStatusCode.OK);
+        var completion = preparation.State.Recording.Questions[1];
+        (await SaveAsync(client, owner, id, completion.AnswerSlotId, null, "bag")).ShouldBe(HttpStatusCode.OK);
+
+        var history = await ReadAsync<PagedResult<ListeningAttemptHistoryItemDto>>(client, ContentTestData.Get($"{BasePath}/attempts", owner));
+        history.Items.Single().AnsweredCount.ShouldBe(2);
+        var result = await SubmitAsync(client, owner, id);
+        result.RawScore.ShouldBe(2);
+        result.QuestionTypeBreakdown.ShouldBe(new ListeningQuestionTypeBreakdownDto(new(1, 5), new(1, 5)));
+        var review = await ReadAsync<ListeningReviewDto>(client, ContentTestData.Get($"{AttemptPath(id)}/review", owner));
+        review.Transcript.Count.ShouldBe(10);
+        review.Questions[2].Explanation.ShouldContain("three pounds");
+        review.Questions.All(question => question.TranscriptSegmentIds.Count > 0).ShouldBeTrue();
+
+        // A submission stored before the additive migration keeps its result and can derive the breakdown from the old version.
+        await using var db = BandUpTestEnvironment.CreateContext(environment.MigratedConnectionString);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE listening.attempts SET single_choice_question_count = NULL, single_choice_correct_count = NULL
+            WHERE id = {id}
+            """);
+        var oldResult = await ReadAsync<ListeningResultDto>(client, ContentTestData.Get($"{AttemptPath(id)}/result", owner));
+        oldResult.ShouldBe(result);
+    }
+
+    [Fact]
     public async Task LST_08_Authenticated_Learner_Journey_Persists_Result_And_Review_Across_Archival()
     {
         var fixture = new ListeningFixture();
@@ -91,6 +154,9 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
         (await SaveAsync(client, owner, id, lastQuestion.AnswerSlotId, null, null)).ShouldBe(HttpStatusCode.OK);
         var state = await ReadAsync<ListeningAttemptStateDto>(client, ContentTestData.Get(AttemptPath(id), owner));
         state.Answers.Count.ShouldBe(9);
+        var inProgressHistory = await ReadAsync<PagedResult<ListeningAttemptHistoryItemDto>>(client,
+            ContentTestData.Get($"{BasePath}/attempts?recordingVersionId={recording.RecordingVersionId}", owner));
+        inProgressHistory.Items.Single().AnsweredCount.ShouldBe(9);
         state.Recording.RecordingVersionId.ShouldBe(recording.RecordingVersionId);
 
         (await StatusAsync(client, ContentTestData.Get(AttemptPath(id), other))).ShouldBe(HttpStatusCode.NotFound);
@@ -119,6 +185,7 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
         results[0].RawScore.ShouldBe(7);
         results[0].IncorrectCount.ShouldBe(2);
         results[0].UnansweredCount.ShouldBe(1);
+        results[0].QuestionTypeBreakdown.ShouldBe(new ListeningQuestionTypeBreakdownDto(new(4, 5), new(3, 5)));
         results.ShouldAllBe(result => result == results[0]);
         (await SaveAsync(client, owner, id, lastQuestion.AnswerSlotId, null, "3")).ShouldBe(HttpStatusCode.Conflict);
 
@@ -142,6 +209,7 @@ public sealed class ListeningLearnerTests(BandUpTestEnvironment environment)
             ContentTestData.Get($"{BasePath}/attempts?recordingVersionId={recording.RecordingVersionId}&page=1&pageSize=5", owner));
         history.Items.Single().AttemptId.ShouldBe(id);
         history.Items.Single().RawScore.ShouldBe(7);
+        history.Items.Single().AnsweredCount.ShouldBe(9);
         (await ReadAsync<PagedResult<ListeningAttemptHistoryItemDto>>(client,
             ContentTestData.Get($"{BasePath}/attempts", other))).Items.ShouldBeEmpty();
 

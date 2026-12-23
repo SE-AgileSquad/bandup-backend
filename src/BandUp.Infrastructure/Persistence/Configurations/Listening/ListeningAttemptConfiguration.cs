@@ -35,6 +35,13 @@ internal sealed class ListeningAttemptConfiguration : IEntityTypeConfiguration<L
             table.HasCheckConstraint("listening_attempts_duration_check", $"duration_ms BETWEEN 1 AND {ListeningAttempt.MaxAudioDurationMs}");
             table.HasCheckConstraint("listening_attempts_title_check", "length(btrim(title)) > 0");
             table.HasCheckConstraint("listening_attempts_count_check", "correct_count >= 0 AND incorrect_count >= 0 AND unanswered_count >= 0");
+            table.HasCheckConstraint("listening_attempts_type_counts_check", $"""
+                (single_choice_question_count IS NULL AND single_choice_correct_count IS NULL)
+                OR (status = 'Submitted' AND single_choice_question_count IS NOT NULL AND single_choice_correct_count IS NOT NULL
+                    AND single_choice_question_count BETWEEN 0 AND {ListeningAttempt.QuestionsPerPart}
+                    AND single_choice_correct_count BETWEEN 0 AND single_choice_question_count
+                    AND (correct_count - single_choice_correct_count) BETWEEN 0 AND ({ListeningAttempt.QuestionsPerPart} - single_choice_question_count))
+                """);
             table.HasCheckConstraint("listening_attempts_lifecycle_check", $"""
                 (status = 'Ready' AND started_at IS NULL AND deadline_at IS NULL
                     AND submitted_at IS NULL AND submission_reason IS NULL

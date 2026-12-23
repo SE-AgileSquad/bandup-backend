@@ -8,7 +8,8 @@ internal static class ListeningSubmission
     {
         var answers = attempt.Answers.ToDictionary(answer => answer.AnswerSlotId);
         ListeningAnswerGrade[] grades = recording.Questions.Select(question => new ListeningAnswerGrade(
-            question.AnswerSlotId, Grade(question, answers.GetValueOrDefault(question.AnswerSlotId)))).ToArray();
+            question.AnswerSlotId, Grade(question, answers.GetValueOrDefault(question.AnswerSlotId)),
+            question.Type == ListeningQuestionType.SingleChoice)).ToArray();
         attempt.FinalizeSubmission(grades, now);
     }
 

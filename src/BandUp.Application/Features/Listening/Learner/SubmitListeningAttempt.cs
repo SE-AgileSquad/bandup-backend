@@ -37,7 +37,7 @@ public sealed class SubmitListeningAttemptHandler(
         }
         if (attempt.Status == ListeningAttemptStatus.Submitted)
         {
-            return Result<ListeningResultDto>.Success(ListeningResultDto.From(attempt));
+            return Result<ListeningResultDto>.Success(await ListeningResultDto.FromStoredAsync(attempt, content, cancellationToken));
         }
         if (attempt.Status == ListeningAttemptStatus.Ready)
         {

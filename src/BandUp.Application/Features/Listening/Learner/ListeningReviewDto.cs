@@ -29,7 +29,7 @@ public sealed record ListeningReviewDto(
                 question.Explanation, question.Evidence, segmentIds);
         }).ToArray();
 
-        return new(ListeningResultDto.From(attempt), recording.RecordingId, recording.Version, recording.Title,
+        return new(ListeningResultDto.From(attempt, recording), recording.RecordingId, recording.Version, recording.Title,
             recording.Part, recording.Context, recording.Audio.DurationMs, transcript, questions);
     }
 }

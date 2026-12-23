@@ -13,6 +13,7 @@ using BandUp.Application.Features.Exams;
 using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
+using BandUp.Application.Features.Listening;
 using BandUp.Application.Features.Listening.Learner;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Search;
@@ -28,6 +29,7 @@ using BandUp.Infrastructure.Billing;
 using BandUp.Infrastructure.Email;
 using BandUp.Infrastructure.Configuration;
 using BandUp.Infrastructure.Hosting;
+using BandUp.Infrastructure.Listening;
 using BandUp.Infrastructure.Messaging;
 using BandUp.Infrastructure.Security;
 using BandUp.Infrastructure.Persistence;
@@ -48,6 +50,21 @@ namespace BandUp.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AddDevelopmentListeningContent(this IServiceCollection services)
+    {
+        // Register the paired fixture only while the real Admin adapters are absent.
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(IListeningContentReader) ||
+            descriptor.ServiceType == typeof(IListeningAudioReader)))
+        {
+            return services;
+        }
+
+        services.AddSingleton<DevelopmentListeningContent>();
+        services.AddSingleton<IListeningContentReader>(provider => provider.GetRequiredService<DevelopmentListeningContent>());
+        services.AddSingleton<IListeningAudioReader>(provider => provider.GetRequiredService<DevelopmentListeningContent>());
+        return services;
+    }
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,

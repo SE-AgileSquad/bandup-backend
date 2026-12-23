@@ -1306,6 +1306,14 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("recording_version_id");
 
+                    b.Property<int?>("SingleChoiceCorrectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("single_choice_correct_count");
+
+                    b.Property<int?>("SingleChoiceQuestionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("single_choice_question_count");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("started_at");
@@ -1370,6 +1378,8 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("listening_attempts_submission_reason_check", "submission_reason IN ('Manual', 'Deadline')");
 
                             t.HasCheckConstraint("listening_attempts_title_check", "length(btrim(title)) > 0");
+
+                            t.HasCheckConstraint("listening_attempts_type_counts_check", "(single_choice_question_count IS NULL AND single_choice_correct_count IS NULL)\nOR (status = 'Submitted' AND single_choice_question_count IS NOT NULL AND single_choice_correct_count IS NOT NULL\n    AND single_choice_question_count BETWEEN 0 AND 10\n    AND single_choice_correct_count BETWEEN 0 AND single_choice_question_count\n    AND (correct_count - single_choice_correct_count) BETWEEN 0 AND (10 - single_choice_question_count))");
                         });
                 });
 

@@ -48,6 +48,7 @@ public sealed class ListeningSubmissionTests
         result.CorrectCount.ShouldBe(7);
         result.IncorrectCount.ShouldBe(2);
         result.UnansweredCount.ShouldBe(1);
+        result.QuestionTypeBreakdown.ShouldBe(new ListeningQuestionTypeBreakdownDto(new(4, 5), new(3, 5)));
         result.SubmissionReason.ShouldBe(ListeningSubmissionReason.Manual);
         result.SubmittedAt.ShouldBe(_clock.GetUtcNow());
         attempt.Answers.Count.ShouldBe(10);
@@ -102,6 +103,7 @@ public sealed class ListeningSubmissionTests
         var result = (await Submit().HandleAsync(new(attempt.Id), CancellationToken.None)).Value;
         result.RawScore.ShouldBe(0);
         result.UnansweredCount.ShouldBe(10);
+        result.QuestionTypeBreakdown.ShouldBe(new ListeningQuestionTypeBreakdownDto(new(0, 5), new(0, 5)));
         result.SubmissionReason.ShouldBe(ListeningSubmissionReason.Deadline);
         attempt.Answers.ShouldAllBe(answer => answer.Outcome == ListeningAnswerOutcome.Unanswered);
     }
@@ -185,7 +187,8 @@ public sealed class ListeningSubmissionTests
         var attempt = Prepare(start: true);
         var question = _recording.Questions[0];
         attempt.SaveAnswer(question.AnswerSlotId, question.CorrectOptionId, null, _clock.GetUtcNow());
-        var blankGrades = _recording.Questions.Select(item => new ListeningAnswerGrade(item.AnswerSlotId, ListeningAnswerOutcome.Unanswered)).ToArray();
+        var blankGrades = _recording.Questions.Select(item => new ListeningAnswerGrade(item.AnswerSlotId,
+            ListeningAnswerOutcome.Unanswered, item.Type == ListeningQuestionType.SingleChoice)).ToArray();
         Should.Throw<DomainException>(() => attempt.FinalizeSubmission(blankGrades[..9], _clock.GetUtcNow()));
         Should.Throw<DomainException>(() => attempt.FinalizeSubmission(blankGrades, _clock.GetUtcNow()));
         attempt.Status.ShouldBe(ListeningAttemptStatus.InProgress);

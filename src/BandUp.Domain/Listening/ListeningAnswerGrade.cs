@@ -13,4 +13,4 @@ public enum ListeningSubmissionReason
     Deadline,
 }
 
-public readonly record struct ListeningAnswerGrade(Guid AnswerSlotId, ListeningAnswerOutcome Outcome);
+public readonly record struct ListeningAnswerGrade(Guid AnswerSlotId, ListeningAnswerOutcome Outcome, bool IsSingleChoice);

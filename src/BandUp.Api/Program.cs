@@ -66,6 +66,11 @@ builder.Services
     .AddApiConfiguration(builder.Configuration)
     .AddEndpointGroups();
 
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Listening:DemoContentEnabled"))
+{
+    builder.Services.AddDevelopmentListeningContent();
+}
+
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;

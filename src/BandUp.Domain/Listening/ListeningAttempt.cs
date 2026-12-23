@@ -29,6 +29,8 @@ public sealed class ListeningAttempt : Entity
     public int CorrectCount { get; private set; }
     public int IncorrectCount { get; private set; }
     public int UnansweredCount { get; private set; }
+    public int? SingleChoiceQuestionCount { get; private set; }
+    public int? SingleChoiceCorrectCount { get; private set; }
     public ListeningAttemptStatus Status { get; private set; } = ListeningAttemptStatus.Ready;
     public IReadOnlyList<ListeningAttemptAnswer> Answers => _answers.AsReadOnly();
 
@@ -174,6 +176,8 @@ public sealed class ListeningAttempt : Entity
         CorrectCount = grades.Count(grade => grade.Outcome == ListeningAnswerOutcome.Correct);
         IncorrectCount = grades.Count(grade => grade.Outcome == ListeningAnswerOutcome.Incorrect);
         UnansweredCount = grades.Count(grade => grade.Outcome == ListeningAnswerOutcome.Unanswered);
+        SingleChoiceQuestionCount = grades.Count(grade => grade.IsSingleChoice);
+        SingleChoiceCorrectCount = grades.Count(grade => grade.IsSingleChoice && grade.Outcome == ListeningAnswerOutcome.Correct);
         SubmissionReason = IsExpired(now) ? ListeningSubmissionReason.Deadline : ListeningSubmissionReason.Manual;
         SubmittedAt = AtDatabasePrecision(now);
         Status = ListeningAttemptStatus.Submitted;

@@ -76,4 +76,9 @@ internal static class ListeningAttemptContent
         IsUsable(recording, attempt.RecordingVersionId) && recording.RecordingId == attempt.RecordingId &&
         recording.Audio.AudioAssetId == attempt.AudioAssetId && recording.Audio.DurationMs == attempt.DurationMs &&
         recording.Part == attempt.Part && string.Equals(recording.Title, attempt.Title, StringComparison.Ordinal);
+
+    internal static bool MatchesSubmitted(ListeningRecordingDefinition recording, ListeningAttempt attempt) =>
+        Matches(recording, attempt) && attempt.Status == ListeningAttemptStatus.Submitted &&
+        attempt.Answers.Count == ListeningAttempt.QuestionsPerPart && attempt.Answers.All(answer => answer.Outcome is not null) &&
+        attempt.Answers.Select(answer => answer.AnswerSlotId).ToHashSet().SetEquals(recording.Questions.Select(question => question.AnswerSlotId));
 }

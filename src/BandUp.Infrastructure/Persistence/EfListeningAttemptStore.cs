@@ -61,7 +61,8 @@ public sealed class EfListeningAttemptStore(BandUpDbContext context) : IListenin
                 attempt.PreparedAt, attempt.StartedAt, attempt.DeadlineAt, attempt.SubmittedAt,
                 attempt.Status == ListeningAttemptStatus.InProgress && attempt.DeadlineAt <= now,
                 attempt.Status == ListeningAttemptStatus.Submitted ? (int?)attempt.CorrectCount : null,
-                ListeningAttempt.QuestionsPerPart, attempt.SubmissionReason))
+                ListeningAttempt.QuestionsPerPart, attempt.SubmissionReason,
+                attempt.Answers.Count(answer => answer.SelectedOptionId != null || answer.Text != null)))
             .ToListAsync(cancellationToken);
         return PagedResult<ListeningAttemptHistoryItemDto>.Create(items, page, total);
     }

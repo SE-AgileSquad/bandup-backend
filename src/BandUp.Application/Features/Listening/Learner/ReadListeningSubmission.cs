@@ -14,7 +14,7 @@ public sealed class ReadListeningSubmissionHandler(
     public async Task<Result<ListeningResultDto>> HandleAsync(GetListeningResultQuery query, CancellationToken cancellationToken)
     {
         var result = await ReadSubmittedAsync(query.AttemptId, cancellationToken);
-        return result.IsSuccess ? Result<ListeningResultDto>.Success(ListeningResultDto.From(result.Value))
+        return result.IsSuccess ? Result<ListeningResultDto>.Success(await ListeningResultDto.FromStoredAsync(result.Value, content, cancellationToken))
             : Result<ListeningResultDto>.Failure(result.Error!);
     }
 
@@ -28,9 +28,7 @@ public sealed class ReadListeningSubmissionHandler(
 
         var attempt = result.Value;
         var recording = content is null ? null : await content.GetVersionAsync(attempt.RecordingVersionId, cancellationToken);
-        if (recording is null || !ListeningAttemptContent.Matches(recording, attempt) ||
-            attempt.Answers.Count != ListeningAttempt.QuestionsPerPart || attempt.Answers.Any(answer => answer.Outcome is null) ||
-            !attempt.Answers.Select(answer => answer.AnswerSlotId).ToHashSet().SetEquals(recording.Questions.Select(question => question.AnswerSlotId)))
+        if (recording is null || !ListeningAttemptContent.MatchesSubmitted(recording, attempt))
         {
             return Result<ListeningReviewDto>.Failure(ListeningErrors.ContentUnavailable());
         }

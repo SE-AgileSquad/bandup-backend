@@ -66,7 +66,8 @@ public sealed class ListeningAudioAndHistoryTests
         expired.Error!.Code.ShouldBe("LISTENING_ATTEMPT_EXPIRED");
 
         attempt.FinalizeSubmission(_recording.Questions.Select(question =>
-            new ListeningAnswerGrade(question.AnswerSlotId, ListeningAnswerOutcome.Unanswered)).ToArray(), _clock.GetUtcNow());
+            new ListeningAnswerGrade(question.AnswerSlotId, ListeningAnswerOutcome.Unanswered,
+                question.Type == ListeningQuestionType.SingleChoice)).ToArray(), _clock.GetUtcNow());
         var review = (await Handler().HandleAsync(new(attempt.Id, MetadataOnly: false), CancellationToken.None)).Value;
         await using (var stream = (await review.OpenReadAsync(100, 3, CancellationToken.None)).Value)
         {
@@ -128,7 +129,7 @@ public sealed class ListeningAudioAndHistoryTests
         DateTimeOffset now = _clock.GetUtcNow();
         var summary = new ListeningAttemptHistoryItemDto(attempt.Id, attempt.RecordingId,
             attempt.RecordingVersionId, attempt.Title, attempt.Part, attempt.DurationMs, attempt.Status,
-            attempt.PreparedAt, null, null, null, false, null, 10, null);
+            attempt.PreparedAt, null, null, null, false, null, 10, null, 0);
         var expected = PagedResult<ListeningAttemptHistoryItemDto>.Create([summary], request, 101);
         _store.ListOwnedAsync(_ownerId, request, attempt.RecordingVersionId, now, CancellationToken.None).Returns(expected);
 
