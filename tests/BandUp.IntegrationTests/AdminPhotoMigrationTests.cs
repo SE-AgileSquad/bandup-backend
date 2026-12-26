@@ -28,17 +28,23 @@ public sealed class AdminPhotoMigrationTests(BandUpTestEnvironment environment)
             await using BandUpDbContext db = BandUpTestEnvironment.CreateContext(connection);
             IMigrator migrator = db.GetService<IMigrator>();
             string[] all = db.Database.GetMigrations().ToArray();
-            string[] branchMigrations = all.Where(name => IsPhotoBranchMigration(name)
+            string[] branchMigrations = all.Where(IsPhotoBranchMigration).ToArray();
+            branchMigrations.Length.ShouldBe(3);
+
+            string[] pendingMigrations = all.Where(name =>
+                IsPhotoBranchMigration(name)
+                || name.EndsWith("_AddUserProfilePhoto", StringComparison.Ordinal)
                 || name.EndsWith("_AddListeningAdminContent", StringComparison.Ordinal)
-                || name.EndsWith("_AddListeningContentReferences", StringComparison.Ordinal)).ToArray();
-            branchMigrations.Length.ShouldBe(5);
+                || name.EndsWith("_AddListeningContentReferences", StringComparison.Ordinal))
+                .ToArray();
+
+            pendingMigrations.Length.ShouldBe(6);
+
             await db.Database.OpenConnectionAsync();
-            // Recreate development: apply every other migration, even newer ones, without
-            // recording the older photo IDs or dependent Listening content migration. Each generated script contains only
-            // one migration and its actual history entry; no migration is falsely marked applied.
+ 
             for (int index = 0; index < all.Length; index++)
             {
-                if (branchMigrations.Contains(all[index]))
+                if (pendingMigrations.Contains(all[index]))
                 {
                     continue;
                 }
@@ -49,7 +55,7 @@ public sealed class AdminPhotoMigrationTests(BandUpTestEnvironment environment)
                 command.CommandText = script;
                 await command.ExecuteNonQueryAsync();
             }
-            (await db.Database.GetPendingMigrationsAsync()).ShouldBe(branchMigrations);
+            (await db.Database.GetPendingMigrationsAsync()).ShouldBe(pendingMigrations);
             Guid userId = Guid.NewGuid(), passageId = Guid.NewGuid(), promptId = Guid.NewGuid(), lessonId = Guid.NewGuid();
             DateTimeOffset now = DateTimeOffset.UtcNow;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -75,6 +81,7 @@ public sealed class AdminPhotoMigrationTests(BandUpTestEnvironment environment)
             passage.PhotoId.ShouldBeNull();
             prompt.PhotoId.ShouldBeNull();
             lesson.PhotoId.ShouldBeNull();
+            (await db.Users.Where(user => user.Id == userId).Select(user => user.PhotoId).SingleAsync()).ShouldBeNull();
             MediaImage image = MediaImage.Reserve("png", "image/png", 100, userId, now);
             db.MediaImages.Add(image);
             passage.SetPhoto(image.Id);

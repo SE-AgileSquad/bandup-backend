@@ -39,8 +39,11 @@ public sealed class AdminVocabularyMigrationTests(BandUpTestEnvironment environm
             var review = ReviewItem.ScheduleVocabulary(card, new DateOnly(2026, 12, 1));
             review.RecordReview(true, now);
             var completion = ReviewEvent.Create(review, true, "UTC", "existing-key");
-            db.Users.Add(user);
-            await db.SaveChangesAsync();
+            // Insert historical columns only; the current User model includes later migrations.
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO identity.users (id, email, display_name, password_hash, role, is_active, created_at)
+                VALUES ({user.Id}, {user.Email}, {user.DisplayName}, {user.PasswordHash}, 'User', true, {user.CreatedAt})
+                """);
             // Seed only historical columns: the current EF model also knows newer additions.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO vocabulary.vocab_cards (id, user_id, word, context_sentence, meaning, paraphrase, created_at)

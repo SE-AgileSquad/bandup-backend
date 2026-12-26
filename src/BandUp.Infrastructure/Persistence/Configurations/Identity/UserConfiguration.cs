@@ -14,6 +14,8 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.ToTable("users", Schema);
 
         builder.HasKey(user => user.Id);
+        builder.HasOne<BandUp.Domain.Media.MediaImage>().WithMany().HasForeignKey(user => user.PhotoId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // citext gives case-insensitive comparison and a case-insensitive unique index, so
         // "A@x.com" and "a@x.com" cannot both register (AUTH-02).

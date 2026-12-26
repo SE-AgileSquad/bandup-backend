@@ -33,8 +33,14 @@ public sealed class VocabularyMigrationTests(BandUpTestEnvironment environment)
         DateTimeOffset now = new(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
         User owner = User.Create($"{Guid.NewGuid():N}@example.test", "Owner", "test-hash", now.AddDays(-20));
         User other = User.Create($"{Guid.NewGuid():N}@example.test", "Other", "test-hash", now.AddDays(-20));
-        db.Users.AddRange(owner, other);
-        await db.SaveChangesAsync();
+        // Insert historical columns only; the current User model includes later migrations.
+        foreach (User user in new[] { owner, other })
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO identity.users (id, email, display_name, password_hash, role, is_active, created_at)
+                VALUES ({user.Id}, {user.Email}, {user.DisplayName}, {user.PasswordHash}, 'User', true, {user.CreatedAt})
+                """);
+        }
         VocabCard original = VocabCard.Create(owner.Id, "Laid off", "Original context", now.AddDays(-10));
         VocabCard duplicate = VocabCard.Create(owner.Id, "LAID OFF", "Duplicate context", now.AddDays(-8));
         VocabCard foreign = VocabCard.Create(other.Id, "laid off", "Other context", now.AddDays(-10));

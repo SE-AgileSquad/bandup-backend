@@ -17,6 +17,15 @@ public sealed class User : Entity
         CreatedAt = createdAt;
     }
 
+    public Guid? PhotoId { get; private set; }
+
+    public void SetPhoto(Guid? photoId)
+    {
+        if (!IsActive) { throw new DomainException("The account is inactive."); }
+        if (photoId == Guid.Empty) { throw new DomainException("A photo ID cannot be empty."); }
+        PhotoId = photoId;
+    }
+
     public string Email { get; private set; } = null!;
 
     public string DisplayName { get; private set; } = null!;
