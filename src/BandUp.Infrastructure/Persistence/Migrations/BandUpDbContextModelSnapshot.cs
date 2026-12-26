@@ -1271,6 +1271,445 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AudioAssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audio_asset_id");
+
+                    b.Property<int>("CorrectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_count");
+
+                    b.Property<DateTimeOffset?>("DeadlineAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("deadline_at");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<int>("IncorrectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("incorrect_count");
+
+                    b.Property<int>("Part")
+                        .HasColumnType("integer")
+                        .HasColumnName("part");
+
+                    b.Property<DateTimeOffset>("PreparedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("prepared_at");
+
+                    b.Property<Guid>("RecordingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_id");
+
+                    b.Property<Guid>("RecordingVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_version_id");
+
+                    b.Property<int?>("SingleChoiceCorrectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("single_choice_correct_count");
+
+                    b.Property<int?>("SingleChoiceQuestionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("single_choice_question_count");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("SubmissionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("submission_reason");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<int>("UnansweredCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("unanswered_count");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_listening_attempts");
+
+                    b.HasAlternateKey("Id", "RecordingVersionId")
+                        .HasName("ak_listening_attempts_id_recording_version_id");
+
+                    b.HasIndex("AudioAssetId")
+                        .HasDatabaseName("ix_attempts_audio_asset_id");
+
+                    b.HasIndex("RecordingVersionId", "RecordingId")
+                        .HasDatabaseName("ix_attempts_recording_version_id_recording_id");
+
+                    b.HasIndex("UserId", "RecordingVersionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_listening_attempts_user_version_open")
+                        .HasFilter("status IN ('Ready', 'InProgress')");
+
+                    b.HasIndex("UserId", "PreparedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_listening_attempts_user_prepared");
+
+                    b.HasIndex("UserId", "RecordingVersionId", "PreparedAt", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("ix_listening_attempts_user_version_prepared");
+
+                    b.ToTable("attempts", "listening", t =>
+                        {
+                            t.HasCheckConstraint("listening_attempts_count_check", "correct_count >= 0 AND incorrect_count >= 0 AND unanswered_count >= 0");
+
+                            t.HasCheckConstraint("listening_attempts_duration_check", "duration_ms BETWEEN 1 AND 900000");
+
+                            t.HasCheckConstraint("listening_attempts_lifecycle_check", "(status = 'Ready' AND started_at IS NULL AND deadline_at IS NULL\r\n    AND submitted_at IS NULL AND submission_reason IS NULL\r\n    AND correct_count = 0 AND incorrect_count = 0 AND unanswered_count = 0)\r\nOR (status IN ('InProgress', 'Submitted') AND started_at IS NOT NULL AND deadline_at IS NOT NULL\r\n    AND started_at >= prepared_at AND deadline_at >= started_at + duration_ms * interval '1 millisecond'\r\n    AND ((status = 'InProgress' AND submitted_at IS NULL AND submission_reason IS NULL\r\n            AND correct_count = 0 AND incorrect_count = 0 AND unanswered_count = 0)\r\n        OR (status = 'Submitted' AND submitted_at IS NOT NULL AND submission_reason IS NOT NULL\r\n            AND submitted_at >= started_at AND correct_count + incorrect_count + unanswered_count = 10\r\n            AND ((submission_reason = 'Manual' AND submitted_at < deadline_at)\r\n                OR (submission_reason = 'Deadline' AND submitted_at >= deadline_at)))))");
+
+                            t.HasCheckConstraint("listening_attempts_part_check", "part BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("listening_attempts_status_check", "status IN ('Ready', 'InProgress', 'Submitted')");
+
+                            t.HasCheckConstraint("listening_attempts_submission_reason_check", "submission_reason IN ('Manual', 'Deadline')");
+
+                            t.HasCheckConstraint("listening_attempts_title_check", "length(btrim(title)) > 0");
+
+                            t.HasCheckConstraint("listening_attempts_type_counts_check", "(single_choice_question_count IS NULL AND single_choice_correct_count IS NULL)\r\nOR (status = 'Submitted' AND single_choice_question_count IS NOT NULL AND single_choice_correct_count IS NOT NULL\r\n    AND single_choice_question_count BETWEEN 0 AND 10\r\n    AND single_choice_correct_count BETWEEN 0 AND single_choice_question_count\r\n    AND (correct_count - single_choice_correct_count) BETWEEN 0 AND (10 - single_choice_question_count))");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningAttemptAnswer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AnswerSlotId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("answer_slot_id");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("text")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid>("RecordingVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_version_id");
+
+                    b.Property<Guid?>("SelectedOptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("selected_option_id");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_listening_attempt_answers");
+
+                    b.HasIndex("AttemptId", "AnswerSlotId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_listening_attempt_answers_attempt_slot");
+
+                    b.HasIndex("AttemptId", "RecordingVersionId")
+                        .HasDatabaseName("ix_listening_attempt_answers_attempt_version");
+
+                    b.HasIndex("RecordingVersionId", "AnswerSlotId")
+                        .HasDatabaseName("ix_attempt_answers_recording_version_id_answer_slot_id");
+
+                    b.ToTable("attempt_answers", "listening", t =>
+                        {
+                            t.HasCheckConstraint("listening_attempt_answers_option_check", "selected_option_id IS NULL OR selected_option_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("listening_attempt_answers_outcome_check", "outcome IN ('Correct', 'Incorrect', 'Unanswered')");
+
+                            t.HasCheckConstraint("listening_attempt_answers_shape_check", "(((selected_option_id IS NOT NULL AND text IS NULL)\r\n    OR (selected_option_id IS NULL AND text IS NOT NULL AND length(btrim(text)) > 0))\r\n    AND (outcome IS NULL OR outcome IN ('Correct', 'Incorrect')))\r\nOR (selected_option_id IS NULL AND text IS NULL AND outcome IS NOT NULL AND outcome = 'Unanswered')");
+
+                            t.HasCheckConstraint("listening_attempt_answers_slot_check", "answer_slot_id <> '00000000-0000-0000-0000-000000000000'::uuid");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningAudioAsset", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("format");
+
+                    b.Property<Guid>("OwnerVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_version_id");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storage_key");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploaded_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_audio_assets");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_audio_assets_storage_key");
+
+                    b.HasIndex("UploadedBy")
+                        .HasDatabaseName("ix_audio_assets_uploaded_by");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_audio_assets_status_created_at");
+
+                    b.ToTable("audio_assets", "listening", t =>
+                        {
+                            t.HasCheckConstraint("listening_audio_ready_check", "status <> 'Ready' OR (duration_ms BETWEEN 1 AND 900000 AND size_bytes BETWEEN 1 AND 30000000 AND format IN ('mp3', 'm4a'))");
+
+                            t.HasCheckConstraint("listening_audio_status_check", "status IN ('Processing', 'Ready', 'Failed')");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningContentQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DefinitionJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("definition_json");
+
+                    b.Property<bool>("IsVerified")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_verified");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<Guid>("RecordingVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_version_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_questions");
+
+                    b.HasAlternateKey("RecordingVersionId", "Id")
+                        .HasName("ak_questions_recording_version_id_id");
+
+                    b.HasIndex("RecordingVersionId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_questions_recording_version_id_number");
+
+                    b.ToTable("questions", "listening", t =>
+                        {
+                            t.HasCheckConstraint("listening_question_number_check", "number BETWEEN 1 AND 10");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningContentSegment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("EndMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("end_ms");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer")
+                        .HasColumnName("order");
+
+                    b.Property<Guid>("RecordingVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_version_id");
+
+                    b.Property<int>("StartMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("start_ms");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_transcript_segments");
+
+                    b.HasIndex("RecordingVersionId", "Order")
+                        .HasDatabaseName("ix_transcript_segments_recording_version_id_order");
+
+                    b.ToTable("transcript_segments", "listening", t =>
+                        {
+                            t.HasCheckConstraint("listening_segment_range_check", "\"order\" > 0 AND start_ms >= 0 AND end_ms > start_ms AND end_ms <= 900000 AND length(btrim(text)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningRecording", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AudioAssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("audio_asset_id");
+
+                    b.Property<string>("Context")
+                        .HasColumnType("text")
+                        .HasColumnName("context");
+
+                    b.Property<Guid?>("CoverImageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cover_image_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("FinalReviewConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("final_review_confirmed");
+
+                    b.Property<int>("Part")
+                        .HasColumnType("integer")
+                        .HasColumnName("part");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid>("RecordingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recording_id");
+
+                    b.Property<string>("SourceNote")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("source_note");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UsageBasis")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("usage_basis");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recordings");
+
+                    b.HasAlternateKey("Id", "RecordingId")
+                        .HasName("ak_listening_recording_version_identity");
+
+                    b.HasIndex("AudioAssetId")
+                        .HasDatabaseName("ix_recordings_audio_asset_id");
+
+                    b.HasIndex("CoverImageId")
+                        .HasDatabaseName("ix_recordings_cover_image_id");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_recordings_created_by");
+
+                    b.HasIndex("RecordingId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_listening_recordings_published")
+                        .HasFilter("status = 'Published'");
+
+                    b.HasIndex("RecordingId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_recordings_recording_id_version");
+
+                    b.HasIndex("Status", "UpdatedAt")
+                        .HasDatabaseName("ix_recordings_status_updated_at");
+
+                    b.ToTable("recordings", "listening", t =>
+                        {
+                            t.HasCheckConstraint("listening_recordings_part_check", "part BETWEEN 1 AND 4 AND version > 0");
+
+                            t.HasCheckConstraint("listening_recordings_publication_check", "status = 'Draft' OR (published_at IS NOT NULL AND audio_asset_id IS NOT NULL AND final_review_confirmed)");
+
+                            t.HasCheckConstraint("listening_recordings_status_check", "status IN ('Draft', 'Published', 'Archived')");
+                        });
+                });
+
             modelBuilder.Entity("BandUp.Domain.Media.MediaImage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2535,6 +2974,102 @@ namespace BandUp.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_study_activity_heartbeats_users_user_id");
                 });
 
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningAttempt", b =>
+                {
+                    b.HasOne("BandUp.Domain.Listening.ListeningAudioAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AudioAssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attempts_audio_assets_audio_asset_id");
+
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_listening_attempts_users_user_id");
+
+                    b.HasOne("BandUp.Domain.Listening.ListeningRecording", null)
+                        .WithMany()
+                        .HasForeignKey("RecordingVersionId", "RecordingId")
+                        .HasPrincipalKey("Id", "RecordingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attempts_recordings_recording_version_id_recording_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningAttemptAnswer", b =>
+                {
+                    b.HasOne("BandUp.Domain.Listening.ListeningAttempt", null)
+                        .WithMany("Answers")
+                        .HasForeignKey("AttemptId", "RecordingVersionId")
+                        .HasPrincipalKey("Id", "RecordingVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_listening_attempt_answers_attempt_version");
+
+                    b.HasOne("BandUp.Domain.Listening.ListeningContentQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("RecordingVersionId", "AnswerSlotId")
+                        .HasPrincipalKey("RecordingVersionId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_attempt_answers_questions_recording_version_id_answer_slot_~");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningAudioAsset", b =>
+                {
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_audio_assets_users_uploaded_by");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningContentQuestion", b =>
+                {
+                    b.HasOne("BandUp.Domain.Listening.ListeningRecording", null)
+                        .WithMany("Questions")
+                        .HasForeignKey("RecordingVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_questions_recordings_recording_version_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningContentSegment", b =>
+                {
+                    b.HasOne("BandUp.Domain.Listening.ListeningRecording", null)
+                        .WithMany("Transcript")
+                        .HasForeignKey("RecordingVersionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_transcript_segments_recordings_recording_version_id");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningRecording", b =>
+                {
+                    b.HasOne("BandUp.Domain.Listening.ListeningAudioAsset", null)
+                        .WithMany()
+                        .HasForeignKey("AudioAssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_recordings_audio_assets_audio_asset_id");
+
+                    b.HasOne("BandUp.Domain.Media.MediaImage", null)
+                        .WithMany()
+                        .HasForeignKey("CoverImageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_recordings_images_cover_image_id");
+
+                    b.HasOne("BandUp.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recordings_users_created_by");
+                });
+
             modelBuilder.Entity("BandUp.Domain.Media.MediaImage", b =>
                 {
                     b.HasOne("BandUp.Domain.Identity.User", null)
@@ -2755,6 +3290,18 @@ namespace BandUp.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("BandUp.Domain.Learning.Lesson", b =>
                 {
                     b.Navigation("Examples");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningAttempt", b =>
+                {
+                    b.Navigation("Answers");
+                });
+
+            modelBuilder.Entity("BandUp.Domain.Listening.ListeningRecording", b =>
+                {
+                    b.Navigation("Questions");
+
+                    b.Navigation("Transcript");
                 });
 
             modelBuilder.Entity("BandUp.Domain.Vocabulary.ParaphraseTrainerSession", b =>

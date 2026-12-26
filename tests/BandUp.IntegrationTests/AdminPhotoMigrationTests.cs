@@ -30,15 +30,18 @@ public sealed class AdminPhotoMigrationTests(BandUpTestEnvironment environment)
             string[] all = db.Database.GetMigrations().ToArray();
             string[] branchMigrations = all.Where(IsPhotoBranchMigration).ToArray();
             branchMigrations.Length.ShouldBe(3);
-            // The newer profile-photo migration depends on media.images from this branch.
-            // It must remain pending as well when recreating the pre-photo database.
-            string[] pendingMigrations = all.Where(name => IsPhotoBranchMigration(name)
-                || name.EndsWith("_AddUserProfilePhoto", StringComparison.Ordinal)).ToArray();
-            pendingMigrations.Length.ShouldBe(4);
+
+            string[] pendingMigrations = all.Where(name =>
+                IsPhotoBranchMigration(name)
+                || name.EndsWith("_AddUserProfilePhoto", StringComparison.Ordinal)
+                || name.EndsWith("_AddListeningAdminContent", StringComparison.Ordinal)
+                || name.EndsWith("_AddListeningContentReferences", StringComparison.Ordinal))
+                .ToArray();
+
+            pendingMigrations.Length.ShouldBe(6);
+
             await db.Database.OpenConnectionAsync();
-            // Recreate development without the photo migrations or their later dependent migration.
-            // Each generated script contains only
-            // one migration and its actual history entry; no migration is falsely marked applied.
+ 
             for (int index = 0; index < all.Length; index++)
             {
                 if (pendingMigrations.Contains(all[index]))

@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using BandUp.Domain.Exams;
 using BandUp.Domain.Writing;
 using BandUp.Domain.Media;
+using BandUp.Domain.Listening;
 using Pgvector.EntityFrameworkCore;
 
 namespace BandUp.Infrastructure.Persistence;
@@ -68,6 +69,15 @@ public sealed class BandUpDbContext(DbContextOptions<BandUpDbContext> options, T
     public DbSet<Attempt> Attempts => Set<Attempt>();
 
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
+
+    public DbSet<ListeningRecording> ListeningRecordings => Set<ListeningRecording>();
+    public DbSet<ListeningAudioAsset> ListeningAudioAssets => Set<ListeningAudioAsset>();
+    public DbSet<ListeningContentQuestion> ListeningContentQuestions => Set<ListeningContentQuestion>();
+    public DbSet<ListeningContentSegment> ListeningTranscriptSegments => Set<ListeningContentSegment>();
+
+    public DbSet<ListeningAttempt> ListeningAttempts => Set<ListeningAttempt>();
+
+    public DbSet<ListeningAttemptAnswer> ListeningAttemptAnswers => Set<ListeningAttemptAnswer>();
 
     public DbSet<MistakeRetry> MistakeRetries => Set<MistakeRetry>();
 

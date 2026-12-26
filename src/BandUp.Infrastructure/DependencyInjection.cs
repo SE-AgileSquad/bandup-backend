@@ -1,3 +1,4 @@
+using BandUp.Application.Features.Listening.Admin;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.Admin;
@@ -13,6 +14,8 @@ using BandUp.Application.Features.Exams;
 using BandUp.Application.Features.Exams.Mistakes;
 using BandUp.Application.Features.Identity;
 using BandUp.Application.Features.Learning;
+using BandUp.Application.Features.Listening;
+using BandUp.Application.Features.Listening.Learner;
 using BandUp.Application.Features.Reading;
 using BandUp.Application.Features.Search;
 using BandUp.Application.Features.Writing.Admin;
@@ -27,6 +30,7 @@ using BandUp.Infrastructure.Billing;
 using BandUp.Infrastructure.Email;
 using BandUp.Infrastructure.Configuration;
 using BandUp.Infrastructure.Hosting;
+using BandUp.Infrastructure.Listening;
 using BandUp.Infrastructure.Messaging;
 using BandUp.Infrastructure.Security;
 using BandUp.Infrastructure.Persistence;
@@ -47,6 +51,21 @@ namespace BandUp.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AddDevelopmentListeningContent(this IServiceCollection services)
+    {
+        // Register the paired fixture only while the real Admin adapters are absent.
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(IListeningContentReader) ||
+            descriptor.ServiceType == typeof(IListeningAudioReader)))
+        {
+            return services;
+        }
+
+        services.AddSingleton<DevelopmentListeningContent>();
+        services.AddSingleton<IListeningContentReader>(provider => provider.GetRequiredService<DevelopmentListeningContent>());
+        services.AddSingleton<IListeningAudioReader>(provider => provider.GetRequiredService<DevelopmentListeningContent>());
+        return services;
+    }
+
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -62,6 +81,10 @@ public static class DependencyInjection
 
         services.AddLocalRetrievalInference();
         services.AddPersistence();
+        services.AddOptions<ListeningAttemptTimingOptions>().BindConfiguration(ListeningAttemptTimingOptions.SectionName)
+            .Validate(options => options.FinalAnswerSeconds >= 0, "Listening final-answer time cannot be negative.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<ListeningAttemptTimingOptions>>().Value);
         services.AddCaching(configuration);
         services.AddMessaging(configuration, initializeBrokerOnStartup);
         services.AddSecurity(configuration);
@@ -284,6 +307,17 @@ public static class DependencyInjection
         services.AddScoped<ICreditLedgerRepository, EfCreditLedgerRepository>();
 
         services.AddScoped<IAttemptRepository, EfAttemptRepository>();
+        services.AddScoped<IListeningAttemptStore, EfListeningAttemptStore>();
+        services.AddScoped<EfListeningContentStore>();
+        services.AddScoped<IAdminListeningStore>(p => p.GetRequiredService<EfListeningContentStore>());
+        services.AddScoped<IListeningContentReader>(p => p.GetRequiredService<EfListeningContentStore>());
+        services.AddScoped<IListeningAudioReader>(p => p.GetRequiredService<EfListeningContentStore>());
+        services.AddSingleton<IListeningAudioStorage, CloudinaryListeningAudioStorage>();
+        services.AddSingleton<ListeningAudioMaintenance>();
+        services.AddHostedService<ListeningAudioMaintenanceWorker>();
+        services.AddHttpClient("ListeningAudio", c => c.Timeout = TimeSpan.FromMinutes(2))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+            .RemoveAllLoggers();
         services.AddScoped<IAnswerKeyQueries, AnswerKeyQueries>();
         services.AddScoped<IAttemptQueries, AttemptQueries>();
         services.AddScoped<IMistakeStore, EfMistakeStore>();

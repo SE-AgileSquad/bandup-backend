@@ -341,3 +341,5 @@ production Docker Compose stack, Nginx config and server setup script live under
 - **Every async method takes a `CancellationToken`.**
 - **Business messages carry ids, never user content.**
 - No secrets in the repository. Configuration comes from environment variables or user secrets.
+
+Listening V1: [shared backend contract](docs/listening-v1-backend-contract.md) and [admin API / integration guide](docs/listening-admin-api.md).
