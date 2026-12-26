@@ -1,0 +1,79 @@
+[
+  {
+    "id": "D01",
+    "group": "development",
+    "expected": "answer",
+    "question": "What did the two recall-study groups do in the fifteen-minute interval after learning the word pairs?",
+    "claims": ["One group sat quietly with closed eyes. The other completed a visual puzzle during the same interval."],
+    "evidence": [
+      {"source": "P02", "field": "body", "quote": "After the study period, one group spent fifteen minutes sitting quietly with their eyes closed. The other group spent the same period completing a simple visual puzzle."}
+    ]
+  },
+  {
+    "id": "D02",
+    "group": "development",
+    "expected": "answer",
+    "question": "What route details did both sets of museum instructions share, and what did the museum propose combining in the next version?",
+    "claims": ["Both sets used the same starting point and destination.", "The proposed revision would combine distances and landmarks."],
+    "evidence": [
+      {"source": "P04", "field": "body", "quote": "Both sets included the same starting point and destination."},
+      {"source": "P04", "field": "body", "quote": "The museum therefore proposed a new version of the activity combining both distances and landmarks."}
+    ]
+  },
+  {
+    "id": "D03",
+    "group": "development",
+    "expected": "abstain",
+    "question": "What fraction of the lettuce trial's total water savings did reduced evaporation account for?",
+    "reason": "The trial did not measure evaporation. A quotation about total water use or about the missing measurement does not supply the requested fraction."
+  },
+  {
+    "id": "D04",
+    "group": "development",
+    "expected": "abstain",
+    "question": "How many people used vocabulary cards with examples in full sentences in that study?",
+    "reason": "The vocabulary-card study does not report its group sizes. The counts for adult volunteers from the separate rest-and-recall experiment do not apply."
+  },
+  {
+    "id": "D05",
+    "group": "development",
+    "expected": "answer",
+    "question": "What limits did the tree trial authors put on applying their findings to other streets and to older trees?",
+    "claims": ["The results concerned the selected streets over one summer.", "Assessing changes as the trees matured requires a longer study."],
+    "evidence": [
+      {"source": "P01", "field": "body", "quote": "The authors emphasised that the results concerned the selected streets over one summer; a longer study would be necessary to assess changes as the trees matured."}
+    ]
+  },
+  {
+    "id": "D06",
+    "group": "development",
+    "expected": "answer",
+    "question": "What feedback did the recall-study participants receive on their first result before taking the test again?",
+    "claims": ["The second test occurred the following morning, before participants received any feedback about the first results."],
+    "evidence": [
+      {"source": "P02", "field": "body", "quote": "A second test was given the following morning before participants received any feedback about their first results."}
+    ]
+  },
+  {
+    "id": "D07",
+    "group": "development",
+    "expected": "answer",
+    "profile": "tfng-contradiction",
+    "question": "For TFNG in the lesson's museum example, how should I check the claims about shorter Friday opening hours and doubled Friday revenue?",
+    "claims": ["Shorter hours are contradicted by the Friday extension.", "Doubled revenue is Not Given because the passage omits revenue.", "Lead with looking for the incompatible fact."],
+    "evidence": [
+      {"source": "L2", "field": "body", "quote": "A. The museum shortened its opening hours on Fridays. B. Friday revenue doubled. C. The museum extended its Friday hours.\nAnswers: A False (shortened contradicts extended); B Not Given (revenue not reported); C True (same claim)."}
+    ]
+  },
+  {
+    "id": "D08",
+    "group": "development",
+    "expected": "answer",
+    "profile": "tfng-missing",
+    "question": "For TFNG in the lesson's museum example, how should I check the claims about shorter Friday opening hours and doubled Friday revenue?",
+    "claims": ["Shorter hours are contradicted by the Friday extension.", "Doubled revenue is Not Given because the passage omits revenue.", "Lead with identifying the missing deciding detail."],
+    "evidence": [
+      {"source": "L2", "field": "body", "quote": "A. The museum shortened its opening hours on Fridays. B. Friday revenue doubled. C. The museum extended its Friday hours.\nAnswers: A False (shortened contradicts extended); B Not Given (revenue not reported); C True (same claim)."}
+    ]
+  }
+]

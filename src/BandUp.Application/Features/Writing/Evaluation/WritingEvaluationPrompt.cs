@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using BandUp.Application.Abstractions;
 
 namespace BandUp.Application.Features.Writing.Evaluation;
@@ -29,12 +30,44 @@ public static class WritingEvaluationPrompt
         """;
 
     public static LanguageModelRequest Create(string taskQuestion, string essay) =>
-        new(Instructions, JsonSerializer.Serialize(new { taskQuestion, essay }), WritingModelFeedbackSchema.Canonical);
+        new(Instructions, JsonSerializer.Serialize(new { taskQuestion, essay }), "writing_feedback_v1",
+            WritingModelFeedbackSchema.Provider);
 }
 
 internal static class WritingModelFeedbackSchema
 {
     internal static JsonElement Canonical { get; } = Load();
+    internal static JsonElement Provider { get; } = ToProviderSchema(Canonical);
+
+    private static JsonElement ToProviderSchema(JsonElement canonical)
+    {
+        var schema = JsonNode.Parse(canonical.GetRawText())!.AsObject();
+        schema.Remove("$schema");
+        schema.Remove("$id");
+        var definitions = schema["$defs"]!.AsObject();
+        var text = definitions["text"]!.AsObject();
+        text.Remove("minLength");
+        text.Remove("maxLength");
+        text.Remove("pattern");
+        definitions["list"]!.AsObject().Remove("maxItems");
+        var criterion = definitions["criterion"]!.AsObject();
+        criterion["required"]!.AsArray().Add("evidence");
+        var properties = criterion["properties"]!.AsObject();
+        var recommendations = properties["recommendations"]!.AsObject();
+        recommendations.Remove("minItems");
+        recommendations.Remove("maxItems");
+        var evidence = properties["evidence"]!.DeepClone().AsObject();
+        evidence.Remove("minItems");
+        evidence.Remove("maxItems");
+        var excerpt = evidence["items"]!["properties"]!["excerpt"]!.AsObject();
+        excerpt.Remove("maxLength");
+        excerpt.Remove("pattern");
+        properties["evidence"] = new JsonObject
+        {
+            ["anyOf"] = new JsonArray(evidence, new JsonObject { ["type"] = "null" }),
+        };
+        return JsonSerializer.SerializeToElement(schema);
+    }
 
     private static JsonElement Load()
     {

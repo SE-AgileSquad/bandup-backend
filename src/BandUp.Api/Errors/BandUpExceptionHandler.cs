@@ -1,3 +1,4 @@
+using BandUp.Api.Endpoints.Assistant;
 using BandUp.Api.Endpoints.Writing;
 using BandUp.Application.Common;
 using BandUp.Domain.Common;
@@ -22,7 +23,10 @@ public sealed class BandUpExceptionHandler(ILogger<BandUpExceptionHandler> logge
         string requestId = RequestContext.From(httpContext)?.RequestId ?? string.Empty;
         var originalEndpoint = httpContext.Features.Get<IExceptionHandlerFeature>()?.Endpoint ?? httpContext.GetEndpoint();
         bool writing = originalEndpoint?.Metadata.GetMetadata<PrivateWritingResponse>() is not null;
-        string route = writing ? originalEndpoint!.DisplayName ?? "/api/writing" : httpContext.Request.Path.Value ?? "/";
+        bool assistant = originalEndpoint?.Metadata.GetMetadata<AssistantRequestMetadata>() is not null ||
+            WritingTelemetryBoundary.IsAssistantUrl(httpContext.Request.Path.Value);
+        string route = assistant ? AssistantEndpoints.Route :
+            writing ? originalEndpoint!.DisplayName ?? "/api/writing" : httpContext.Request.Path.Value ?? "/";
 
         // This handler runs after the request middleware has unwound, so the ambient log
         // context is gone: the request id has to be restored for the line to be traceable.
@@ -36,7 +40,11 @@ public sealed class BandUpExceptionHandler(ILogger<BandUpExceptionHandler> logge
                 return true;
             }
 
-            if (writing)
+            if (assistant)
+            {
+                logger.LogError("Assistant request failed while handling {route} ({exceptionType})", route, exception.GetType().Name);
+            }
+            else if (writing)
             {
                 logger.LogError("Writing request failed while handling {route} ({exceptionType})", route, exception.GetType().Name);
             }
@@ -52,7 +60,7 @@ public sealed class BandUpExceptionHandler(ILogger<BandUpExceptionHandler> logge
 
         // Writing resolves its exact idempotency constraint at the endpoint. Other Writing
         // uniqueness errors are infrastructure failures, with no email conflict to report.
-        if (!writing && exception is DuplicateEntityException)
+        if (!writing && !assistant && exception is DuplicateEntityException)
         {
             ProblemDetails conflict = ProblemDetailsFactory.ForError(Error.EmailTaken(), httpContext);
 

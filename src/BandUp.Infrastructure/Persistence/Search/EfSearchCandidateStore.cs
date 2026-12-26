@@ -71,7 +71,7 @@ internal sealed class EfSearchCandidateStore(BandUpDbContext db, ISearchProcessi
     }
 
     public async Task<SearchValidation> ValidateAsync(Guid caller, ActiveSearchVersion active,
-        IReadOnlyList<SearchCandidate> candidates, CancellationToken ct)
+        IReadOnlyList<SearchCandidate> candidates, CancellationToken ct, bool includeLessonBodies = false)
     {
         await using var snapshot = await BeginSnapshotAsync(ct);
         var status = MatchState(await CheckStateAsync(caller, ct), active);
@@ -85,7 +85,12 @@ internal sealed class EfSearchCandidateStore(BandUpDbContext db, ISearchProcessi
         // Full value equality includes the owner UUID, source, revision, fingerprint, processing
         // identity, ordinal, token count, text and locator. A replacement cannot validate an old hit.
         var unchanged = candidates.Where(candidate => byId.GetValueOrDefault(candidate.ChunkId) == candidate);
-        return new(status, await CheckPublicationsAsync(unchanged, ct));
+        if (!includeLessonBodies)
+        {
+            return new(status, await CheckPublicationsAsync(unchanged, ct));
+        }
+        var lessonBodies = new Dictionary<Guid, string>();
+        return new(status, await CheckPublicationsAsync(unchanged, ct, lessonBodies)) { LessonBodies = lessonBodies };
     }
 
     private async Task<IDbContextTransaction> BeginSnapshotAsync(CancellationToken ct)
@@ -133,7 +138,8 @@ internal sealed class EfSearchCandidateStore(BandUpDbContext db, ISearchProcessi
                  new SearchIndexVersion(owner.Model, owner.ModelRevision, owner.EncoderVersion, owner.ChunkerVersion)))
             .ToListAsync(ct);
 
-    private async Task<HashSet<Guid>> CheckPublicationsAsync(IEnumerable<SearchCandidate> candidates, CancellationToken ct)
+    private async Task<HashSet<Guid>> CheckPublicationsAsync(IEnumerable<SearchCandidate> candidates, CancellationToken ct,
+        Dictionary<Guid, string>? lessonBodies = null)
     {
         HashSet<Guid> eligible = [];
         foreach (var group in candidates.GroupBy(item => item.Chunk.Source))
@@ -161,6 +167,11 @@ internal sealed class EfSearchCandidateStore(BandUpDbContext db, ISearchProcessi
                     MatchesCitation(source, candidate.Chunk))
                 {
                     eligible.Add(candidate.ChunkId);
+                    if (lessonBodies is not null && group.Key.Kind == SearchSourceKind.Lesson &&
+                        candidate.Chunk.Citation.Field == SearchCitationField.Body && !lessonBodies.ContainsKey(group.Key.Id))
+                    {
+                        lessonBodies.Add(group.Key.Id, source.Sections.Single(item => item.Field == SearchCitationField.Body).Text);
+                    }
                 }
             }
         }

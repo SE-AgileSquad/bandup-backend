@@ -19,6 +19,7 @@ internal static class SearchRetrievalRegistration
         services.AddScoped<ISearchCandidateReranker, SearchCandidateReranker>();
         services.AddScoped<ISearchCandidateStore, EfSearchCandidateStore>();
         services.AddScoped<ISearchRetrieval, SearchRetrieval>();
+        services.AddScoped<ISearchEvidenceValidator, SearchEvidenceValidator>();
     }
 
     internal static void RequireNoTransaction(BandUpDbContext db)

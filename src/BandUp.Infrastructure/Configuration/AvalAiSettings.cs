@@ -9,6 +9,10 @@ internal sealed class AvalAiSettings
     public string? ApiKey { get; set; }
     public int MaxOutputTokens { get; set; } = 2500;
 
+    public bool HasValidModelSettings() =>
+        !string.IsNullOrWhiteSpace(Model) && MaxOutputTokens > 0 && !string.IsNullOrEmpty(ApiKey) &&
+        ApiKey.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '.' or '_' or '~' or '+' or '/' or '=');
+
     public Uri? Endpoint()
     {
         if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||

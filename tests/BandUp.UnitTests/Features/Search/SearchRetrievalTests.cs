@@ -119,7 +119,7 @@ public sealed class SearchRetrievalTests
                 [new(Candidate(1), .1), new(Candidate(2), .2)], [], 2, 0, 0));
 
         public Task<SearchValidation> ValidateAsync(Guid caller, ActiveSearchVersion active,
-            IReadOnlyList<SearchCandidate> candidates, CancellationToken ct) =>
+            IReadOnlyList<SearchCandidate> candidates, CancellationToken ct, bool includeLessonBodies = false) =>
             Task.FromResult(new SearchValidation(SearchRetrievalStatus.Completed,
                 candidates.Select(candidate => candidate.ChunkId).ToHashSet()));
     }

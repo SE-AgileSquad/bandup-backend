@@ -17,6 +17,7 @@ public static class BandUpLogProperties
     public const string Service = "service";
     public const string Exception = "exception";
     public const string PrivateWritingRequest = "privateWritingRequest";
+    public const string PrivateAssistantRequest = "privateAssistantRequest";
     public const string PrivateWritingPublication = "privateWritingPublication";
     public const string PrivateWritingExpiration = "privateWritingExpiration";
     public const string PrivateWritingEvaluation = "privateWritingEvaluation";

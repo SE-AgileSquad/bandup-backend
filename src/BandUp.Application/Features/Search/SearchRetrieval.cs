@@ -1,5 +1,6 @@
 using BandUp.Application.Abstractions;
 using Microsoft.Extensions.Logging;
+using System.Collections.ObjectModel;
 
 namespace BandUp.Application.Features.Search;
 
@@ -21,7 +22,12 @@ public sealed record SearchHit(SearchCandidate Candidate, double FusionScore, in
 
 /// <summary>A completed result reflects the final validation snapshot and includes its processing generation.</summary>
 public sealed record SearchRetrievalResult(SearchRetrievalStatus Status, Guid? Generation,
-    IReadOnlyList<SearchHit> Hits, RerankingStatus? Reranking);
+    IReadOnlyList<SearchHit> Hits, RerankingStatus? Reranking)
+{
+    internal Guid? CallerId { get; init; }
+    // Used only in-process to interpret lesson-body offsets from the same validated snapshot.
+    internal IReadOnlyDictionary<Guid, string> LessonBodies { get; init; } = ReadOnlyDictionary<Guid, string>.Empty;
+}
 
 internal sealed class SearchRetrievalOptions
 {
@@ -43,7 +49,10 @@ internal sealed record SearchChannelHit(SearchCandidate Candidate, double Score)
 internal sealed record SearchReadState(SearchRetrievalStatus Status, ActiveSearchVersion? Active);
 internal sealed record SearchCandidates(SearchRetrievalStatus Status, IReadOnlyList<SearchChannelHit> Semantic,
     IReadOnlyList<SearchChannelHit> Lexical, int SemanticFetched, int LexicalFetched, int Rejected);
-internal sealed record SearchValidation(SearchRetrievalStatus Status, IReadOnlySet<Guid> Eligible);
+internal sealed record SearchValidation(SearchRetrievalStatus Status, IReadOnlySet<Guid> Eligible)
+{
+    internal IReadOnlyDictionary<Guid, string> LessonBodies { get; init; } = ReadOnlyDictionary<Guid, string>.Empty;
+}
 
 internal interface ISearchCandidateStore
 {
@@ -55,7 +64,7 @@ internal interface ISearchCandidateStore
 
     /// <summary>Revalidates the original candidate identities against a fresh coherent snapshot.</summary>
     Task<SearchValidation> ValidateAsync(Guid caller, ActiveSearchVersion active,
-        IReadOnlyList<SearchCandidate> candidates, CancellationToken ct);
+        IReadOnlyList<SearchCandidate> candidates, CancellationToken ct, bool includeLessonBodies = false);
 }
 
 internal interface ISearchQueryEncoder
@@ -161,7 +170,7 @@ internal sealed class SearchRetrieval(ICurrentUser currentUser, SearchRetrievalO
             {
                 return Empty(SearchRetrievalStatus.Unauthorized);
             }
-            var final = await store.ValidateAsync(caller, active, ranked.Select(hit => hit.Candidate).ToArray(), ct);
+            var final = await store.ValidateAsync(caller, active, ranked.Select(hit => hit.Candidate).ToArray(), ct, includeLessonBodies: true);
             ct.ThrowIfCancellationRequested();
             if (final.Status != SearchRetrievalStatus.Completed)
             {
@@ -170,7 +179,13 @@ internal sealed class SearchRetrieval(ICurrentUser currentUser, SearchRetrievalO
 
             finalRejected = ranked.Length - final.Eligible.Count;
             var hits = ranked.Where(hit => final.Eligible.Contains(hit.Candidate.ChunkId)).Take(topK).ToArray();
-            return new(SearchRetrievalStatus.Completed, active.Generation, hits, reranking);
+            var lessonBodies = hits.Select(hit => hit.Candidate.Chunk.Source.Id).Distinct()
+                .Where(final.LessonBodies.ContainsKey).ToDictionary(id => id, id => final.LessonBodies[id]);
+            return new(SearchRetrievalStatus.Completed, active.Generation, hits, reranking)
+            {
+                CallerId = caller,
+                LessonBodies = lessonBodies,
+            };
         }
         finally
         {

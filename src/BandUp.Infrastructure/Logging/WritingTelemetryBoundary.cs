@@ -16,6 +16,7 @@ public static class WritingTelemetryBoundary
 
     public static bool HasPrivateTag(IReadOnlyDictionary<string, string> tags) =>
         tags.ContainsKey(BandUpLogProperties.PrivateWritingRequest) ||
+        tags.ContainsKey(BandUpLogProperties.PrivateAssistantRequest) ||
         tags.ContainsKey(BandUpLogProperties.PrivateWritingPublication) ||
         tags.ContainsKey(BandUpLogProperties.PrivateWritingExpiration) ||
         tags.ContainsKey(BandUpLogProperties.PrivateWritingEvaluation);
@@ -27,6 +28,15 @@ public static class WritingTelemetryBoundary
             path.StartsWith("/api/writing/", StringComparison.OrdinalIgnoreCase) ||
             path.TrimEnd('/').Equals("/api/dashboard/latest-writing", StringComparison.OrdinalIgnoreCase));
     }
+
+    public static bool IsAssistantUrl(string? url)
+    {
+        string? path = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+            ? uri.AbsolutePath : url?.Split('?', '#')[0];
+        return path?.TrimEnd('/').Equals("/api/assistant/ask", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
+    public static bool IsPrivateUrl(string? url) => IsWritingUrl(url) || IsAssistantUrl(url);
 
     private sealed class Restore(bool previous) : IDisposable
     {

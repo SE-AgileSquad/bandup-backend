@@ -41,17 +41,17 @@ builder.WebHost.UseSentry((WebHostBuilderContext context, Sentry.AspNetCore.Sent
     options.MaxRequestBodySize = Sentry.Extensibility.RequestSize.None;
     options.AutoSessionTracking = false;
     options.SetBeforeBreadcrumb(crumb => WritingTelemetryBoundary.IsPrivate ||
-        (crumb.Data?.Values.Any(WritingTelemetryBoundary.IsWritingUrl) ?? false) ? null : crumb);
+        (crumb.Data?.Values.Any(WritingTelemetryBoundary.IsPrivateUrl) ?? false) ? null : crumb);
     options.SetBeforeSendLog(entry => WritingTelemetryBoundary.IsPrivate ? null : entry);
     options.SetBeforeSendMetric(metric => WritingTelemetryBoundary.IsPrivate ? null : metric);
     options.SetBeforeSendTransaction(transaction =>
         WritingTelemetryBoundary.IsPrivate || WritingTelemetryBoundary.HasPrivateTag(transaction.Tags) ||
-        WritingTelemetryBoundary.IsWritingUrl(transaction.Request?.Url) ? null : transaction);
+        WritingTelemetryBoundary.IsPrivateUrl(transaction.Request?.Url) ? null : transaction);
     options.SetBeforeSend((@event, _) =>
     {
         // The ASP.NET integration can capture after the endpoint's private scope has unwound.
         if (WritingTelemetryBoundary.IsPrivate || WritingTelemetryBoundary.HasPrivateTag(@event.Tags) ||
-            WritingTelemetryBoundary.IsWritingUrl(@event.Request?.Url))
+            WritingTelemetryBoundary.IsPrivateUrl(@event.Request?.Url))
         {
             return null;
         }
