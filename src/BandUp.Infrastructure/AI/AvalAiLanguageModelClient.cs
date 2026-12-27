@@ -2,26 +2,24 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using BandUp.Application.Abstractions;
-using BandUp.Application.Features.Writing.Finalization;
 using BandUp.Infrastructure.Configuration;
-using BandUp.Infrastructure.Logging;
 using Microsoft.Extensions.Options;
-using Serilog.Context;
 
 namespace BandUp.Infrastructure.AI;
 
 internal sealed class AvalAiLanguageModelClient(HttpClient http, IOptions<AvalAiSettings> options,
-    WritingProcessingOptions processing, TimeProvider clock) : ILanguageModelClient
+    TimeSpan requestTimeout, TimeProvider clock, bool enabled = true) : ILanguageModelClient
 {
     internal const int MaxResponseBytes = 128 * 1024;
     private static readonly JsonDocumentOptions StrictJson = new() { AllowDuplicateProperties = false };
 
-    public async Task<LanguageModelResult> GenerateAsync(LanguageModelRequest request, TimeSpan budget, CancellationToken ct)
+    public Task<LanguageModelResult> GenerateAsync(LanguageModelRequest request, TimeSpan budget, CancellationToken ct) =>
+        GenerateAsync(request, budget, ct, static json => json.GetRawText());
+
+    internal async Task<LanguageModelResult> GenerateAsync(LanguageModelRequest request, TimeSpan budget,
+        CancellationToken ct, Func<JsonElement, string> normalize)
     {
-        using var privacy = WritingTelemetryBoundary.Enter();
-        using var logScope = LogContext.PushProperty(BandUpLogProperties.PrivateWritingEvaluation, true);
         if (ct.IsCancellationRequested)
         {
             return LanguageModelResult.Failed(LanguageModelFailure.Cancelled);
@@ -35,14 +33,14 @@ internal sealed class AvalAiLanguageModelClient(HttpClient http, IOptions<AvalAi
         {
             var settings = options.Value;
             var endpoint = settings.Endpoint();
-            if (endpoint is null || string.IsNullOrWhiteSpace(settings.Model) || settings.MaxOutputTokens <= 0 ||
-                !IsBearerToken(settings.ApiKey))
+            if (!enabled || endpoint is null || !settings.HasValidModelSettings() ||
+                request.Schema.ValueKind != JsonValueKind.Object || !IsSchemaName(request.SchemaName))
             {
                 return LanguageModelResult.Failed(LanguageModelFailure.Terminal);
             }
 
             using var timeout = new CancellationTokenSource(
-                budget < processing.RequestTimeout ? budget : processing.RequestTimeout, clock);
+                budget < requestTimeout ? budget : requestTimeout, clock);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
             using var outbound = new HttpRequestMessage(HttpMethod.Post, endpoint);
             outbound.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
@@ -59,14 +57,14 @@ internal sealed class AvalAiLanguageModelClient(HttpClient http, IOptions<AvalAi
                 response_format = new
                 {
                     type = "json_schema",
-                    json_schema = new { name = "writing_feedback_v1", strict = true, schema = ProviderSchema(request.Schema) }
+                    json_schema = new { name = request.SchemaName, strict = true, schema = request.Schema }
                 }
             });
 
             using var response = await http.SendAsync(outbound, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
             deadline.Token.ThrowIfCancellationRequested();
             var result = response.IsSuccessStatusCode
-                ? await ReadFeedbackAsync(response.Content, deadline.Token)
+                ? await ReadStructuredResponseAsync(response.Content, deadline.Token, normalize)
                 : ClassifyStatus(response);
             deadline.Token.ThrowIfCancellationRequested();
             return result;
@@ -90,53 +88,79 @@ internal sealed class AvalAiLanguageModelClient(HttpClient http, IOptions<AvalAi
         }
     }
 
-    private static bool IsBearerToken(string? token) =>
-        !string.IsNullOrEmpty(token) &&
-        token.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '.' or '_' or '~' or '+' or '/' or '=');
+    private static bool IsSchemaName(string name) =>
+        name.Length is > 0 and <= 64 && name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_');
 
-    private static LanguageModelResult InvalidFeedback() => LanguageModelResult.Failed(LanguageModelFailure.InvalidFeedback);
-
-    private static async Task<LanguageModelResult> ReadFeedbackAsync(HttpContent content, CancellationToken ct)
+    private static async Task<LanguageModelResult> ReadStructuredResponseAsync(HttpContent content, CancellationToken ct,
+        Func<JsonElement, string> normalize)
     {
         if (content.Headers.ContentLength > MaxResponseBytes)
         {
-            return InvalidFeedback();
+            return LanguageModelResult.Rejected(LanguageModelResponseRejection.BodyLimit);
         }
         using var stream = await content.ReadAsStreamAsync(ct);
         var buffer = new byte[MaxResponseBytes + 1];
         int length = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, cancellationToken: ct);
         if (length > MaxResponseBytes)
         {
-            return InvalidFeedback();
+            return LanguageModelResult.Rejected(LanguageModelResponseRejection.BodyLimit);
         }
 
+        int? totalTokens = null;
+        var rejection = LanguageModelResponseRejection.Envelope;
         try
         {
             using var envelope = JsonDocument.Parse(buffer.AsMemory(0, length), StrictJson);
+            totalTokens = envelope.RootElement.TryGetProperty("usage", out var usage) &&
+                usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty("total_tokens", out var total) &&
+                total.ValueKind == JsonValueKind.Number && total.TryGetInt32(out int tokens) && tokens >= 0
+                ? tokens : null;
             if (!envelope.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() != 1)
             {
-                return InvalidFeedback();
+                return LanguageModelResult.Rejected(rejection, totalTokens);
             }
             var choice = choices[0];
-            if (!choice.TryGetProperty("finish_reason", out var finish) || !finish.ValueEquals("stop") ||
-                !choice.TryGetProperty("message", out var message) ||
-                !message.TryGetProperty("role", out var role) || !role.ValueEquals("assistant") ||
-                (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind != JsonValueKind.Null) ||
-                !message.TryGetProperty("content", out var output) || string.IsNullOrWhiteSpace(output.GetString()))
+            if (!choice.TryGetProperty("finish_reason", out var finish) || finish.ValueKind != JsonValueKind.String)
             {
-                return InvalidFeedback();
+                return LanguageModelResult.Rejected(rejection, totalTokens);
+            }
+            if (!finish.ValueEquals("stop"))
+            {
+                var finishRejection = finish.GetString() switch
+                {
+                    "length" => LanguageModelResponseRejection.FinishLength,
+                    "content_filter" => LanguageModelResponseRejection.FinishContentFilter,
+                    "tool_calls" or "function_call" => LanguageModelResponseRejection.FinishToolCall,
+                    _ => LanguageModelResponseRejection.FinishOther,
+                };
+                return LanguageModelResult.Rejected(finishRejection, totalTokens);
+            }
+            if (!choice.TryGetProperty("message", out var message) ||
+                !message.TryGetProperty("role", out var role) || !role.ValueEquals("assistant"))
+            {
+                return LanguageModelResult.Rejected(rejection, totalTokens);
+            }
+            if (message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind != JsonValueKind.Null)
+            {
+                return LanguageModelResult.Rejected(LanguageModelResponseRejection.ProviderRefusal, totalTokens);
+            }
+            if (!message.TryGetProperty("content", out var output) || string.IsNullOrWhiteSpace(output.GetString()))
+            {
+                return LanguageModelResult.Rejected(rejection, totalTokens);
             }
 
+            rejection = LanguageModelResponseRejection.DraftJson;
             using var modelJson = JsonDocument.Parse(output.GetString()!, StrictJson);
             if (modelJson.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return InvalidFeedback();
+                return LanguageModelResult.Rejected(rejection, totalTokens);
             }
-            return LanguageModelResult.Success(NormalizeEvidence(modelJson.RootElement));
+            rejection = LanguageModelResponseRejection.Normalization;
+            return LanguageModelResult.Success(normalize(modelJson.RootElement), totalTokens);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
         {
-            return InvalidFeedback();
+            return LanguageModelResult.Rejected(rejection, totalTokens);
         }
     }
 
@@ -153,51 +177,5 @@ internal sealed class AvalAiLanguageModelClient(HttpClient http, IOptions<AvalAi
         }
         return LanguageModelResult.Failed(response.StatusCode == HttpStatusCode.RequestTimeout ||
             (int)response.StatusCode >= 500 ? LanguageModelFailure.Retryable : LanguageModelFailure.Terminal);
-    }
-
-    private static JsonObject ProviderSchema(JsonElement canonical)
-    {
-        var schema = JsonNode.Parse(canonical.GetRawText())!.AsObject();
-        schema.Remove("$schema");
-        schema.Remove("$id");
-        var definitions = schema["$defs"]!.AsObject();
-        var text = definitions["text"]!.AsObject();
-        text.Remove("minLength");
-        text.Remove("maxLength");
-        text.Remove("pattern");
-        definitions["list"]!.AsObject().Remove("maxItems");
-        var criterion = definitions["criterion"]!.AsObject();
-        criterion["required"]!.AsArray().Add("evidence");
-        var properties = criterion["properties"]!.AsObject();
-        var recommendations = properties["recommendations"]!.AsObject();
-        recommendations.Remove("minItems");
-        recommendations.Remove("maxItems");
-        var evidence = properties["evidence"]!.DeepClone().AsObject();
-        evidence.Remove("minItems");
-        evidence.Remove("maxItems");
-        var excerpt = evidence["items"]!["properties"]!["excerpt"]!.AsObject();
-        excerpt.Remove("maxLength");
-        excerpt.Remove("pattern");
-        properties["evidence"] = new JsonObject
-        {
-            ["anyOf"] = new JsonArray(evidence, new JsonObject { ["type"] = "null" })
-        };
-        return schema;
-    }
-
-    private static string NormalizeEvidence(JsonElement modelJson)
-    {
-        var root = JsonNode.Parse(modelJson.GetRawText());
-        if (root is JsonObject obj && obj["criteria"] is JsonObject criteria)
-        {
-            foreach (var name in new[] { "tr", "cc", "lr", "gra" })
-            {
-                if (criteria[name] is JsonObject criterion && criterion["evidence"] is null)
-                {
-                    criterion.Remove("evidence");
-                }
-            }
-        }
-        return root?.ToJsonString() ?? "null";
     }
 }

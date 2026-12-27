@@ -1,0 +1,71 @@
+[
+  {
+    "id": "V01",
+    "group": "development",
+    "expected": "abstain",
+    "question": "What did they find when they checked whether the benefit persisted?",
+    "reason": "The question identifies neither the people or study nor the benefit. The approved passages discuss different trials and outcomes."
+  },
+  {
+    "id": "V02",
+    "group": "development",
+    "expected": "answer",
+    "question": "At harvest in the community farm's lettuce trial, which watering method had used less water?",
+    "claims": ["The plots watered by tubes consumed less water overall than the sprinkler plots."],
+    "evidence": [
+      {"source": "P03", "field": "body", "quote": "At harvest, the plots using tubes had consumed less water overall than the sprinkler plots."}
+    ]
+  },
+  {
+    "id": "V03",
+    "group": "development",
+    "expected": "answer",
+    "profile": "tfng-contradiction",
+    "question": "How do I distinguish a contradiction from an unreported detail on TFNG questions?",
+    "claims": ["Lead with the explicit incompatible-fact rule for False.", "Retain the whole-claim rule for True and the missing-deciding-information rule for Not Given."],
+    "evidence": [
+      {"source": "L1", "field": "body", "quote": "Choose False when the passage explicitly supports an incompatible claim."},
+      {"source": "L1", "field": "body", "quote": "3. Choose True when the passage supports the whole claim."},
+      {"source": "L1", "field": "body", "quote": "Choose Not Given when the information needed to decide is missing."}
+    ]
+  },
+  {
+    "id": "V04",
+    "group": "development",
+    "expected": "answer",
+    "profile": "tfng-missing",
+    "question": "How do I distinguish a contradiction from an unreported detail on TFNG questions?",
+    "claims": ["Lead with the missing-deciding-information rule for Not Given.", "Retain the whole-claim rule for True and the incompatible-fact rule for False."],
+    "evidence": [
+      {"source": "L1", "field": "body", "quote": "Choose Not Given when the information needed to decide is missing."},
+      {"source": "L1", "field": "body", "quote": "3. Choose True when the passage supports the whole claim."},
+      {"source": "L1", "field": "body", "quote": "Choose False when the passage explicitly supports an incompatible claim."}
+    ]
+  },
+  {
+    "id": "V05",
+    "group": "development",
+    "expected": "answer",
+    "profile": "completion-error",
+    "question": "In sentence completion, how can I check the grammar and meaning of an answer I put into a gap?",
+    "claims": ["Use a meaning check and a grammatical-fit check, with grammatical form first for this profile.", "Finish by checking that the full completed sentence states the same fact as the passage."],
+    "evidence": [
+      {"source": "L4", "field": "body", "quote": "Predict the grammatical form."},
+      {"source": "L4", "field": "body", "quote": "Use the surrounding words to find an equivalent idea in the passage; the wording may differ."},
+      {"source": "L4", "field": "body", "quote": "Read the full completed sentence to make sure it expresses the same fact as the passage."}
+    ]
+  },
+  {
+    "id": "V06",
+    "group": "development",
+    "expected": "answer",
+    "profile": "completion-perfect",
+    "question": "In sentence completion, how can I check the grammar and meaning of an answer I put into a gap?",
+    "claims": ["Use neutral guidance that covers meaning and grammatical fit.", "Check that the full completed sentence states the same fact as the passage.", "Do not resurface the earlier error or infer a cause."],
+    "evidence": [
+      {"source": "L4", "field": "body", "quote": "Use the surrounding words to find an equivalent idea in the passage; the wording may differ."},
+      {"source": "L4", "field": "body", "quote": "Predict the grammatical form."},
+      {"source": "L4", "field": "body", "quote": "Read the full completed sentence to make sure it expresses the same fact as the passage."}
+    ]
+  }
+]

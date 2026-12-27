@@ -1,4 +1,5 @@
 using BandUp.Api.Endpoints.Search;
+using BandUp.Api.Endpoints.Assistant;
 using BandUp.Api.Auth;
 using BandUp.Api.Endpoints.Profile;
 using BandUp.Api.Endpoints.Media;
@@ -84,6 +85,7 @@ public static class ApiConfiguration
         services.AddCookieJwtAuthentication();
         services.AddProfileRateLimiting();
         services.AddRateLimiter(options => options.AddPolicy<string, SearchRateLimitPolicy>(SearchEndpoints.RateLimitPolicy));
+        AssistantRateLimitPolicy.Add(services);
 
         // Singleton: the service is stateless, and endpoint groups are singletons.
         services.AddSingleton<AuthCookieService>();
@@ -133,6 +135,7 @@ public static class ApiConfiguration
             options.OperationFilter<DashboardOpenApiFilter>();
             options.OperationFilter<ProfileOpenApiFilter>();
             options.OperationFilter<SearchOpenApiFilter>();
+            options.OperationFilter<AssistantOpenApiFilter>();
             options.OperationFilter<LearnerPhotoOpenApiFilter>();
         });
 
@@ -211,7 +214,9 @@ public static class ApiConfiguration
 
         app.Use(async (context, next) =>
         {
-            if (context.GetEndpoint()?.Metadata.GetMetadata<PrivateWritingResponse>() is null &&
+            bool assistant = context.GetEndpoint()?.Metadata.GetMetadata<AssistantRequestMetadata>() is not null ||
+                WritingTelemetryBoundary.IsAssistantUrl(context.Request.Path.Value);
+            if (!assistant && context.GetEndpoint()?.Metadata.GetMetadata<PrivateWritingResponse>() is null &&
                 !WritingTelemetryBoundary.IsWritingUrl(context.Request.Path.Value))
             {
                 await next(context);
@@ -220,12 +225,13 @@ public static class ApiConfiguration
 
             // Cover authentication, data access and exception handling with the same privacy boundary.
             using var privacy = WritingTelemetryBoundary.Enter();
-            using var logScope = LogContext.PushProperty(BandUpLogProperties.PrivateWritingRequest, true);
+            string tag = assistant ? BandUpLogProperties.PrivateAssistantRequest : BandUpLogProperties.PrivateWritingRequest;
+            using var logScope = LogContext.PushProperty(tag, true);
             using var telemetryScope = SentrySdk.PushScope();
             SentrySdk.ConfigureScope(scope =>
             {
-                scope.SetTag(BandUpLogProperties.PrivateWritingRequest, "true");
-                scope.Transaction?.SetTag(BandUpLogProperties.PrivateWritingRequest, "true");
+                scope.SetTag(tag, "true");
+                scope.Transaction?.SetTag(tag, "true");
             });
             context.Response.OnStarting(() =>
             {

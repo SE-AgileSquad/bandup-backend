@@ -4,6 +4,7 @@ using BandUp.Infrastructure.Configuration;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using BandUp.Api.Endpoints.Admin;
+using BandUp.Api.Endpoints.Assistant;
 using BandUp.Application.Features.Media.Admin;
 using Microsoft.AspNetCore.Http.Features;
 
@@ -11,8 +12,9 @@ namespace BandUp.Api.Middleware;
 
 /// <summary>
 /// SameSite=Strict cookies keep most cross-site submissions out; this is the second layer.
-/// A state-changing request that carries a session must also declare JSON (or multipart on
-/// photo upload endpoints) and the custom header, which a plain cross-origin HTML form cannot send.
+/// A state-changing request that carries a session must send the custom header, which a plain
+/// cross-origin HTML form cannot send. Requests use JSON or multipart on authorized media upload
+/// endpoints. The Assistant endpoint validates its own media type.
 /// </summary>
 /// <remarks>
 /// Requests with no session cookie are not guarded: there is no ambient credential to forge,
@@ -31,8 +33,9 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<AuthSettings> 
     {
         bool photoUpload = httpContext.GetEndpoint()?.Metadata.GetMetadata<PhotoUploadMetadata>() is not null;
         bool audioUpload = httpContext.GetEndpoint()?.Metadata.GetMetadata<ListeningAudioUploadMetadata>() is not null;
+        bool mediaUpload = photoUpload || audioUpload;
         long maxRequestBytes = audioUpload ? BandUp.Application.Features.Listening.Admin.ListeningAudioFile.MaxRequestBytes : ImageFileInfo.MaxRequestBytes;
-        if (photoUpload || audioUpload)
+        if (mediaUpload)
         {
             if (httpContext.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
             {
@@ -49,7 +52,8 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<AuthSettings> 
                 return;
             }
         }
-        if (IsSafe(httpContext.Request.Method) || !HasSession(httpContext) || IsAcceptable(httpContext.Request, photoUpload || audioUpload))
+        bool assistant = httpContext.GetEndpoint()?.Metadata.GetMetadata<AssistantRequestMetadata>() is not null;
+        if (IsSafe(httpContext.Request.Method) || !HasSession(httpContext) || IsAcceptable(httpContext.Request, mediaUpload, assistant))
         {
             await next(httpContext);
             return;
@@ -82,7 +86,7 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<AuthSettings> 
     private static bool IsSafe(string method) =>
         SafeMethods.Contains(method, StringComparer.OrdinalIgnoreCase);
 
-    private static bool IsAcceptable(HttpRequest request, bool photoUpload)
+    private static bool IsAcceptable(HttpRequest request, bool mediaUpload, bool assistant)
     {
         string? contentType = request.ContentType;
 
@@ -91,8 +95,9 @@ public sealed class CsrfMiddleware(RequestDelegate next, IOptions<AuthSettings> 
 
         string requestedWith = request.Headers[ExpectedHeader].ToString();
 
-        bool multipartPhoto = photoUpload && request.HasFormContentType
+        bool multipartMedia = mediaUpload && request.HasFormContentType
             && contentType!.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase);
-        return (jsonBody || multipartPhoto) && string.Equals(requestedWith, ExpectedHeaderValue, StringComparison.OrdinalIgnoreCase);
+        // Assistant checks its precise media type in the private endpoint after the header check.
+        return (assistant || jsonBody || multipartMedia) && string.Equals(requestedWith, ExpectedHeaderValue, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using BandUp.Api;
+using BandUp.Api.Endpoints.Assistant;
 using BandUp.Api.Endpoints.Writing;
 using BandUp.Application.Abstractions;
 using BandUp.Infrastructure.Logging;
@@ -39,8 +40,11 @@ public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<Reque
         string method = httpContext.Request.Method;
         var endpoint = httpContext.GetEndpoint();
         // Exception handling can clear the endpoint before the completion callback runs.
-        string? privateRoute = endpoint?.Metadata.GetMetadata<PrivateWritingResponse>() is not null
-            ? endpoint.DisplayName ?? "/api/writing" : null;
+        bool assistant = endpoint?.Metadata.GetMetadata<AssistantRequestMetadata>() is not null ||
+            WritingTelemetryBoundary.IsAssistantUrl(httpContext.Request.Path.Value);
+        string? privateRoute = assistant ? AssistantEndpoints.Route :
+            endpoint?.Metadata.GetMetadata<PrivateWritingResponse>() is not null
+                ? endpoint.DisplayName ?? "/api/writing" : null;
 
         // The status code is only final once the response completes, which is after the
         // exception handler has run, so the line is written from the completion callback.
@@ -49,7 +53,8 @@ public sealed class RequestLoggingMiddleware(RequestDelegate next, ILogger<Reque
             double elapsedMs = Math.Round(Stopwatch.GetElapsedTime(started).TotalMilliseconds, 1);
 
             using IDisposable scope = LogContext.PushProperty(BandUpLogProperties.RequestId, requestId);
-            using IDisposable? userScope = currentUser.UserId is { } userId
+            using IDisposable? privacyScope = assistant ? LogContext.PushProperty(BandUpLogProperties.PrivateAssistantRequest, true) : null;
+            using IDisposable? userScope = !assistant && currentUser.UserId is { } userId
                 ? LogContext.PushProperty(BandUpLogProperties.UserId, userId)
                 : null;
 

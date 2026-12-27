@@ -114,7 +114,7 @@ internal sealed class LessonQueries(BandUpDbContext context) : ILessonQueries
             .Where(example => example.LessonId == lessonId)
             .OrderBy(example => example.SortOrder)
             .ThenBy(example => example.Id)
-            .Select(example => new LessonExampleDto(example.EvidenceSentence, example.Paraphrase, example.SortOrder))
+            .Select(example => new LessonExampleDto(example.EvidenceSentence, example.Paraphrase, example.SortOrder, example.Id))
             .ToListAsync(cancellationToken);
 
         return new LessonDto(

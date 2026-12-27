@@ -1,4 +1,6 @@
 using System.Buffers;
+using BandUp.Api.Endpoints.Assistant;
+using BandUp.Infrastructure.Logging;
 
 namespace BandUp.Api.Middleware;
 
@@ -16,7 +18,9 @@ public sealed class RequestIdMiddleware(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext httpContext)
     {
-        string requestId = IsAcceptable(httpContext.Request.Headers[HeaderName])
+        bool assistant = httpContext.GetEndpoint()?.Metadata.GetMetadata<AssistantRequestMetadata>() is not null ||
+            WritingTelemetryBoundary.IsAssistantUrl(httpContext.Request.Path.Value);
+        string requestId = !assistant && IsAcceptable(httpContext.Request.Headers[HeaderName])
             ? httpContext.Request.Headers[HeaderName].ToString()
             : Guid.CreateVersion7().ToString("N");
 

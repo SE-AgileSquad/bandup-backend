@@ -39,7 +39,7 @@ public static class BandUpLoggerConfiguration
             .MinimumLevel.Is(ParseLevel(configuration["Serilog:MinimumLevel"]))
             .Enrich.FromLogContext()
             .Enrich.WithProperty(BandUpLogProperties.Service, serviceName)
-            .Filter.ByExcluding(IsUnsafeWritingEvent)
+            .Filter.ByExcluding(IsUnsafePrivateEvent)
             .WriteTo.Console(new BandUpJsonFormatter());
 
         if (additionalSink is not null)
@@ -55,13 +55,14 @@ public static class BandUpLoggerConfiguration
         return logger.CreateLogger();
     }
 
-    private static bool IsUnsafeWritingEvent(LogEvent entry)
+    private static bool IsUnsafePrivateEvent(LogEvent entry)
     {
         if (entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingEvaluation))
         {
             return true;
         }
         if (!entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingRequest) &&
+            !entry.Properties.ContainsKey(BandUpLogProperties.PrivateAssistantRequest) &&
             !entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingPublication) &&
             !entry.Properties.ContainsKey(BandUpLogProperties.PrivateWritingExpiration))
         {
@@ -74,6 +75,7 @@ public static class BandUpLoggerConfiguration
             source is not ScalarValue { Value: string category } ||
             (category != "BandUp.Api.Middleware.RequestLoggingMiddleware" &&
              category != "BandUp.Api.Errors.BandUpExceptionHandler" &&
+             category != "BandUp.Application.Features.Assistant.AskAssistantHandler" &&
              category != "BandUp.Worker.Writing.WritingBackgroundPublisher" &&
              category != "BandUp.Worker.Writing.WritingExpirationService" &&
              !category.StartsWith("BandUp.Application.Behaviors.LoggingBehavior", StringComparison.Ordinal));

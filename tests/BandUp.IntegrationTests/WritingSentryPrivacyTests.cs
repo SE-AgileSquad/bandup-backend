@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
+using BandUp.Application.Features.Assistant;
 using BandUp.Application.Features.Dashboard.User;
 using BandUp.Application.Features.Writing;
 using BandUp.Application.Features.Writing.Evaluation;
@@ -21,7 +22,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Sentry;
 using Sentry.AspNetCore;
 using Sentry.Extensions.Logging;
@@ -102,6 +102,71 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
     }
 
     [Fact]
+    public async Task AssistantSuppressesSensitiveTelemetryAcrossAuthBindingPipelineAndUnwind()
+    {
+        const string privateRequestId = "synthetic-private-assistant-request-id";
+        const string privateQuestion = "synthetic-private-assistant-question";
+        const string malformed = "synthetic-private-assistant-binding";
+        const string path = "/api/assistant/ask";
+        var transport = new OfflineTransport();
+        var logs = new TestLogSink();
+        try
+        {
+            await using var factory = new BandUpApiFactory(TestEnvironment, logSink: logs, overrides: new()
+            {
+                ["Sentry:Dsn"] = OfflineDsn,
+                ["AI:Assistant:Enabled"] = "true",
+                ["AI:Assistant:AvalAI:ApiKey"] = "synthetic-assistant-config-key",
+            }, configureServices: services =>
+            {
+                services.PostConfigure<SentryAspNetCoreOptions>(options => OfflineOptions(options, transport));
+                services.AddSingleton<AssistantBoundaryProbe>();
+                services.AddSingleton<IStartupFilter>(sp => sp.GetRequiredService<AssistantBoundaryProbe>());
+                services.AddScoped<IPipelineBehavior<AskAssistantQuery, AssistantAnswer>, AssistantPrivateProbe>();
+            });
+            using var client = ContentTestData.CreateClient(factory);
+            var user = await ContentTestData.RegisterAndLoginAsync(factory, client, "assistant-privacy");
+            logs.Clear();
+            using var anonymous = await client.PostAsync(path, new StringContent(malformed));
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            Assert.True(anonymous.Headers.CacheControl?.NoStore);
+
+            using var malformedRequest = ContentTestData.Send(HttpMethod.Post, path, user);
+            malformedRequest.Content = new StringContent($"{{\"{malformed}\":", Encoding.UTF8, "application/json");
+            using var rejected = await client.SendAsync(malformedRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.True(rejected.Headers.CacheControl?.NoStore);
+
+            using var request = ContentTestData.Send(HttpMethod.Post, path + "/", user, new { question = privateQuestion });
+            request.Headers.Add("X-Request-Id", privateRequestId);
+            using var failed = await client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+            Assert.True(failed.Headers.CacheControl?.NoStore);
+            Assert.DoesNotContain(privateQuestion, await failed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.NotEqual(privateRequestId, Assert.Single(failed.Headers.GetValues("X-Request-Id")));
+
+            await factory.Services.GetRequiredService<AssistantBoundaryProbe>().Captured.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            CaptureAllowed("assistant-api");
+            await SentrySdk.FlushAsync(TimeSpan.FromSeconds(10));
+            string[] sensitive = [privateQuestion, malformed, privateRequestId, AssistantBoundaryProbe.Marker,
+                .. AssistantPrivateProbe.Markers];
+            AssertExport(transport, "assistant-api", sensitive);
+            Assert.NotNull(await logs.WaitForAsync(evt => evt.Properties.TryGetValue("route", out var route) &&
+                route.ToString().Contains(path, StringComparison.Ordinal)));
+            foreach (var item in logs.Events)
+            {
+                Assert.DoesNotContain(sensitive, marker => item.RenderMessage().Contains(marker, StringComparison.Ordinal) ||
+                    item.Properties.Values.Any(value => value.ToString().Contains(marker, StringComparison.Ordinal)));
+                Assert.False(item.Properties.ContainsKey("userId"));
+            }
+        }
+        finally
+        {
+            SentrySdk.Close();
+        }
+    }
+
+    [Fact]
     public async Task RealWorkerTransportDropsWritingCycleFailuresWithoutContaminatingAllowedTelemetry()
     {
         var clock = new TestClock();
@@ -143,9 +208,9 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
             await probes.ExpirationSeen.Task.WaitAsync(limit.Token);
             using var providerHttp = new HttpClient(new PrivateEvaluationHandler(
                 worker.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SyntheticProvider")));
-            ILanguageModelClient client = new AvalAiLanguageModelClient(providerHttp,
-                Options.Create(new AvalAiSettings { ApiKey = EvaluationKey }),
-                new WritingProcessingOptions(), clock);
+            ILanguageModelClient client = new WritingLanguageModelClient(new(providerHttp,
+                Microsoft.Extensions.Options.Options.Create(new AvalAiSettings { ApiKey = EvaluationKey }),
+                new WritingProcessingOptions().RequestTimeout, clock));
             var evaluation = await client.GenerateAsync(WritingEvaluationPrompt.Create(EvaluationQuestion, EvaluationEssay),
                 TimeSpan.FromSeconds(5), limit.Token);
             Assert.Equal(LanguageModelFailure.InvalidFeedback, evaluation.Failure);
@@ -290,6 +355,56 @@ public sealed class WritingSentryPrivacyTests(BandUpTestEnvironment environment)
         {
             CapturePrivate(ApiPrivate);
             throw new InvalidOperationException(ApiPrivate);
+        }
+    }
+
+    private sealed class AssistantBoundaryProbe : IStartupFilter
+    {
+        public const string Marker = "synthetic-private-assistant-boundary";
+        private int requests;
+        public TaskCompletionSource Captured { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, invoke) =>
+            {
+                if (!context.Request.Path.StartsWithSegments("/api/assistant"))
+                {
+                    await invoke(context);
+                    return;
+                }
+
+                var url = $"http://localhost{context.Request.Path}";
+                SentrySdk.AddBreadcrumb(Marker, data: new Dictionary<string, string> { ["url"] = url });
+                await invoke(context);
+                SentrySdk.CaptureEvent(PrivateEvent(Marker, url));
+                if (Interlocked.Increment(ref requests) == 3)
+                {
+                    Captured.TrySetResult();
+                }
+            });
+            next(app);
+        };
+    }
+
+    private sealed class AssistantPrivateProbe(ILogger<AssistantPrivateProbe> logger)
+        : IPipelineBehavior<AskAssistantQuery, AssistantAnswer>
+    {
+        public static string[] Markers { get; } = ["synthetic-private-evidence", "synthetic-private-answer",
+            "synthetic-private-learner-metrics", "synthetic-private-provider-payload", "synthetic-assistant-config-key"];
+
+        public Task<Result<AssistantAnswer>> HandleAsync(AskAssistantQuery query, CancellationToken ct,
+            RequestHandlerDelegate<AssistantAnswer> next)
+        {
+            foreach (var marker in Markers.Append(query.Question))
+            {
+                SentrySdk.AddBreadcrumb(marker);
+                SentrySdk.CaptureMessage(marker);
+                SentrySdk.Logger.LogError(marker);
+                SentrySdk.Metrics.EmitCounter(marker, 1);
+                logger.LogError("{PrivateData}", marker);
+            }
+            throw new InvalidOperationException(query.Question);
         }
     }
 

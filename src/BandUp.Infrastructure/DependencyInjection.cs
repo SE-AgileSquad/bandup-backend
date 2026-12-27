@@ -1,5 +1,6 @@
 using BandUp.Application.Features.Listening.Admin;
 using BandUp.Application.Abstractions;
+using BandUp.Application.Features.Assistant;
 using BandUp.Application.Features.Vocabulary;
 using BandUp.Application.Features.Vocabulary.Admin;
 using BandUp.Application.Features.Vocabulary.Trainer;
@@ -85,6 +86,7 @@ public static class DependencyInjection
             .Validate(options => options.FinalAnswerSeconds >= 0, "Listening final-answer time cannot be negative.")
             .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<ListeningAttemptTimingOptions>>().Value);
+        services.AddLanguageModelClients();
         services.AddCaching(configuration);
         services.AddMessaging(configuration, initializeBrokerOnStartup);
         services.AddSecurity(configuration);
@@ -93,6 +95,8 @@ public static class DependencyInjection
         services.AddBilling();
         services.AddCreditPurchases();
         services.AddSearchRetrieval();
+        services.AddScoped<AssistantEvidenceRetrieval>();
+        services.AddScoped<AssistantLearnerContext>();
         services.AddSingleton<ISearchChunker, SearchChunker>();
         services.AddScoped<ISearchSourceReader, EfSearchSourceReader>();
         services.AddScoped<ISearchIndexStore, EfSearchIndexStore>();
@@ -270,18 +274,6 @@ public static class DependencyInjection
             .Validate(options => options.IsValid(), "Invalid Writing processing settings.")
             .ValidateOnStart();
         services.AddSingleton(provider => provider.GetRequiredService<IOptions<WritingProcessingOptions>>().Value);
-        services.AddOptions<AvalAiSettings>().BindConfiguration(AvalAiSettings.SectionName);
-        services.AddHttpClient<AvalAiLanguageModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                // Skip the HTTP diagnostic handler, which can publish raw request and response objects.
-                ActivityHeadersPropagator = null,
-                AllowAutoRedirect = false,
-                UseCookies = false,
-                MaxResponseDrainSize = 0
-            })
-            .RemoveAllLoggers();
-        services.TryAddTransient<ILanguageModelClient>(provider => provider.GetRequiredService<AvalAiLanguageModelClient>());
         services.AddOptions<WritingPublishingOptions>().BindConfiguration(WritingPublishingOptions.SectionName)
             .Validate(options => options.IsValid(),
                 "Writing publishing intervals, batching and retry settings must be within bounds, with PublishTimeout below LeaseDuration.")
