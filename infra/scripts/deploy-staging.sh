@@ -25,7 +25,6 @@ cd "$(dirname "$0")/../.."
 : "${AI__Retrieval__Indexing__Enabled:?AI__Retrieval__Indexing__Enabled is required}"
 : "${AI__Retrieval__Indexing__PublishNotifications:?AI__Retrieval__Indexing__PublishNotifications is required}"
 : "${AI__Assistant__Enabled:?AI__Assistant__Enabled is required}"
-: "${AI__Assistant__AvalAI__ApiKey:?AI__Assistant__AvalAI__ApiKey is required}"
 
 ENV_FILE="${BANDUP_ENV_FILE:-/home/fpna/bandup/bandup-backend/infra/env/prod.env}"
 COMPOSE=(
@@ -37,6 +36,10 @@ COMPOSE=(
 
 previous_api="$(docker inspect --format '{{.Config.Image}}' bandup-prod-api-1 2>/dev/null || true)"
 previous_worker="$(docker inspect --format '{{.Config.Image}}' bandup-prod-worker-1 2>/dev/null || true)"
+
+if [ "$AI__Assistant__Enabled" = "true" ]; then
+  : "${AI__Assistant__AvalAI__ApiKey:?AI__Assistant__AvalAI__ApiKey is required when Assistant is enabled}"
+fi
 
 MODEL_PATH="${RETRIEVAL_MODEL_PATH:-/srv/bandup/retrieval/current/minilm}"
 for artifact in manifest.json model.onnx config.json tokenizer.json tokenizer_config.json special_tokens_map.json vocab.txt; do
@@ -69,8 +72,8 @@ done
     test "$AI__Retrieval__Indexing__PublishNotifications" = "true"
     test -r "$AI__Retrieval__Embedding__ArtifactPath/manifest.json"
     test "$AI__Retrieval__Reranking__Enabled" = "false"
-    test -n "$AI__Assistant__AvalAI__ApiKey"
     test "$AI__Assistant__AvalAI__Model" = "gpt-4.1-mini"
+    if [ "$AI__Assistant__Enabled" = "true" ]; then test -n "$AI__Assistant__AvalAI__ApiKey"; fi
 '
 
 rollback() {

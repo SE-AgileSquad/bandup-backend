@@ -121,7 +121,7 @@ jobs:
           AI__Assistant__AvalAI__BaseUrl: https://api.avalai.ir/v1
           AI__Assistant__AvalAI__Model: gpt-4.1-mini
           AI__Assistant__AvalAI__MaxOutputTokens: "800"
-          AI__Assistant__AvalAI__ApiKey: ${{ secrets.AI_ASSISTANT_AVALAI_API_KEY || secrets.AI_AVALAI_API_KEY }}
+          AI__Assistant__AvalAI__ApiKey: ${{ secrets.AI_ASSISTANT_AVALAI_API_KEY }}
           CreditPurchases__Enabled: ${{ vars.BILLING_ENABLED }}
           CreditPurchases__Provider: Mock
           CreditPurchases__OrderLifetimeMinutes: ${{ vars.BILLING_ORDER_LIFETIME_MINUTES }}
