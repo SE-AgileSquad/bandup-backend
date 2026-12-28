@@ -76,6 +76,19 @@ services:
       Writing__Processing__LeaseDuration: ${Writing__Processing__LeaseDuration:-00:01:00}
       Writing__Processing__TotalDeadline: ${Writing__Processing__TotalDeadline:-00:02:00}
       Writing__Processing__MaxAttempts: ${Writing__Processing__MaxAttempts:-3}
+      AI__Retrieval__Search__Enabled: ${AI__Retrieval__Search__Enabled:-false}
+      AI__Retrieval__Embedding__Enabled: ${AI__Retrieval__Embedding__Enabled:-false}
+      AI__Retrieval__Embedding__ArtifactPath: ${AI__Retrieval__Embedding__ArtifactPath:-/models/minilm}
+      AI__Retrieval__Indexing__PublishNotifications: ${AI__Retrieval__Indexing__PublishNotifications:-false}
+      AI__Retrieval__Reranking__Enabled: "false"
+      AI__Assistant__Enabled: ${AI__Assistant__Enabled:-false}
+      AI__Assistant__RequestTimeout: ${AI__Assistant__RequestTimeout:-00:00:15}
+      AI__Assistant__RequestsPerMinute: ${AI__Assistant__RequestsPerMinute:-6}
+      AI__Assistant__MaxConcurrentRequests: ${AI__Assistant__MaxConcurrentRequests:-2}
+      AI__Assistant__AvalAI__BaseUrl: ${AI__Assistant__AvalAI__BaseUrl:-https://api.avalai.ir/v1}
+      AI__Assistant__AvalAI__Model: ${AI__Assistant__AvalAI__Model:-gpt-4.1-mini}
+      AI__Assistant__AvalAI__MaxOutputTokens: ${AI__Assistant__AvalAI__MaxOutputTokens:-800}
+      AI__Assistant__AvalAI__ApiKey: ${AI__Assistant__AvalAI__ApiKey:-}
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
@@ -101,6 +114,8 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+    volumes:
+      - ${RETRIEVAL_MODEL_PATH:-/srv/bandup/retrieval/current/minilm}:/models/minilm:ro
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/live"]
       interval: 10s
@@ -133,11 +148,18 @@ services:
       Writing__Processing__LeaseDuration: ${Writing__Processing__LeaseDuration:-00:01:00}
       Writing__Processing__TotalDeadline: ${Writing__Processing__TotalDeadline:-00:02:00}
       Writing__Processing__MaxAttempts: ${Writing__Processing__MaxAttempts:-3}
+      AI__Retrieval__Indexing__Enabled: ${AI__Retrieval__Indexing__Enabled:-false}
+      AI__Retrieval__Embedding__Enabled: ${AI__Retrieval__Embedding__Enabled:-false}
+      AI__Retrieval__Embedding__ArtifactPath: ${AI__Retrieval__Embedding__ArtifactPath:-/models/minilm}
+      AI__Retrieval__Reranking__Enabled: "false"
       Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-}
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
     depends_on:
       db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    volumes:
+      - ${RETRIEVAL_MODEL_PATH:-/srv/bandup/retrieval/current/minilm}:/models/minilm:ro
     networks: [backend]
     restart: unless-stopped
 
