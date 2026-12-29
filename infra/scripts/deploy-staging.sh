@@ -19,6 +19,12 @@ cd "$(dirname "$0")/../.."
 : "${CAPTCHA_SITE_KEY:?CAPTCHA_SITE_KEY is required}"
 : "${CAPTCHA_SECRET_KEY:?CAPTCHA_SECRET_KEY is required}"
 : "${CreditPurchases__Enabled:?CreditPurchases__Enabled is required}"
+: "${AI__Retrieval__Search__Enabled:?AI__Retrieval__Search__Enabled is required}"
+: "${AI__Retrieval__Embedding__Enabled:?AI__Retrieval__Embedding__Enabled is required}"
+: "${AI__Retrieval__Embedding__ArtifactPath:?AI__Retrieval__Embedding__ArtifactPath is required}"
+: "${AI__Retrieval__Indexing__Enabled:?AI__Retrieval__Indexing__Enabled is required}"
+: "${AI__Retrieval__Indexing__PublishNotifications:?AI__Retrieval__Indexing__PublishNotifications is required}"
+: "${AI__Assistant__Enabled:?AI__Assistant__Enabled is required}"
 
 ENV_FILE="${BANDUP_ENV_FILE:-/home/fpna/bandup/bandup-backend/infra/env/prod.env}"
 COMPOSE=(
@@ -31,6 +37,15 @@ COMPOSE=(
 previous_api="$(docker inspect --format '{{.Config.Image}}' bandup-prod-api-1 2>/dev/null || true)"
 previous_worker="$(docker inspect --format '{{.Config.Image}}' bandup-prod-worker-1 2>/dev/null || true)"
 
+if [ "$AI__Assistant__Enabled" = "true" ]; then
+  : "${AI__Assistant__AvalAI__ApiKey:?AI__Assistant__AvalAI__ApiKey is required when Assistant is enabled}"
+fi
+
+MODEL_PATH="${RETRIEVAL_MODEL_PATH:-/srv/bandup/retrieval/current/minilm}"
+for artifact in manifest.json model.onnx config.json tokenizer.json tokenizer_config.json special_tokens_map.json vocab.txt; do
+  test -r "$MODEL_PATH/$artifact" || { echo "Missing retrieval artifact: $MODEL_PATH/$artifact" >&2; exit 1; }
+done
+
 "${COMPOSE[@]}" config --quiet
 "${COMPOSE[@]}" run --rm --no-deps -T --entrypoint sh worker -ec '
     test "$Features__WritingSubmissionEnabled" = "true"
@@ -42,12 +57,23 @@ previous_worker="$(docker inspect --format '{{.Config.Image}}' bandup-prod-worke
     test "$Writing__Processing__LeaseDuration" = "00:04:10"
     test "$Writing__Processing__TotalDeadline" = "00:05:00"
     test "$Writing__Processing__MaxAttempts" = "1"
+    test "$AI__Retrieval__Indexing__Enabled" = "true"
+    test "$AI__Retrieval__Embedding__Enabled" = "true"
+    test -r "$AI__Retrieval__Embedding__ArtifactPath/manifest.json"
+    test "$AI__Retrieval__Reranking__Enabled" = "false"
 '
 "${COMPOSE[@]}" run --rm --no-deps -T --entrypoint sh api -ec '
     test "$Captcha__Provider" = "Turnstile"
     test -n "$Captcha__SiteKey"
     test -n "$Captcha__SecretKey"
     test "$CreditPurchases__Enabled" = "true"
+    test "$AI__Retrieval__Search__Enabled" = "true"
+    test "$AI__Retrieval__Embedding__Enabled" = "true"
+    test "$AI__Retrieval__Indexing__PublishNotifications" = "true"
+    test -r "$AI__Retrieval__Embedding__ArtifactPath/manifest.json"
+    test "$AI__Retrieval__Reranking__Enabled" = "false"
+    test "$AI__Assistant__AvalAI__Model" = "gpt-4.1-mini"
+    if [ "$AI__Assistant__Enabled" = "true" ]; then test -n "$AI__Assistant__AvalAI__ApiKey"; fi
 '
 
 rollback() {

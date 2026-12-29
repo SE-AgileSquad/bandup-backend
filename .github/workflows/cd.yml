@@ -109,6 +109,19 @@ jobs:
           Writing__Processing__LeaseDuration: ${{ vars.WRITING_LEASE_DURATION }}
           Writing__Processing__TotalDeadline: ${{ vars.WRITING_TOTAL_DEADLINE }}
           Writing__Processing__MaxAttempts: ${{ vars.WRITING_MAX_ATTEMPTS }}
+          AI__Retrieval__Search__Enabled: "true"
+          AI__Retrieval__Embedding__Enabled: "true"
+          AI__Retrieval__Embedding__ArtifactPath: /models/minilm
+          AI__Retrieval__Indexing__Enabled: "true"
+          AI__Retrieval__Indexing__PublishNotifications: "true"
+          AI__Assistant__Enabled: ${{ vars.ASSISTANT_ENABLED }}
+          AI__Assistant__RequestTimeout: "00:00:15"
+          AI__Assistant__RequestsPerMinute: "6"
+          AI__Assistant__MaxConcurrentRequests: "2"
+          AI__Assistant__AvalAI__BaseUrl: https://api.avalai.ir/v1
+          AI__Assistant__AvalAI__Model: gpt-4.1-mini
+          AI__Assistant__AvalAI__MaxOutputTokens: "800"
+          AI__Assistant__AvalAI__ApiKey: ${{ secrets.AI_ASSISTANT_AVALAI_API_KEY }}
           CreditPurchases__Enabled: ${{ vars.BILLING_ENABLED }}
           CreditPurchases__Provider: Mock
           CreditPurchases__OrderLifetimeMinutes: ${{ vars.BILLING_ORDER_LIFETIME_MINUTES }}
