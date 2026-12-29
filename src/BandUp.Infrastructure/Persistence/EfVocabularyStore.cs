@@ -69,6 +69,26 @@ public sealed class EfVocabularyStore(BandUpDbContext context) : IVocabularyStor
         return result;
     }
 
+    public async Task<IReadOnlyList<VocabularyRecommendationCandidate>> ListRecommendationCandidatesAsync(
+        Guid userId, DateOnly today, DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    {
+        var query = from card in context.VocabCards.AsNoTracking()
+                    join review in context.ReviewItems.AsNoTracking()
+                        on new { card.UserId, Id = (Guid?)card.Id }
+                        equals new { review.UserId, Id = review.VocabCardId }
+                    where card.UserId == userId && card.CreatedAt <= now
+                    orderby review.DueDate <= today descending, review.DueDate, review.LeitnerBox,
+                        review.StreakCorrect, card.CreatedAt descending, card.Id
+                    select new VocabularyRecommendationCandidate(
+                        card.Id,
+                        card.CatalogWord != null ? card.CatalogWord.Word : card.Word,
+                        card.CatalogWord != null ? card.CatalogWord.ContextSentence : card.ContextSentence,
+                        card.CatalogWord != null ? card.CatalogWord.Paraphrase : card.Paraphrase,
+                        review.DueDate, review.LeitnerBox, review.StreakCorrect);
+
+        return await query.Take(Math.Clamp(limit, 1, 24)).ToListAsync(cancellationToken);
+    }
+
     public async Task<bool> DeleteCardAsync(Guid userId, Guid cardId, CancellationToken cancellationToken) =>
         // Serialize with saves and completions. The cascade removes the schedule and detaches its history.
         await context.Database.ExecuteSqlInterpolatedAsync($"""

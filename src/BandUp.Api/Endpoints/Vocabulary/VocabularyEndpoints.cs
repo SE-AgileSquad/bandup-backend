@@ -25,6 +25,12 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             .WithName("Vocabulary_ListCatalog").Produces<PagedResult<CatalogVocabularyDto>>();
         vocabulary.MapGet("/summary", SummaryAsync).WithName("Vocabulary_GetSummary").Produces<VocabularySummaryDto>().ProducesProblem(400);
 
+        vocabulary.MapGet("/recommendations", RecommendationsAsync)
+            .WithName("Vocabulary_GetRecommendations")
+            .WithSummary("Get agent-selected vocabulary cards to study next.")
+            .Produces<VocabularyRecommendationsResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+
         vocabulary.MapPost("/cards", SaveCardAsync)
             .WithName("Vocabulary_SaveCard").Produces<SavedVocabCardDto>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status403Forbidden)
@@ -66,6 +72,15 @@ public sealed class VocabularyEndpoints : IEndpointGroup
             return zone.ToProblem(http);
         }
         var result = await dispatcher.QueryAsync<GetVocabularySummaryQuery, VocabularySummaryDto>(new(zone.Value), http.RequestAborted);
+        return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
+    }
+
+    private static async Task<IResult> RecommendationsAsync(
+        [FromQuery] string? timeZone, IDispatcher dispatcher, HttpContext http)
+    {
+        Result<VocabularyRecommendationsResponse> result = await dispatcher.QueryAsync<
+            GetVocabularyRecommendationsQuery, VocabularyRecommendationsResponse>(
+                new(timeZone), http.RequestAborted);
         return result.IsSuccess ? TypedResults.Ok(result.Value) : result.ToProblem(http);
     }
 
