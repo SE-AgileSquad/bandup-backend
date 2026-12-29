@@ -37,6 +37,8 @@ COMPOSE=(
 previous_api="$(docker inspect --format '{{.Config.Image}}' bandup-prod-api-1 2>/dev/null || true)"
 previous_worker="$(docker inspect --format '{{.Config.Image}}' bandup-prod-worker-1 2>/dev/null || true)"
 
+deployment_succeeded=false
+
 if [ "$AI__Assistant__Enabled" = "true" ]; then
   : "${AI__Assistant__AvalAI__ApiKey:?AI__Assistant__AvalAI__ApiKey is required when Assistant is enabled}"
 fi
@@ -80,17 +82,33 @@ rollback() {
   if [ -n "$previous_api" ] && [ -n "$previous_worker" ]; then
     echo "Deployment failed; restoring previous images."
     API_IMAGE="$previous_api" WORKER_IMAGE="$previous_worker" "${COMPOSE[@]}" up -d --no-deps api worker
+  else
+    echo "Deployment failed; no previous API and Worker images were found, so rollback is unavailable." >&2
   fi
 }
-trap rollback ERR
+
+# An explicit `exit 1` does not fire Bash's ERR trap. Use EXIT so health-check
+# timeouts and every other failed deployment path restore the previous release.
+on_exit() {
+  local status=$?
+  trap - EXIT
+
+  if [ "$deployment_succeeded" != "true" ]; then
+    rollback || status=1
+  fi
+
+  exit "$status"
+}
+trap on_exit EXIT
 
 "${COMPOSE[@]}" pull api worker
 "${COMPOSE[@]}" run --rm api --migrate
 "${COMPOSE[@]}" up -d --no-deps api worker
 
 for _ in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:8000/health >/dev/null; then
-    trap - ERR
+  if curl --fail --silent http://127.0.0.1:8000/ready >/dev/null \
+      && [ "$(docker inspect --format '{{.State.Status}}' bandup-prod-worker-1 2>/dev/null || true)" = "running" ]; then
+    deployment_succeeded=true
     docker image prune -f
     "${COMPOSE[@]}" ps
     exit 0
@@ -98,5 +116,6 @@ for _ in $(seq 1 30); do
   sleep 3
 done
 
+echo "API readiness or Worker startup timed out." >&2
 docker logs --tail 100 bandup-prod-api-1 || true
 exit 1
