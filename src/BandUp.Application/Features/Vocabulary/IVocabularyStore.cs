@@ -13,6 +13,8 @@ public interface IVocabularyStore
     void AddCard(VocabCard card);
     void AddReview(ReviewItem review);
     Task<PagedResult<VocabCardDto>> ListCardsAsync(Guid userId, PageRequest page, CancellationToken cancellationToken);
+    Task<IReadOnlyList<VocabularyRecommendationCandidate>> ListRecommendationCandidatesAsync(
+        Guid userId, DateOnly today, DateTimeOffset now, int limit, CancellationToken cancellationToken);
     Task<bool> DeleteCardAsync(Guid userId, Guid cardId, CancellationToken cancellationToken);
     Task<PagedResult<DueVocabularyReviewDto>> ListDueAsync(
         Guid userId, DateOnly today, DateTimeOffset now, PageRequest page, CancellationToken cancellationToken);
