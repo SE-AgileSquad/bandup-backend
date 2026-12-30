@@ -15,13 +15,14 @@ public sealed class EditQuestionHandler(IAdminPassageStore store, ICurrentUser c
         {
             return Result<bool>.Failure(draft.Error!);
         }
-        Result<bool> mapped = await AdminQuestionVocabulary.ApplyAsync(draft.Value, command.Input.VocabularyIds,
+        var (passage, question) = draft.Value;
+        Result<bool> mapped = await AdminQuestionVocabulary.ApplyAsync(question, command.Input.VocabularyIds,
             vocabularyStore, cancellationToken);
         if (mapped.IsFailure)
         {
             return mapped;
         }
-        var linked = await AdminQuestionLesson.ApplyAsync(draft.Value, command.Input.LessonId, lessonStore, cancellationToken);
-        return linked.IsFailure ? linked : AdminQuestionContent.Apply(draft.Value, command.Input, currentUser, clock);
+        var linked = await AdminQuestionLesson.ApplyAsync(question, command.Input.LessonId, lessonStore, cancellationToken);
+        return linked.IsFailure ? linked : AdminQuestionContent.Apply(passage, question, command.Input, currentUser, clock);
     }
 }

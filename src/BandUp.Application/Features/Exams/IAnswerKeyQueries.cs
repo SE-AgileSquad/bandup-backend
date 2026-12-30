@@ -30,4 +30,7 @@ public sealed record QuestionReview(
     string? Explanation,
     string? EvidenceSentence,
     string? UnspecifiedPart,
-    string? MisleadingSentence);
+    string? MisleadingSentence)
+{
+    public ReadingQuestionSettings? Settings { get; init; }
+}

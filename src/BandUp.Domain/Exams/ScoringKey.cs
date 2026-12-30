@@ -11,4 +11,13 @@ public sealed record ScoringKey(
     Guid QuestionId,
     QuestionType Type,
     string CorrectAnswer,
-    IReadOnlyList<string> AcceptedVariants);
+    IReadOnlyList<string> AcceptedVariants)
+{
+    public ReadingQuestionSettings? Settings { get; init; }
+
+    public IReadOnlyList<QuestionOption>? HeadingOptions { get; init; }
+
+    public IReadOnlyList<QuestionOption>? Options => HeadingOptions ?? Settings?.Options;
+
+    public QuestionOption? CorrectOption => QuestionOption.Find(Options, CorrectAnswer);
+}

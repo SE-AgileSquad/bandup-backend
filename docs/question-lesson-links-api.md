@@ -9,7 +9,8 @@ different lessons. No automatic type-level or error-pattern fallback is used.
 
 `GET /api/admin/lessons/suggestions?questionType=TrueFalseNotGiven&search=given&page=1&pageSize=20`
 
-Requires an active Admin or SuperAdmin. questionType is mandatory and must be supported.
+Requires an active Admin or SuperAdmin. `questionType` is mandatory and accepts
+`TrueFalseNotGiven`, `SentenceCompletion`, `SingleChoice`, `ShortAnswer` and `MatchingHeadings`.
 The search is a case-insensitive substring of title, trimming surrounding whitespace;
 blank search lists all eligible lessons. Only Published lessons matching that exact type
 are returned. Pagination defaults to 20, max 100; order is sortOrder, title, then ID.

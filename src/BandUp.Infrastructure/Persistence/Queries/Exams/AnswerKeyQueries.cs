@@ -25,11 +25,20 @@ internal sealed class AnswerKeyQueries(BandUpDbContext context) : IAnswerKeyQuer
                     question.Id,
                     question.Type,
                     key.CorrectAnswer,
+                    question.Settings,
                     Variants = EF.Property<List<string>>(key, "_acceptedVariants"),
                 })
             .ToListAsync(cancellationToken);
 
-        return [.. rows.Select(row => new ScoringKey(row.Id, row.Type, row.CorrectAnswer, row.Variants))];
+        HeadingLayout? layout = rows.Any(row => row.Type == QuestionType.MatchingHeadings)
+            ? await context.Passages.AsNoTracking().Where(passage => passage.Id == passageId)
+                .Select(passage => passage.HeadingLayout).SingleAsync(cancellationToken)
+            : null;
+        return [.. rows.Select(row => new ScoringKey(row.Id, row.Type, row.CorrectAnswer, row.Variants)
+        {
+            Settings = row.Settings,
+            HeadingOptions = layout?.FindGroup(row.Settings?.HeadingGroupId)?.Headings,
+        })];
     }
 
     public async Task<IReadOnlyList<QuestionReview>> GetReviewAsync(
@@ -49,6 +58,6 @@ internal sealed class AnswerKeyQueries(BandUpDbContext context) : IAnswerKeyQuer
                     question.Explanation,
                     question.EvidenceSentence,
                     question.UnspecifiedPart,
-                    question.MisleadingSentence))
+                    question.MisleadingSentence) { Settings = question.Settings })
             .ToListAsync(cancellationToken);
 }

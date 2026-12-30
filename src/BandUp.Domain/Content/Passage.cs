@@ -13,6 +13,7 @@ public sealed class Passage : Entity
 
     public string Title { get; private set; } = null!;
     public string Body { get; private set; } = null!;
+    public HeadingLayout? HeadingLayout { get; private set; }
     public string SourceNote { get; private set; } = null!;
     public string UsageBasis { get; private set; } = null!;
     public int DurationMinutes { get; private set; } = DefaultDurationMinutes;
@@ -41,7 +42,8 @@ public sealed class Passage : Entity
         string sourceNote,
         string usageBasis,
         Guid createdBy,
-        int durationMinutes = DefaultDurationMinutes)
+        int durationMinutes = DefaultDurationMinutes,
+        HeadingLayout? headingLayout = null)
     {
         if (createdBy == Guid.Empty)
         {
@@ -49,11 +51,12 @@ public sealed class Passage : Entity
         }
 
         Passage passage = new() { CreatedBy = createdBy };
-        passage.EditDraft(title, body, sourceNote, usageBasis, durationMinutes);
+        passage.EditDraft(title, body, sourceNote, usageBasis, durationMinutes, headingLayout);
         return passage;
     }
 
-    public void EditDraft(string title, string body, string sourceNote, string usageBasis, int? durationMinutes = null)
+    public void EditDraft(string title, string body, string sourceNote, string usageBasis,
+        int? durationMinutes = null, HeadingLayout? headingLayout = null)
     {
         EnsureDraft();
 
@@ -68,7 +71,18 @@ public sealed class Passage : Entity
             throw new DomainException("A passage requires a title, body, source note and usage basis.");
         }
 
-        if (!string.Equals(Body, body, StringComparison.Ordinal))
+        bool bodyChanged = !string.Equals(Body, body, StringComparison.Ordinal);
+        if (bodyChanged && HeadingLayout is not null && headingLayout is null)
+        {
+            throw new DomainException("Send the updated heading layout when changing a passage body with heading paragraphs.");
+        }
+
+        if (headingLayout is not null)
+        {
+            SetHeadingLayout(headingLayout.IsEmpty ? null : headingLayout, body);
+        }
+
+        if (bodyChanged)
         {
             foreach (Question question in _questions)
             {
@@ -81,6 +95,31 @@ public sealed class Passage : Entity
         SourceNote = sourceNote;
         UsageBasis = usageBasis;
         DurationMinutes = durationMinutes ?? DurationMinutes;
+    }
+
+    private void SetHeadingLayout(HeadingLayout? next, string body)
+    {
+        next?.Validate(body);
+        if ((next is null && HeadingLayout is null) || (next is not null && HeadingLayout?.HasSameContent(next) == true))
+        {
+            return;
+        }
+
+        foreach (Question question in _questions.Where(item => item.Type == QuestionType.MatchingHeadings))
+        {
+            var group = next?.FindGroup(question.Settings?.HeadingGroupId);
+            if (group is null || next?.FindParagraph(question.Settings?.ParagraphId) is null
+                || (question.AnswerKey is { } key && QuestionOption.Find(group.Headings, key.CorrectAnswer) is null))
+            {
+                throw new DomainException("Change or clear questions and keys that reference a removed heading, group or paragraph.");
+            }
+        }
+
+        HeadingLayout = next;
+        foreach (Question question in _questions.Where(item => item.Type == QuestionType.MatchingHeadings))
+        {
+            question.InvalidateAnswerKeyVerification();
+        }
     }
 
     public Question AddQuestion(QuestionType type, string prompt, int sortOrder)
@@ -126,7 +165,42 @@ public sealed class Passage : Entity
 
         foreach (Question question in _questions)
         {
-            issues.AddRange(question.GetPublicationIssues());
+            issues.AddRange(question.GetPublicationIssues(passageBody: Body, headingLayout: HeadingLayout));
+        }
+
+        Question[] matching = _questions.Where(question => question.Type == QuestionType.MatchingHeadings).ToArray();
+        foreach (var duplicate in matching.Where(question => question.Settings?.ParagraphId is not null)
+            .GroupBy(question => question.Settings!.ParagraphId).Where(group => group.Count() > 1))
+        {
+            foreach (Question question in duplicate)
+            {
+                issues.Add(new("paragraphId", "A target paragraph can only have one scored slot.", question.Id));
+            }
+        }
+
+        foreach (HeadingGroup group in HeadingLayout?.HeadingGroups ?? [])
+        {
+            string field = $"headingLayout.headingGroups.{group.Id}";
+            Question[] slots = matching.Where(question => question.Settings?.HeadingGroupId == group.Id).ToArray();
+            if (slots.Length < 2)
+            {
+                issues.Add(new(field, "A heading group needs at least two scored slots."));
+            }
+
+            if (group.Headings.Count <= slots.Length)
+            {
+                issues.Add(new(field + ".headings", "The heading bank needs more headings than scored slots."));
+            }
+
+            var duplicateKeys = slots.Where(question => question.AnswerKey is not null)
+                .GroupBy(question => question.AnswerKey!.CorrectAnswer).Where(keys => keys.Count() > 1);
+            foreach (var keys in duplicateKeys)
+            {
+                foreach (Question question in keys)
+                {
+                    issues.Add(new("correctOptionId", "A correct heading can only be used once in its group.", question.Id));
+                }
+            }
         }
 
         return issues;
@@ -149,14 +223,14 @@ public sealed class Passage : Entity
             throw new DomainException("Only a previously published passage can be revised.");
         }
 
-        Passage revision = CreateDraft(Title, Body, SourceNote, UsageBasis, createdBy, DurationMinutes);
+        Passage revision = CreateDraft(Title, Body, SourceNote, UsageBasis, createdBy, DurationMinutes, HeadingLayout);
         revision.Version = checked(Version + 1);
         revision.PreviousVersionId = Id;
         revision.PhotoId = PhotoId;
 
         foreach (Question question in _questions)
         {
-            revision._questions.Add(question.CopyTo(revision.Id));
+            revision._questions.Add(question.CopyTo(revision.Id, HeadingLayout));
         }
 
         return revision;

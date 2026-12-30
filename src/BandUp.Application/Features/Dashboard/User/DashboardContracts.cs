@@ -152,6 +152,9 @@ public sealed record DashboardLatestReadingDto(
     IReadOnlyList<QuestionResultDto> Mistakes)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HeadingLayout? HeadingLayout { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScoreLabel => EstimatedBand.HasValue ? DashboardMetricRules.EstimatedScoreLabel : null;
 }
 

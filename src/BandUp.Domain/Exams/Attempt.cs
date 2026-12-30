@@ -51,6 +51,26 @@ public sealed class Attempt : Entity
 
     public IReadOnlyList<AttemptAnswer> Answers => _answers.AsReadOnly();
 
+    /// <summary>Checks the effective choices before applying any changes to the attempt.</summary>
+    public bool ReusesHeading(IReadOnlyDictionary<Guid, Guid> groupsByQuestion, IReadOnlyList<SubmittedAnswer> changes)
+    {
+        if (groupsByQuestion.Count == 0)
+        {
+            return false;
+        }
+
+        var merged = _answers.Where(answer => groupsByQuestion.ContainsKey(answer.QuestionId))
+            .ToDictionary(answer => answer.QuestionId, answer => answer.SelectedAnswer);
+        foreach (var answer in changes.Where(answer => groupsByQuestion.ContainsKey(answer.QuestionId)))
+        {
+            merged[answer.QuestionId] = answer.SelectedAnswer;
+        }
+
+        HashSet<(Guid GroupId, Guid HeadingId)> used = [];
+        return merged.Any(pair => Guid.TryParseExact(pair.Value, "D", out Guid headingId)
+            && !used.Add((groupsByQuestion[pair.Key], headingId)));
+    }
+
     public static Attempt Start(Guid userId, Guid passageId, DateTimeOffset now, TimeSpan duration)
     {
         if (userId == Guid.Empty)

@@ -82,7 +82,9 @@ internal sealed class ReadDashboardReadingHandler(
             return Result<DashboardReadingAccuracyResponse>.Success(new(calendar.Context, calendar.AccuracyPeriod,
                 DashboardWidgetDto<DashboardReadingAccuracyDto>.Empty()));
         }
-        QuestionType[] supported = [QuestionType.TrueFalseNotGiven, QuestionType.SentenceCompletion];
+        QuestionType[] supported = [.. Enum.GetValues<QuestionType>().Where(type =>
+            type is QuestionType.TrueFalseNotGiven or QuestionType.SentenceCompletion
+            || counts.ByQuestionType.Any(row => row.QuestionType == type && row.TotalQuestions > 0))];
         DashboardQuestionTypeAccuracyDto[] types = [.. supported.Select(type =>
         {
             ExamDashboardTypeCountsDto? row = counts.ByQuestionType.SingleOrDefault(row => row.QuestionType == type);
@@ -121,7 +123,10 @@ internal sealed class ReadDashboardReadingHandler(
             .Take(DashboardMetricRules.MistakePreviewLimit)];
         return Result<DashboardLatestReadingResponse>.Success(new(context,
             DashboardWidgetDto<DashboardLatestReadingDto>.Ready(new(source.AttemptId, source.PassageId,
-                source.PassageTitle, source.SubmittedAt, source.RawScore, source.TotalQuestions, source.ApproxBand, mistakes))));
+                source.PassageTitle, source.SubmittedAt, source.RawScore, source.TotalQuestions, source.ApproxBand, mistakes)
+            {
+                HeadingLayout = mistakes.Any(question => question.Type == QuestionType.MatchingHeadings) ? source.HeadingLayout : null,
+            })));
     }
 
     private async Task<Guid?> OwnerAsync(CancellationToken ct) =>

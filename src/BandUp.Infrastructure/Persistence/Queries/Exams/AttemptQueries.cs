@@ -51,12 +51,12 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
                 on question.Id equals answer.QuestionId into answers
             from answer in answers.DefaultIfEmpty()
             where question.PassageId == latest.PassageId && question.Status == QuestionStatus.Published
-            select new { question.Id, question.Type, key.CorrectAnswer, SelectedAnswer = answer == null ? null : answer.SelectedAnswer,
+            select new { question.Id, question.Type, key.CorrectAnswer, question.Settings, SelectedAnswer = answer == null ? null : answer.SelectedAnswer,
                 IsCorrect = answer != null && answer.IsCorrect == true })
             .ToListAsync(cancellationToken);
         ReadingAttemptDiagnostics diagnostics = ReadingAttemptDiagnostics.From(rows.Select(row =>
             (row.Type, row.IsCorrect, ReadingErrorClassifier.Classify(
-                row.Type, row.CorrectAnswer, row.SelectedAnswer, row.IsCorrect))));
+                row.Type, row.CorrectAnswer, row.SelectedAnswer, row.IsCorrect, row.Settings?.WordLimit))));
 
         return new(completed, hasStarted, resume, new(latest.Id, latest.Title))
         {
@@ -71,7 +71,7 @@ internal sealed class AttemptQueries(BandUpDbContext context) : IAttemptQueries
         context.Passages
             .AsNoTracking()
             .Where(passage => passage.Id == passageId)
-            .Select(passage => new AttemptResultPassage(passage.Title, passage.Body, passage.Version))
+            .Select(passage => new AttemptResultPassage(passage.Title, passage.Body, passage.Version, passage.HeadingLayout))
             .SingleAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<BandUp.Application.Features.Vocabulary.CatalogVocabularyDto>>> GetQuestionVocabularyAsync(

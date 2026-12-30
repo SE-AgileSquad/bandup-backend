@@ -12,7 +12,7 @@ Optional filters combine with AND and apply before pagination:
 
 | Parameter | Values |
 | --- | --- |
-| `questionType` | `TrueFalseNotGiven`, `SentenceCompletion` |
+| `questionType` | `TrueFalseNotGiven`, `SentenceCompletion`, `SingleChoice`, `ShortAnswer`, `MatchingHeadings` |
 | `errorPattern` | The [Reading diagnostic code](reading-review-frontend-integration.md#result-and-review) for the original exam outcome, for example `Unanswered`. Incompatible filter combinations yield no matching occurrences. |
 | `practiceStatus` | `NotPracticed`, `NeedsPractice`, `AnsweredCorrectly` |
 | `page`, `pageSize` | One-based page, default size 20, size clamped to 1–100 |
@@ -68,6 +68,13 @@ Results sort by original `submittedAt`, `attemptId`, then `questionId`, all desc
 
 Render the historical text and prompt as the exercise. This response omits the key, accepted variants, explanations and evidence feedback. The existing Reading Review route still serves the original exam result.
 
+Single Choice detail includes the original ordered `options: [{ id, text }]`.
+Short Answer and limited Sentence Completion detail include `wordLimit`, using the
+same fields and counting rules as [Reading practice](reading-review-frontend-integration.md#question-inputs).
+Matching Headings detail includes the original `headingLayout`, `headingGroupId`
+and `paragraphId`. Render the target paragraph from `passageBody` and use the bank from
+the referenced group. [Matching Headings payloads](reading-review-frontend-integration.md#matching-headings)
+
 ## Submit a retry
 
 `POST /api/me/mistakes/{attemptId}/{questionId}/retry` requires `Content-Type: application/json`, `X-Requested-With: bandup` and `Idempotency-Key`. Send a nonblank key up to 100 characters and a nonblank answer up to 500 characters.
@@ -75,6 +82,13 @@ Render the historical text and prompt as the exercise. This response omits the k
 ```json
 { "selectedAnswer": "False" }
 ```
+
+For Single Choice and Matching Headings, send the option or heading UUID string in
+`selectedAnswer`. An ID outside the relevant bank returns 400. A heading retry is
+an independent question, so other slots' previous selections do not restrict it.
+The result includes `retry.correctOptionId`
+and the display label in `retry.correctAnswer`. Text answers use the existing
+string input and may receive `WordLimitExceeded` with an incorrect grade.
 
 200 response:
 
@@ -104,7 +118,18 @@ Render the historical text and prompt as the exercise. This response omits the k
 }
 ```
 
-`retry` is stable when the same occurrence, key and exact answer text are replayed. A new intentional submission needs a new key even when the answer repeats. The server grades with the original passage version's key, including accepted Sentence Completion variants. Correct retries have a null `errorPattern`. A Not Given key uses `unspecifiedPart` and a null evidence sentence.
+`retry` is stable when the same occurrence, key, and answer are replayed. TFNG,
+Sentence Completion, and Short Answer compare the submitted text exactly for
+idempotency, including case and whitespace. Single Choice and Matching Headings
+compare the canonical UUID. Letter case and surrounding whitespace in an otherwise
+valid dashed UUID do not affect replay. A new intentional submission needs a new key
+even when the answer repeats.
+
+The server grades with the original passage version's key, including accepted
+text variants. Correct retries have a null `errorPattern`. A Not Given key uses
+`unspecifiedPart` and a null evidence sentence. For Matching Headings, use the
+target paragraph from mistake detail as evidence. `retry.evidenceSentence` may be
+`null`.
 
 The outer `progress`, `relatedLessonId`, and `recommendation` are live. On a replay they can reflect intervening retries, mapping changes or lesson completion. Incorrect retries can include the [Review recommendation](reading-review-frontend-integration.md#result-and-review), evaluated using the persisted retry time. Practice state considers the latest retry by `retriedAt` descending, then ID descending. `NotPracticed` means no retry, `NeedsPractice` means the latest retry was incorrect, and `AnsweredCorrectly` means the latest retry was correct.
 
@@ -119,6 +144,6 @@ in SRS and does not change the My Mistakes retry status.
 | 400 | Invalid input, filter or missing required mutation header |
 | 401 | No valid session |
 | 404 | Unknown, non-owned or ineligible attempt/question occurrence |
-| 409 | The occurrence and key already have a retry with different answer text, including changes in case or spacing |
+| 409 | The occurrence and key already have a retry with different text for a text question or a different canonical UUID for a choice-based question |
 
 Application failures use the shared ProblemDetails contract. For an ambiguous response, retry with the same key and answer.

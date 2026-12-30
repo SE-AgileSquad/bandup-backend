@@ -1,7 +1,6 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Learning;
-using BandUp.Domain.Content;
 
 namespace BandUp.Application.Features.Reading.GetPassage;
 
@@ -24,11 +23,17 @@ public sealed class GetPassageHandler(IReadingQueries readingQueries, ILessonQue
             return Result<PassageDto>.Failure(Error.NotFound("The passage does not exist or is not available."));
         }
 
-        var lessonsByQuestion = await lessonQueries.GetQuestionLessonIdsAsync(
+        return Result<PassageDto>.Success(await WithLessonLinksAsync(passage, lessonQueries, cancellationToken));
+    }
+
+    internal static async Task<PassageDto> WithLessonLinksAsync(PassageDto passage, ILessonQueries lessons,
+        CancellationToken cancellationToken)
+    {
+        var lessonsByQuestion = await lessons.GetQuestionLessonIdsAsync(
             passage.Questions.Select(question => question.Id).ToArray(), cancellationToken);
         QuestionDto[] questions = [.. passage.Questions.Select(question => question with
         { RelatedLessonId = lessonsByQuestion.GetValueOrDefault(question.Id) is var id && id != Guid.Empty ? id : null })];
 
-        return Result<PassageDto>.Success(passage with { Questions = questions });
+        return passage with { Questions = questions };
     }
 }

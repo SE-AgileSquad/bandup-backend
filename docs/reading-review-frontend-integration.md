@@ -26,7 +26,7 @@ Dashboard data after mutations as described in the [Dashboard integration guide]
 | `GET /api/reading/passages?page=1&pageSize=20` | `200` with `{ items, page, pageSize, totalCount }`. Each item has `id`, `title`, `version`, `publishedAt`, and `questionCount`. |
 | `GET /api/reading/passages/{passageId}` | `200` with `id`, `title`, `body`, `version`, `publishedAt`, and `questions`. Each question has `id`, `type`, `prompt`, `sortOrder`, and nullable `relatedLessonId`. Both Reading routes expose published passages only. This detail returns `404` for a draft, archived, or unknown ID. |
 | `POST /api/attempts` with `{ "passageId": "…" }` | `201` with a new attempt state and `Location`, or `200` with the existing attempt state while that learner can still answer. The passage must be published. |
-| `GET /api/attempts/{attemptId}` | `200` with attempt state. |
+| `GET /api/attempts/{attemptId}` | `200` with attempt state. Add `?includePassage=true` to include the owner's original, key-free passage in `passage`, even if that revision is archived. |
 | `PUT /api/attempts/{attemptId}/answers/{questionId}` with `{ "selectedAnswer": "…" }` | `200` with the updated attempt state. |
 | `POST /api/attempts/{attemptId}/submit` with `Idempotency-Key` and optional `{ "answers": [{ "questionId": "…", "selectedAnswer": "…" }] }` | `200` with the result below. Send `{}` to submit the answers already saved on the server. |
 | `GET /api/attempts/{attemptId}/result` | `200` with the same result shape for a submitted attempt. Use the attempt ID to reopen Review after refresh or sign-in. |
@@ -40,22 +40,84 @@ Dashboard data after mutations as described in the [Dashboard integration guide]
 - Attempt state has `id`, `passageId`, `status`, `startedAt`, `expiresAt`, `serverNow`, `remainingSeconds`, `isExpired`, and `answers: [{ questionId, selectedAnswer }]`. Status values are `InProgress`, `Submitted`, and `Expired`. Reading and attempt-state responses omit grading and review fields.
 - The server sets a 20-minute deadline and accepts answers through the following 10-second grace period, inclusive. `isExpired` becomes true at the deadline, so during grace it can be true while `status` is still `InProgress`. After grace, a due attempt is closed when the server handles a relevant start, submit, or read. Saved answers are graded with the deadline as `submittedAt`. An attempt with no saved answers after grace has no result. A manual submission within the allowed time can score zero with every question blank.
 - Save replaces the answer for that question. A null, empty, or whitespace-only value removes it. Submit merges its optional final answers the same way. An omitted question keeps its saved answer. Send null explicitly if a final submission must clear an earlier save. The API accepts answer strings of up to 500 characters. A question outside the attempt's passage returns `400`. A save after submission or grace returns `409`.
-- Use one unique, nonempty `Idempotency-Key` of at most 100 characters per intended submission. Keep the same key and payload across retries. A successful manual submit replays with the same key. A different key for that submitted attempt returns `409 ATTEMPT_ALREADY_SUBMITTED`. Reusing a key for another open attempt is rejected. If the server already closed and graded the attempt without a key, a later valid submit can retrieve that result. A request past grace cannot add new answers.
+- Use one unique, nonempty `Idempotency-Key` of at most 100 characters per intended submission. Keep the same key and payload across retries. A successful manual submit replays with the same key. A different key for that submitted attempt returns `409 ATTEMPT_ALREADY_SUBMITTED`. Reusing a key for another open attempt is rejected.
+- After the deadline plus grace, a structurally valid submit ignores incoming answer values, including unknown option IDs. It returns the result graded from answers already saved, or replays the result if the server already closed the attempt at its deadline. If no answers were saved and no result exists, it returns `409 ATTEMPT_EXPIRED`.
 - Result is owner-only. An unknown or another learner's attempt returns `404`. An open attempt returns `409 ATTEMPT_NOT_SUBMITTED`. After an expiry without a result the response is `409 ATTEMPT_EXPIRED`. On an ambiguous submit response or a deadline conflict, check Result before offering another sitting.
+
+### Question inputs
+
+| `type` | Learner metadata | `selectedAnswer` |
+| --- | --- | --- |
+| `TrueFalseNotGiven` | Fixed labels | `True`, `False`, or `Not Given` |
+| `SingleChoice` | `options: [{ id, text }]` in display order | The selected option UUID string, for example `"00000000-0000-4000-8000-000000000401"` |
+| `ShortAnswer` | `wordLimit: { maxWords, maxNumbers }` | Learner text |
+| `SentenceCompletion` | Optional `wordLimit` | Learner text |
+| `MatchingHeadings` | `headingGroupId`, `paragraphId` and the passage's shared `headingLayout` | The selected heading UUID string |
+
+Use the option UUID as the UI key and match it to the saved value on resume.
+While the attempt still accepts answers, an unknown option returns a field error on
+`selectedAnswer` for autosave or `answers[index].selectedAnswer` for final submit.
+A failed final answer validation leaves the attempt open with its saved answers intact.
+
+Show the limits from `wordLimit`, for example “No more than two words and/or one number.”
+Counting splits trimmed, whitespace-normalized text into tokens. Digit tokens such as
+`2`, `7.5` and `9:30` count as numbers. Other tokens count as words, including
+hyphenated words. Over-limit text can be saved and scores zero if submitted or
+graded at the deadline. The server applies the same rule during mistake practice.
+An omitted limit on Sentence Completion retains legacy grading.
+
+### Matching Headings
+
+The passage detail and owner-only resume projection expose `headingLayout`
+with `paragraphs: [{ id, start, length }]` and
+`headingGroups: [{ id, instructions, headings: [{ id, text }] }]`.
+There is one ordered heading bank per group and one question per target paragraph.
+Find the group and paragraph by ID. Slice the exact passage body with
+`body.slice(start, start + length)` without first changing line endings or whitespace.
+Use the heading IDs as UI keys and use their array order for display labels.
+The [Admin example](admin-passages-api.md#matching-headings) shows the full layout shape.
+
+A Matching Headings learner question looks like this:
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000501",
+  "type": "MatchingHeadings",
+  "prompt": "Choose a heading for this paragraph.",
+  "sortOrder": 1,
+  "relatedLessonId": null,
+  "headingGroupId": "00000000-0000-4000-8000-000000000201",
+  "paragraphId": "00000000-0000-4000-8000-000000000101"
+}
+```
+
+Autosave or submit the heading UUID in the existing answer field:
+
+```json
+{ "selectedAnswer": "00000000-0000-4000-8000-000000000301" }
+```
+
+While the attempt accepts answers, the server validates membership in the slot's
+heading bank and rejects a heading used twice in the same group. To move a heading
+during autosave, wait for the other slot's clear to complete before assigning it.
+A final submit can swap headings or clear and reassign a heading atomically.
+The server validates the merged state, including prior autosaves for omitted slots.
+Duplicate selections return `400` under `selectedAnswer` for autosave or `answers`
+for submit. The server leaves the saved answers intact on rejection.
 
 ### Result and Review
 
-`rawScore / totalQuestions` is the stored count of correct answers over all graded questions. Incorrect and unanswered questions both score zero. Use `errorPattern === 'Unanswered'` for Unanswered, then `isCorrect` to distinguish Correct from Incorrect for answered questions. Grading ignores letter case and surrounding or repeated whitespace, and Sentence Completion can accept approved variants. `correctAnswer` is the canonical key. If shown, label `approxBand` as an estimate.
+`rawScore / totalQuestions` is the stored count of correct answers over all graded questions. Incorrect and unanswered questions both score zero. Use `errorPattern === 'Unanswered'` for Unanswered, then `isCorrect` to distinguish Correct from Incorrect for answered questions. Text grading ignores letter case and surrounding or repeated whitespace and can accept approved variants. For any unanswered question, `selectedAnswer` is `null`. For either choice-based type, an answered slot carries the selected UUID, `correctOptionId` identifies the key, and `correctAnswer` is the display label. Single Choice includes ordered `options` per question. Matching Headings returns the original `headingLayout` once at the result root, with the original references on each row. Highlight the target paragraph in `passageBody` and any optional evidence within it. Text-answer types expose the canonical text key in `correctAnswer`. If shown, label `approxBand` as an estimate.
 
-The result includes `passageBody` and `passageVersion` for its exact `passageId`, including after that version is archived or superseded. The response includes the approved explanation and either an evidence sentence or the information missing from the passage for a Not Given key. Lesson mappings, completion and approved paraphrase pairs are read live. Historical grades and observable error patterns remain tied to the original attempt.
+The result includes `passageBody` and `passageVersion` for its exact `passageId`, including after that version is archived or superseded. The response includes the approved explanation. For Matching Headings, the target paragraph is the evidence and `evidenceSentence` may be `null`. Other types use an evidence sentence or, for a Not Given key, the missing information in `unspecifiedPart`. Lesson mappings, completion and approved paraphrase pairs are read live. Historical grades and observable error patterns remain tied to the original attempt.
 
 On every question row, including a correct answer, `relatedLessonId` opens the Published lesson explicitly linked to that question by the admin. The lesson must have the same question type. An absent, Draft or Archived link returns null; no type-level or error-pattern fallback is used. On incorrect or unanswered rows, an eligible action also includes `recommendation` with `lessonId`, `questionType`, nullable `errorPattern`, `action`, `reasonCode`, and `isCompleted`. The ID agrees with `relatedLessonId`. `Learn` uses `QuestionMapping` for an incomplete lesson; `Review` uses `MistakeAfterCompletion` only when `submittedAt > completedAt`. The recommendation's `errorPattern` is null; the question's diagnostic `errorPattern` remains independent. When no action is eligible, the published contextual link can remain without a recommendation. Completion records a learner action and does not establish mastery. See [question lesson links](question-lesson-links-api.md).
 
 | Added field | Semantics |
 | --- | --- |
-| `questions[].errorPattern` | Nullable string. Correct grades, including accepted variants, have `null`. TFNG codes put the key first and the selected option second. The six codes are `TrueAsFalse`, `TrueAsNotGiven`, `FalseAsTrue`, `FalseAsNotGiven`, `NotGivenAsTrue`, and `NotGivenAsFalse`. `Unanswered` includes blanks and missing answer rows. `InvalidTfngAnswer` marks a nonempty value outside the three options after normalization. `IncorrectCompletion` marks an incorrect nonblank Sentence Completion response. |
+| `questions[].errorPattern` | Nullable string. Correct grades, including accepted variants, have `null`. TFNG codes put the key first and the selected option second. The six codes are `TrueAsFalse`, `TrueAsNotGiven`, `FalseAsTrue`, `FalseAsNotGiven`, `NotGivenAsTrue`, and `NotGivenAsFalse`. `Unanswered` includes blanks and missing answer rows. `InvalidTfngAnswer` marks a nonempty value outside the three options after normalization. Wrong answered slots can have `IncorrectCompletion`, `IncorrectSelection`, `IncorrectShortAnswer`, or `WordLimitExceeded` when a declared limit was exceeded. |
 | `questions[].misleadingSentence` | Nullable string containing the optional sentence recorded by the editor. Display it separately from supporting evidence. |
-| `questionTypePerformance` | Array of `{ questionType, totalQuestions, correctCount, incorrectAnsweredCount, unansweredCount, accuracyPercent }`. The three counts sum to `totalQuestions`. Accuracy is `100 × correctCount / totalQuestions`, rounded to one decimal place with ties rounded up. Only types represented by graded question slots are returned, in TFNG then Sentence Completion order. A represented type with no correct answers has 0% accuracy. |
+| `questionTypePerformance` | Array of `{ questionType, totalQuestions, correctCount, incorrectAnsweredCount, unansweredCount, accuracyPercent }`. The three counts sum to `totalQuestions`. Accuracy is `100 × correctCount / totalQuestions`, rounded to one decimal place with ties rounded up. Only represented types are returned, in TFNG, Sentence Completion, Single Choice, Short Answer, Matching Headings order. A represented type with no correct answers has 0% accuracy. |
 | `errorPatterns` | Array of `{ questionType, pattern, count }` with one row per non-null pattern and type, ordered by question type as above and then by code in the order listed for `errorPattern`. An all-correct attempt has an empty array. |
 
 Submit, submission replay, and Result derive diagnostics from the stored grades and the original version's keys. They identify observable answer outcomes. A blank question contributes to the denominator even when no answer row was saved.
@@ -71,8 +133,8 @@ Add Card inputs. See [Vocabulary integration](vocabulary-frontend-integration.md
 
 ### Frontend responsibilities
 
-- Render the timer from the server timestamps. Keep unsent changes through transient errors, confirm the number of unanswered questions, and lock inputs during Submit. Display the three TFNG options and the Sentence Completion word count or warning required by the UI.
-- Render Review from Result and match each non-null `evidenceSentence` against `passageBody`. If a match is missing or ambiguous, show the supplied sentence separately. For a TFNG key of `Not Given`, show `explanation` and `unspecifiedPart` without a highlight, regardless of the learner's answer.
+- Render the timer from the server timestamps. Keep unsent changes through transient errors, confirm the number of unanswered questions, and lock inputs during Submit. Display Single Choice as one selection from the ordered list. Show the declared limits and an over-limit warning for limited text questions.
+- In Matching Headings Review, highlight the target paragraph even when `evidenceSentence` is `null`. For other types, match each non-null `evidenceSentence` against `passageBody`. If a match is missing or ambiguous, show the supplied sentence separately. For a TFNG key of `Not Given`, show `explanation` and `unspecifiedPart` without a highlight, regardless of the learner's answer.
 - When `relatedLessonId` is present, open that lesson and keep the attempt and question IDs in navigation state. Use `recommendation` for the action label and reason. A lesson link on its own is contextual navigation.
 - Open [My Mistakes practice](my-mistakes-frontend-integration.md) with the attempt and question IDs from an incorrect or unanswered row. Practice leaves the exam result unchanged.
 - From Reading Review, start [Trainer](paraphrase-trainer-frontend-integration.md) with

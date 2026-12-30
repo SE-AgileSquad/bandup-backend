@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BandUp.Domain.Content;
 using BandUp.Domain.Identity;
 using BandUp.Infrastructure.Persistence.Conventions;
@@ -22,6 +23,9 @@ internal sealed class PassageConfiguration : IEntityTypeConfiguration<Passage>
 
         builder.Property(passage => passage.Title).IsRequired();
         builder.Property(passage => passage.Body).IsRequired();
+        builder.Property(passage => passage.HeadingLayout).HasColumnType("jsonb")
+            .HasConversion(layout => JsonSerializer.Serialize(layout, JsonSerializerOptions.Web),
+                json => JsonSerializer.Deserialize<HeadingLayout>(json, JsonSerializerOptions.Web));
         builder.Property(passage => passage.SourceNote).IsRequired();
         builder.Property(passage => passage.UsageBasis).IsRequired();
         builder.Property(passage => passage.UpdatedAt).HasColumnType("timestamptz");

@@ -1,5 +1,8 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
+using BandUp.Application.Features.Learning;
+using BandUp.Application.Features.Reading;
+using BandUp.Application.Features.Reading.GetPassage;
 using BandUp.Domain.Exams;
 
 namespace BandUp.Application.Features.Exams.GetAttempt;
@@ -11,7 +14,9 @@ namespace BandUp.Application.Features.Exams.GetAttempt;
 public sealed class GetAttemptHandler(
     ICurrentUser currentUser,
     IAttemptRepository attempts,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IReadingQueries readingQueries,
+    ILessonQueries lessonQueries)
     : IQueryHandler<GetAttemptQuery, AttemptStateDto>
 {
     public async Task<Result<AttemptStateDto>> HandleAsync(
@@ -30,6 +35,15 @@ public sealed class GetAttemptHandler(
             return Result<AttemptStateDto>.Failure(ExamErrors.AttemptNotFound());
         }
 
-        return Result<AttemptStateDto>.Success(AttemptStateDto.From(attempt, timeProvider.GetUtcNow()));
+        PassageDto? passage = query.IncludePassage
+            ? await readingQueries.GetAttemptPassageAsync(attempt.PassageId, cancellationToken)
+            : null;
+        if (passage is not null)
+        {
+            passage = await GetPassageHandler.WithLessonLinksAsync(passage, lessonQueries, cancellationToken);
+        }
+
+        return Result<AttemptStateDto>.Success(
+            AttemptStateDto.From(attempt, timeProvider.GetUtcNow()) with { Passage = passage });
     }
 }

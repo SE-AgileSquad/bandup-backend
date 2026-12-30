@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BandUp.Domain.Content;
 using BandUp.Infrastructure.Persistence.Conventions;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,9 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.Property(question => question.Prompt).IsRequired();
         builder.Property(question => question.Type).HasConversion<string>();
         builder.Property(question => question.Status).HasConversion<string>();
+        builder.Property(question => question.Settings).HasColumnType("jsonb")
+            .HasConversion(settings => JsonSerializer.Serialize(settings, JsonSerializerOptions.Web),
+                json => JsonSerializer.Deserialize<ReadingQuestionSettings>(json, JsonSerializerOptions.Web));
 
         builder.HasEnumCheckConstraint<Question, QuestionType>(nameof(Question.Type));
         builder.HasEnumCheckConstraint<Question, QuestionStatus>(nameof(Question.Status));

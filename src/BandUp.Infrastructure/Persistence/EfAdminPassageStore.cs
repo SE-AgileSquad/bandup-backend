@@ -83,12 +83,12 @@ public sealed class EfAdminPassageStore(BandUpDbContext context) : IAdminPassage
             passage.Id, passage.Title, passage.Body, passage.SourceNote, passage.UsageBasis,
             passage.Status, passage.Version, passage.PreviousVersionId, passage.CreatedBy, passage.PublishedAt,
             passage.Questions.OrderBy(question => question.SortOrder).ThenBy(question => question.Id)
-                .Select(ToDetails).ToArray(), passage.UpdatedAt,
+                .Select(question => ToDetails(question, passage.HeadingLayout)).ToArray(), passage.UpdatedAt,
             passage.Status != PassageStatus.Draft && !await HasRevisionAsync(id, cancellationToken),
             PassagePublicationReadiness.FromIssues(passage.GetPublicationIssues()), passage.DurationMinutes,
             await context.MediaImages.Where(image => image.Id == passage.PhotoId)
                 .Select(image => new PhotoDetails(image.Id, "/api/admin/passages/" + passage.Id + "/photo", image.ContentType, image.SizeBytes))
-                .SingleOrDefaultAsync(cancellationToken));
+                .SingleOrDefaultAsync(cancellationToken)) { HeadingLayout = passage.HeadingLayout };
     }
 
     public async Task<QuestionDetails?> GetQuestionAsync(
@@ -99,14 +99,40 @@ public sealed class EfAdminPassageStore(BandUpDbContext context) : IAdminPassage
             .Include(item => item.VocabularyLinks)
             .SingleOrDefaultAsync(item => item.PassageId == passageId && item.Id == questionId, cancellationToken);
 
-        return question is null ? null : ToDetails(question);
+        if (question is null)
+        {
+            return null;
+        }
+
+        HeadingLayout? layout = question.Type == QuestionType.MatchingHeadings
+            ? await context.Passages.AsNoTracking().Where(passage => passage.Id == passageId)
+                .Select(passage => passage.HeadingLayout).SingleAsync(cancellationToken)
+            : null;
+        return ToDetails(question, layout);
     }
 
-    private static QuestionDetails ToDetails(Question question) =>
+    private static QuestionDetails ToDetails(Question question, HeadingLayout? layout) =>
         new(question.Id, question.PassageId, question.Type, question.Prompt, question.SortOrder, question.Status,
             question.Explanation, question.EvidenceSentence, question.MisleadingSentence, question.UnspecifiedPart,
             question.AnswerKey is { } key
-                ? new AnswerKeyDetails(key.CorrectAnswer, key.AcceptedVariants, key.VerifiedBy, key.VerifiedAt)
+                ? ToAnswerKeyDetails(question, key, layout)
                 : null,
-            question.VocabularyLinks.Select(link => link.VocabularyId).Order().ToArray()) { LessonId = question.LessonId };
+            question.VocabularyLinks.Select(link => link.VocabularyId).Order().ToArray())
+        {
+            LessonId = question.LessonId,
+            Options = question.Settings?.Options,
+            WordLimit = question.Settings?.WordLimit,
+            HeadingGroupId = question.Settings?.HeadingGroupId,
+            ParagraphId = question.Settings?.ParagraphId,
+        };
+
+    private static AnswerKeyDetails ToAnswerKeyDetails(Question question, AnswerKey key, HeadingLayout? layout)
+    {
+        var options = layout?.FindGroup(question.Settings?.HeadingGroupId)?.Headings ?? question.Settings?.Options;
+        var option = QuestionOption.Find(options, key.CorrectAnswer);
+        return new(option?.Text ?? key.CorrectAnswer, key.AcceptedVariants, key.VerifiedBy, key.VerifiedAt)
+        {
+            CorrectOptionId = option?.Id,
+        };
+    }
 }

@@ -1,10 +1,10 @@
 using BandUp.Application.Common;
+using BandUp.Domain.Content;
 
 namespace BandUp.Application.Features.Reading;
 
 /// <summary>
-/// Learner-facing reads of reading content. Only published passages and questions are ever
-/// returned, and nothing here projects an answer key.
+/// Learner-facing reads of Reading content. Nothing here projects an answer key.
 /// </summary>
 public interface IReadingQueries
 {
@@ -20,9 +20,9 @@ public interface IReadingQueries
     /// </summary>
     Task<PassageDto?> GetPublishedPassageAsync(Guid passageId, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// The ids of every question of a passage, whatever its publication state. An attempt that
-    /// is already running must stay answerable even if the passage is archived meanwhile.
-    /// </summary>
-    Task<IReadOnlyList<Guid>> GetQuestionIdsAsync(Guid passageId, CancellationToken cancellationToken);
+    // Callers must establish attempt ownership before reading a possibly archived version.
+    Task<PassageDto?> GetAttemptPassageAsync(Guid passageId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ReadingAnswerSlot>> GetAttemptAnswerSlotsAsync(Guid passageId, CancellationToken cancellationToken);
 }
+
+public sealed record ReadingAnswerSlot(Guid Id, QuestionType Type, IReadOnlyList<QuestionOption>? Options, Guid? HeadingGroupId);

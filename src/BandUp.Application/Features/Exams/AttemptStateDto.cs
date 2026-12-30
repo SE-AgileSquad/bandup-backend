@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using BandUp.Application.Features.Reading;
 using BandUp.Domain.Exams;
 
 namespace BandUp.Application.Features.Exams;
@@ -20,6 +22,9 @@ public sealed record AttemptStateDto(
     bool IsExpired,
     IReadOnlyList<AttemptAnswerDto> Answers)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PassageDto? Passage { get; init; }
+
     public static AttemptStateDto From(Attempt attempt, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(attempt);

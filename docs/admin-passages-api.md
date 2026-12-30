@@ -139,13 +139,65 @@ Create JSON (omit type for PUT):
 }
 ```
 
-The other supported type is SentenceCompletion. TFNG accepts True/False/Not Given,
-case-insensitively. acceptedVariants is supported only for SentenceCompletion with a
-nonblank correctAnswer; variants must be nonblank. Invalid answers/variants return 400.
-Drafts can be saved without complete answer/explanation content when isVerified is false.
+Supported types are `TrueFalseNotGiven`, `SentenceCompletion`, `SingleChoice`,
+`ShortAnswer` and `MatchingHeadings`. TFNG accepts True/False/Not Given case-insensitively. Only Sentence Completion
+and Short Answer accept `acceptedVariants`, with a nonblank `correctAnswer`.
+Invalid answer fields return 400. A draft can be saved with incomplete content when
+`isVerified` is false.
+
+Single-answer Multiple Choice uses `SingleChoice`. Send the options in display order,
+and keep each UUID stable when editing or reordering. Verification requires four nonblank
+options with distinct IDs and text, and one `correctOptionId` from that list. Send the ID
+instead of `correctAnswer` for this type. Admin GET returns `options` on the question
+and `correctOptionId` beside the display label in `answerKey.correctAnswer`.
+
+```json
+{
+  "type": "SingleChoice",
+  "prompt": "What did the team use?",
+  "sortOrder": 1,
+  "options": [
+    { "id": "00000000-0000-4000-8000-000000000401", "text": "Sensors" },
+    { "id": "00000000-0000-4000-8000-000000000402", "text": "Fans" },
+    { "id": "00000000-0000-4000-8000-000000000403", "text": "Awnings" },
+    { "id": "00000000-0000-4000-8000-000000000404", "text": "Umbrellas" }
+  ],
+  "correctOptionId": "00000000-0000-4000-8000-000000000401",
+  "explanation": "The passage names sensors.",
+  "evidenceSentence": "The team used 2 small sensors.",
+  "isVerified": false
+}
+```
+
+Short Answer requires `wordLimit` for verification. Both the canonical answer and
+every variant must fit that limit and occur within the cited evidence after case and
+whitespace normalization. Word and number boundaries are checked against the full
+passage, so clipping the evidence cannot turn part of a word or number into a valid
+answer. Short Answer and Single Choice evidence must occur in the passage itself.
+
+```json
+{
+  "type": "ShortAnswer",
+  "prompt": "What equipment did the team use?",
+  "sortOrder": 2,
+  "correctAnswer": "small sensors",
+  "acceptedVariants": ["sensors"],
+  "wordLimit": { "maxWords": 2, "maxNumbers": 0 },
+  "explanation": "The source identifies the equipment as sensors.",
+  "evidenceSentence": "The team used 2 small sensors.",
+  "isVerified": false
+}
+```
+
+`maxWords` accepts 0–3 and `maxNumbers` accepts 0–1, with at least one positive maximum.
+Sentence Completion can opt in by sending the same `wordLimit` object. Its key and
+variants must then obey the limit. Once set on a Sentence Completion draft, resend
+the limit on each PUT. Omitting it or sending null returns 400. Existing published
+questions retain their original limits or unlimited grading.
 
 PUT is a full replacement, not a partial update. Send all content fields from the editor.
-Omitted/null/blank correctAnswer clears the saved key. Omitted/null/blank explanation,
+Omitted/null/blank correctAnswer clears a text key. Omitted/null correctOptionId clears a
+Single Choice or Matching Headings key. Omitted/null/blank explanation,
 evidenceSentence, misleadingSentence and unspecifiedPart clear their saved values.
 Omitted/null acceptedVariants means no variants; omitted isVerified means false.
 To clear an answer while retaining explanation, send correctAnswer null and include the
@@ -166,17 +218,85 @@ question and GET passage still return the full question with nested answerKey de
 including isVerified, verifiedBy and verifiedAt. The outer question response does not add
 a second copy of the answer or review fields.
 
-For True/False and Sentence Completion, verification requires a nonblank explanation and
-evidence sentence, with no unspecified part. For Not Given, verification requires an
+For True/False, Sentence Completion, Single Choice and Short Answer, verification requires
+a nonblank explanation and evidence sentence, with no unspecified part. For Not Given, verification requires an
 explanation and the unspecified information, with no evidence sentence. A misleading
 sentence is optional. Presence and verification are enforced; the API cannot determine
 whether the teacher's explanation is factually correct.
 
-Changes to the answer, accepted variants, prompt or explanation invalidate prior verification;
+Changes to the answer, accepted variants, prompt, explanation, options or word limit invalidate prior verification;
 the unified request may explicitly review the new content with isVerified true. Changing the
 passage body invalidates every question's verification. Saving identical content with the same
 review state preserves verification and updatedAt. The checkbox is saved in the same request
-as the question content. No database migration is required for this API consolidation.
+as the question content.
+
+### Matching Headings
+
+Save the shared `headingLayout` with the Admin passage POST or PUT. This example includes
+two target paragraphs and a group with three headings.
+
+```json
+{
+  "title": "A study of street cooling",
+  "body": "Trees cooled the street.\n\nThe team used two sensors.",
+  "sourceNote": "BandUp",
+  "usageBasis": "Original",
+  "headingLayout": {
+    "paragraphs": [
+      { "id": "00000000-0000-4000-8000-000000000101", "start": 0, "length": 24 },
+      { "id": "00000000-0000-4000-8000-000000000102", "start": 26, "length": 26 }
+    ],
+    "headingGroups": [
+      {
+        "id": "00000000-0000-4000-8000-000000000201",
+        "instructions": "Choose one heading for each paragraph.",
+        "headings": [
+          { "id": "00000000-0000-4000-8000-000000000301", "text": "Street cooling" },
+          { "id": "00000000-0000-4000-8000-000000000302", "text": "Equipment used" },
+          { "id": "00000000-0000-4000-8000-000000000303", "text": "Road repairs" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Paragraph ranges are zero-based UTF-16 code units within the exact saved body.
+Send them in ascending order, with positive lengths, no overlap, and boundaries that
+keep surrogate pairs intact. Paragraph and group IDs are unique within the layout.
+Heading IDs and heading text are unique within each group. Keep IDs stable when editing
+text or order. When changing a structured passage's body, send the layout and its updated
+ranges in the same request. Omitting the layout during a body-preserving edit keeps it.
+Send empty `paragraphs` and `headingGroups` arrays to clear an unused layout.
+
+Create one question per target paragraph. The first slot for the example is shown
+below. Create the second with the other paragraph ID and the “Equipment used” heading ID.
+
+```json
+{
+  "type": "MatchingHeadings",
+  "prompt": "Choose a heading for this paragraph.",
+  "sortOrder": 1,
+  "headingGroupId": "00000000-0000-4000-8000-000000000201",
+  "paragraphId": "00000000-0000-4000-8000-000000000101",
+  "correctOptionId": "00000000-0000-4000-8000-000000000301",
+  "explanation": "The paragraph describes the effect of trees on the street.",
+  "isVerified": false
+}
+```
+
+Send both references on every Matching Headings question PUT. The target paragraph
+is the primary review evidence. An optional `evidenceSentence` must occur inside
+that paragraph. The heading key must belong to its group, and verification requires
+an explanation. At publication, each group needs at least two scored slots, more
+headings than slots, and a different correct heading for each slot. A paragraph
+can be targeted once per passage. Every slot is a scored question.
+
+Admin passage detail includes the layout once. Each Matching Headings question
+includes the references and the nested `answerKey.correctOptionId` and display label.
+Layout edits invalidate Matching Headings verification. Remove or update affected
+question references and keys before removing a referenced paragraph, group, or heading.
+Publishing a revision retains the archived version's layout, keys, and paragraph ranges.
 
 ### Review and publish
 
@@ -225,8 +345,9 @@ Missing or malformed JSON returns 400. A missing passage returns 404.
 Success returns 204 and publishes the passage and every question in one transaction. A
 repeat request for an already published passage returns 204 without changing its timestamp.
 The final confirmation is required per publication request and is not stored as a reusable
-draft flag. A minimum of 150 words, a maximum of 13 questions, the sample TFNG/completion
-mix, and ONE WORD ONLY are **not enforced** in this release. `wordCount` counts nonempty
+draft flag. The API does not enforce a passage minimum of 150 words, a maximum of 13 questions,
+or a prescribed mix of types. Individual Short Answer and opted-in Sentence Completion
+questions enforce their own limits. `wordCount` counts nonempty
 whitespace-separated tokens for display.
 
 ### Published read-only / Duplicate as draft
@@ -242,6 +363,18 @@ revision archives the previous published version in the same transaction, preser
 and references to it. Only the latest previously published version can be revised; use
 `canCreateRevision` to decide whether to show/enable the button. Archived versions follow
 the same revision guard.
+
+Deploy `20261228120334_AddReadingSingleChoiceAndShortAnswer` through the existing
+explicit migration command before running the updated API. It adds nullable question
+settings and extends the question and lesson type constraints. It does not backfill
+settings or rewrite existing keys, passages or grades. Coordinate frontend support
+before publishing either new type. Downgrade rejects any persisted question settings,
+including an opted-in Sentence Completion word limit, before removing the column.
+If settings or new-type rows exist, keep the expanded schema and deploy a forward fix.
+Apply `20261228131138_AddReadingMatchingHeadings` after that migration. It adds
+nullable passage-level `heading_layout` metadata and extends the question and lesson type
+constraints. Existing passages need no backfill. The downgrade is blocked when a
+heading layout exists.
 
 All mutations use `X-Requested-With: bandup` and `application/json`; send `{}` for bodyless
 POST/DELETE actions. All question writes return 404 for a missing question or a question in
