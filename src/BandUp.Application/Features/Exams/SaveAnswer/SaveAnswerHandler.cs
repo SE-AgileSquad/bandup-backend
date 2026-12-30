@@ -1,6 +1,7 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Reading;
+using BandUp.Domain.Content;
 using BandUp.Domain.Exams;
 
 namespace BandUp.Application.Features.Exams.SaveAnswer;
@@ -45,15 +46,40 @@ public sealed class SaveAnswerHandler(
             return Result<AttemptStateDto>.Failure(ExamErrors.AnswerAfterDeadline());
         }
 
-        IReadOnlyList<Guid> questionIds =
-            await readingQueries.GetQuestionIdsAsync(attempt.PassageId, cancellationToken);
-
-        if (!questionIds.Contains(command.QuestionId))
+        var slots = await readingQueries.GetAttemptAnswerSlotsAsync(attempt.PassageId, cancellationToken);
+        var question = slots.FirstOrDefault(slot => slot.Id == command.QuestionId);
+        if (question is null)
         {
             return Result<AttemptStateDto>.Failure(ExamErrors.QuestionNotInAttempt());
         }
 
-        attempt.SaveAnswer(command.QuestionId, command.SelectedAnswer, now);
+        string? selectedAnswer = command.SelectedAnswer;
+        if (question.Type.UsesOptionId() && !string.IsNullOrWhiteSpace(selectedAnswer))
+        {
+            if (QuestionOption.Find(question.Options, selectedAnswer) is not { } option)
+            {
+                return Result<AttemptStateDto>.Failure(ExamErrors.InvalidSelectedOption());
+            }
+
+            selectedAnswer = option.Id.ToString("D");
+        }
+
+        if (question.HeadingGroupId is { } groupId)
+        {
+            var groupSlots = slots.Where(slot => slot.HeadingGroupId == groupId).ToDictionary(slot => slot.Id, _ => groupId);
+            if (attempt.ReusesHeading(groupSlots, [new(command.QuestionId, selectedAnswer ?? string.Empty)]))
+            {
+                return Result<AttemptStateDto>.Failure(ExamErrors.RepeatedHeading("selectedAnswer"));
+            }
+        }
+
+        now = timeProvider.GetUtcNow();
+        if (!attempt.CanAcceptAnswers(now))
+        {
+            return Result<AttemptStateDto>.Failure(ExamErrors.AnswerAfterDeadline());
+        }
+
+        attempt.SaveAnswer(command.QuestionId, selectedAnswer, now);
 
         return Result<AttemptStateDto>.Success(AttemptStateDto.From(attempt, now));
     }

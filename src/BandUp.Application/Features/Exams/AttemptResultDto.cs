@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BandUp.Domain.Content;
 using BandUp.Domain.Exams;
 
@@ -28,6 +29,9 @@ public sealed record AttemptResultDto(
 
     public IReadOnlyList<ErrorPatternCountDto> ErrorPatterns { get; init; } = [];
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HeadingLayout? HeadingLayout { get; init; }
+
     public static AttemptResultDto From(
         Attempt attempt,
         AttemptResultPassage passage,
@@ -44,6 +48,8 @@ public sealed record AttemptResultDto(
             {
                 answers.TryGetValue(item.QuestionId, out AttemptAnswer? answer);
                 bool isCorrect = answer?.IsCorrect == true;
+                var options = passage.HeadingLayout?.FindGroup(item.Settings?.HeadingGroupId)?.Headings ?? item.Settings?.Options;
+                var correctOption = QuestionOption.Find(options, item.CorrectAnswer);
 
                 IReadOnlyList<ParaphrasePairDto> pairs =
                     paraphrasesByQuestion.TryGetValue(item.QuestionId, out IReadOnlyList<ParaphrasePairDto>? found)
@@ -57,7 +63,7 @@ public sealed record AttemptResultDto(
                     item.SortOrder,
                     answer?.SelectedAnswer,
                     isCorrect,
-                    item.CorrectAnswer,
+                    correctOption?.Text ?? item.CorrectAnswer,
                     item.Explanation,
                     item.EvidenceSentence,
                     item.UnspecifiedPart,
@@ -65,8 +71,13 @@ public sealed record AttemptResultDto(
                     pairs)
                 {
                     ErrorPattern = ReadingErrorClassifier.Classify(
-                        item.Type, item.CorrectAnswer, answer?.SelectedAnswer, isCorrect),
+                        item.Type, item.CorrectAnswer, answer?.SelectedAnswer, isCorrect, item.Settings?.WordLimit),
                     MisleadingSentence = item.MisleadingSentence,
+                    Options = item.Settings?.Options,
+                    CorrectOptionId = correctOption?.Id,
+                    WordLimit = item.Settings?.WordLimit,
+                    HeadingGroupId = item.Settings?.HeadingGroupId,
+                    ParagraphId = item.Settings?.ParagraphId,
                 };
             }),
         ];
@@ -97,6 +108,7 @@ public sealed record AttemptResultDto(
         {
             QuestionTypePerformance = diagnostics.QuestionTypePerformance,
             ErrorPatterns = diagnostics.ErrorPatterns,
+            HeadingLayout = passage.HeadingLayout,
         };
     }
 }

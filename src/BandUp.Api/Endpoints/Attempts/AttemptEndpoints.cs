@@ -168,7 +168,8 @@ public sealed class AttemptEndpoints : IEndpointGroup
         Guid attemptId,
         IDispatcher dispatcher,
         HttpContext httpContext,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool includePassage = false)
     {
         Result<int> closing = await CloseDueAttemptsAsync(dispatcher, attemptId, cancellationToken);
 
@@ -178,7 +179,7 @@ public sealed class AttemptEndpoints : IEndpointGroup
         }
 
         Result<AttemptStateDto> result = await dispatcher.QueryAsync<GetAttemptQuery, AttemptStateDto>(
-            new GetAttemptQuery(attemptId),
+                new GetAttemptQuery(attemptId, includePassage),
             cancellationToken);
 
         return result.IsSuccess

@@ -34,7 +34,7 @@ public sealed class CreateQuestionHandler(IAdminPassageStore store, ICurrentUser
         {
             return Result<Guid>.Failure(linked.Error!);
         }
-        Result<bool> saved = AdminQuestionContent.Apply(question, input, currentUser, clock);
+        Result<bool> saved = AdminQuestionContent.Apply(passage, question, input, currentUser, clock);
         return saved.IsSuccess ? Result<Guid>.Success(question.Id) : Result<Guid>.Failure(saved.Error!);
     }
 }

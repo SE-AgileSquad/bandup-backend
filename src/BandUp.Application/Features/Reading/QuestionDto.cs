@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using BandUp.Domain.Content;
+using BandUp.Domain.Exams;
 
 namespace BandUp.Application.Features.Reading;
 
@@ -12,4 +14,17 @@ public sealed record QuestionDto(
     QuestionType Type,
     string Prompt,
     int SortOrder,
-    Guid? RelatedLessonId);
+    Guid? RelatedLessonId)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<QuestionOption>? Options { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnswerWordLimit? WordLimit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? HeadingGroupId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ParagraphId { get; init; }
+}

@@ -22,7 +22,7 @@ for formats, limits, Cloudinary configuration, cleanup and migration instruction
 | `pageSize` | Default 20; clamped to 1–100. Send 4 to match the design. |
 | `status` | Optional: `Draft`, `Published`, `Archived`. Omit for the All tab. |
 | `search` | Optional case-insensitive substring of the title, trimmed; maximum 320 characters. |
-| `questionType` | Optional: `TrueFalseNotGiven` or `SentenceCompletion`. |
+| `questionType` | Optional. Accepts `TrueFalseNotGiven`, `SentenceCompletion`, `SingleChoice`, `ShortAnswer` or `MatchingHeadings`. |
 
 Search, status and question type combine with AND and apply before counting and pagination. Blank search
 does not filter. Unknown status values and overlong search return 400. Pages beyond the end
@@ -62,7 +62,8 @@ column is added, and the frontend should omit the minutes shown in the mockup fo
 
 - `POST /api/admin/lessons` (`Admin_CreateLesson`): creates a Draft and returns 201 with
   `{ "id": "..." }` and a Location header. Requires title, body, a supported `questionType`
-  (`TrueFalseNotGiven` or `SentenceCompletion`); accepts `sortOrder` (default 0).
+  (`TrueFalseNotGiven`, `SentenceCompletion`, `SingleChoice`, `ShortAnswer` or `MatchingHeadings`) and optional
+  `sortOrder` (default 0).
 - `GET /api/admin/lessons/{lessonId}` (`Admin_GetLesson`): returns title, body, type, status,
   order, ordered examples, `exampleCount`, `hasPractice`, `isReadOnly`, `canChangeQuestionType`
   and `publishReadiness`, including Draft/Archived content. Returns 404

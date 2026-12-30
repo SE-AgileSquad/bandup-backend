@@ -34,7 +34,7 @@ public sealed class AnswerKey : Entity
 
     internal void SetAnswer(QuestionType type, string correctAnswer, IEnumerable<string>? acceptedVariants)
     {
-        if (string.IsNullOrWhiteSpace(correctAnswer))
+        if (string.IsNullOrWhiteSpace(correctAnswer) || correctAnswer.Contains('\0'))
         {
             throw new DomainException("An answer key requires a correct answer.");
         }
@@ -46,7 +46,7 @@ public sealed class AnswerKey : Entity
         {
             if (variants.Length != 0)
             {
-                throw new DomainException("Accepted variants are only allowed for sentence completion.");
+                throw new DomainException("Accepted variants are only allowed for text answers.");
             }
 
             answer = answer.ToUpperInvariant() switch
@@ -58,9 +58,19 @@ public sealed class AnswerKey : Entity
             };
         }
 
-        if (variants.Any(string.IsNullOrWhiteSpace))
+        if (type.UsesOptionId())
         {
-            throw new DomainException("Accepted variants cannot be blank.");
+            if (variants.Length != 0 || !Guid.TryParseExact(answer, "D", out Guid optionId) || optionId == Guid.Empty)
+            {
+                throw new DomainException("A choice-based key requires one option ID and no variants.");
+            }
+
+            answer = optionId.ToString("D");
+        }
+
+        if (variants.Any(variant => string.IsNullOrWhiteSpace(variant) || variant.Contains('\0')))
+        {
+            throw new DomainException("Accepted variants require nonblank text without a null character.");
         }
 
         string[] normalizedVariants = variants.Select(variant => variant.Trim()).ToArray();

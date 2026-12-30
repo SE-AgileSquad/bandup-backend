@@ -139,7 +139,8 @@ completion still applies. The current admin lifecycle treats archival as termina
 A `ReadingMistakes` suggestion also includes `questionType`. Selection considers the latest
 graded Reading attempt as of `generatedAt`, including deadline-finalized results. For each
 represented type with misses, priority is `(incorrect answered + unanswered) / (total + 2)`
-before rounding. Ties use question-type order (`TrueFalseNotGiven`, then `SentenceCompletion`).
+before rounding. Ties use question-type order (`TrueFalseNotGiven`, `SentenceCompletion`,
+`SingleChoice`, `ShortAnswer`, `MatchingHeadings`).
 Within each type, use only Published lessons explicitly linked to incorrectly answered or
 unanswered questions in that latest attempt. Order candidates by lesson sort order, title,
 lesson ID and question ID; try each lesson once per type. Historical global type/pattern
@@ -254,10 +255,16 @@ means no accuracy value, not 0%. For example, 8/10 plus 1/2 is 9/12 = 75%, not 6
 is 0%. Sum counts before rounding or grouping; use wide counts to avoid integer overflow.
 
 Per-type accuracy uses all question slots of submitted attempts, LEFT JOINing saved answers;
-an unanswered question still belongs in the denominator. Current supported types are
-TrueFalseNotGiven and SentenceCompletion, returned in that order. Include both rows; a type with
-no questions has correctAnswers=0, totalQuestions=0, accuracyPercent=null. An overall empty
-period returns an Empty widget. Vocabulary/paraphrase outcomes never enter Reading accuracy.
+an unanswered question still belongs in the denominator. Every Ready response has
+`TrueFalseNotGiven` and `SentenceCompletion` rows, in that order. A baseline row with no
+questions has `correctAnswers=0`, `totalQuestions=0`, `accuracyPercent=null`. Append
+`SingleChoice`, `ShortAnswer` and `MatchingHeadings`, in that order, when their submitted slots occur in the
+period. An overall empty period returns an Empty widget. Vocabulary/paraphrase outcomes
+never enter Reading accuracy.
+
+Each Matching Headings target paragraph is one scored slot. If a latest Reading mistake
+preview includes Matching Headings, the widget includes its historical `headingLayout`
+for resolving heading display labels. Use Reading Review for the original passage text.
 
 The trend's latestEstimatedBand is the latest stored non-null estimated band over the learner's
 entire submitted history, with its attempt ID and date; it can predate the eight-week period.
@@ -364,7 +371,7 @@ and optional timeZone:
 | Endpoint | What to inspect |
 |---|---|
 | /api/dashboard/reading-trend | Latest stored estimated band and eight ordered weekly points |
-| /api/dashboard/reading-accuracy | Thirty-day question totals, percentage and both question types |
+| /api/dashboard/reading-accuracy | Thirty-day Reading totals, percentage and per-type rows |
 | /api/dashboard/latest-reading | Latest submitted attempt and up to three ordered mistakes |
 
 For example, enter Asia/Tehran in Swagger's timeZone field; omission uses UTC. Repeated, empty,

@@ -11,4 +11,7 @@ public enum ReadingErrorPattern
     Unanswered,
     InvalidTfngAnswer,
     IncorrectCompletion,
+    IncorrectSelection,
+    IncorrectShortAnswer,
+    WordLimitExceeded,
 }

@@ -1,4 +1,5 @@
 using BandUp.Application.Common;
+using BandUp.Domain.Content;
 
 namespace BandUp.Application.Features.Exams;
 
@@ -49,4 +50,4 @@ public interface IAttemptQueries
         CancellationToken cancellationToken);
 }
 
-public sealed record AttemptResultPassage(string Title, string Body, int Version);
+public sealed record AttemptResultPassage(string Title, string Body, int Version, HeadingLayout? HeadingLayout = null);

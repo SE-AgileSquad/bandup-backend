@@ -18,7 +18,8 @@ public sealed class SubmitAttemptValidator : AbstractValidator<SubmitAttemptComm
         RuleForEach(command => command.Answers).ChildRules(answer =>
         {
             answer.RuleFor(item => item.QuestionId).NotEmpty();
-            answer.RuleFor(item => item.SelectedAnswer).MaximumLength(Attempt.MaxAnswerLength);
+            answer.RuleFor(item => item.SelectedAnswer).MaximumLength(Attempt.MaxAnswerLength)
+                .Must(value => value?.Contains('\0') != true).WithMessage("The answer must not contain a null character.");
         });
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using BandUp.Application.Features.Media.Learner;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Reading;
@@ -59,19 +60,27 @@ internal sealed class ReadingQueries(BandUpDbContext context) : IReadingQueries
         return PagedResult<PassageSummaryDto>.Create(items, page, totalCount);
     }
 
-    public async Task<PassageDto?> GetPublishedPassageAsync(Guid passageId, CancellationToken cancellationToken)
+    public Task<PassageDto?> GetPublishedPassageAsync(Guid passageId, CancellationToken cancellationToken) =>
+        GetPassageAsync(passageId, allowArchived: false, cancellationToken);
+
+    public Task<PassageDto?> GetAttemptPassageAsync(Guid passageId, CancellationToken cancellationToken) =>
+        GetPassageAsync(passageId, allowArchived: true, cancellationToken);
+
+    private async Task<PassageDto?> GetPassageAsync(Guid passageId, bool allowArchived, CancellationToken cancellationToken)
     {
         var header = await context.Passages
             .AsNoTracking()
-            .Where(passage => passage.Id == passageId && passage.Status == PassageStatus.Published)
+            .Where(passage => passage.Id == passageId && (passage.Status == PassageStatus.Published
+                || (allowArchived && passage.Status == PassageStatus.Archived)))
             .Select(passage => new
             {
                 passage.Id,
                 passage.Title,
                 passage.Body,
+                passage.HeadingLayout,
                 passage.Version,
                 passage.PublishedAt,
-                Photo = context.MediaImages.Where(image => image.Id == passage.PhotoId)
+                Photo = context.MediaImages.Where(image => passage.Status == PassageStatus.Published && image.Id == passage.PhotoId)
                     .Select(image => new ContentPhotoDto(image.Id, "/api/reading/passages/" + passage.Id + "/photo", image.ContentType, image.SizeBytes))
                     .SingleOrDefault(),
             })
@@ -82,26 +91,43 @@ internal sealed class ReadingQueries(BandUpDbContext context) : IReadingQueries
             return null;
         }
 
-        List<QuestionDto> questions = await context.Questions
-            .AsNoTracking()
-            .Where(question => question.PassageId == passageId && question.Status == QuestionStatus.Published)
+        var questions = await PublishedQuestions(passageId)
             .OrderBy(question => question.SortOrder)
             .ThenBy(question => question.Id)
-            .Select(question => new QuestionDto(
-                question.Id,
-                question.Type,
-                question.Prompt,
-                question.SortOrder,
-                null))
+            .Select(QuestionProjection)
             .ToListAsync(cancellationToken);
 
-        return new PassageDto(header.Id, header.Title, header.Body, header.Version, header.PublishedAt, questions) { Photo = header.Photo };
+        return new PassageDto(header.Id, header.Title, header.Body, header.Version, header.PublishedAt,
+            questions.Select(ToDto).ToArray()) { Photo = header.Photo, HeadingLayout = header.HeadingLayout };
     }
 
-    public async Task<IReadOnlyList<Guid>> GetQuestionIdsAsync(Guid passageId, CancellationToken cancellationToken) =>
-        await context.Questions
-            .AsNoTracking()
-            .Where(question => question.PassageId == passageId)
-            .Select(question => question.Id)
-            .ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<ReadingAnswerSlot>> GetAttemptAnswerSlotsAsync(Guid passageId, CancellationToken cancellationToken)
+    {
+        var rows = await PublishedQuestions(passageId)
+            .Select(question => new { question.Id, question.Type, question.Settings }).ToListAsync(cancellationToken);
+        HeadingLayout? layout = rows.Any(row => row.Type == QuestionType.MatchingHeadings)
+            ? await context.Passages.AsNoTracking().Where(passage => passage.Id == passageId)
+                .Select(passage => passage.HeadingLayout).SingleAsync(cancellationToken)
+            : null;
+        return rows.Select(row => new ReadingAnswerSlot(row.Id, row.Type,
+            layout?.FindGroup(row.Settings?.HeadingGroupId)?.Headings ?? row.Settings?.Options,
+            row.Settings?.HeadingGroupId)).ToArray();
+    }
+
+    private IQueryable<Question> PublishedQuestions(Guid passageId) => context.Questions
+        .AsNoTracking()
+        .Where(question => question.PassageId == passageId && question.Status == QuestionStatus.Published);
+
+    private static readonly Expression<Func<Question, QuestionRow>> QuestionProjection = question =>
+        new QuestionRow(question.Id, question.Type, question.Prompt, question.SortOrder, question.Settings);
+
+    private static QuestionDto ToDto(QuestionRow row) => new(row.Id, row.Type, row.Prompt, row.SortOrder, null)
+    {
+        Options = row.Settings?.Options,
+        WordLimit = row.Settings?.WordLimit,
+        HeadingGroupId = row.Settings?.HeadingGroupId,
+        ParagraphId = row.Settings?.ParagraphId,
+    };
+
+    private sealed record QuestionRow(Guid Id, QuestionType Type, string Prompt, int SortOrder, ReadingQuestionSettings? Settings);
 }

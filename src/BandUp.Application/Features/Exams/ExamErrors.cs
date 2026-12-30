@@ -53,4 +53,16 @@ public static class ExamErrors
         {
             ["questionId"] = ["The question does not belong to this attempt."],
         });
+
+    public static Error InvalidSelectedOption(string field = "selectedAnswer") =>
+        Error.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            [field] = ["Select an option belonging to this question."],
+        });
+
+    public static Error RepeatedHeading(string field) =>
+        Error.Validation(new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            [field] = ["A heading can only be used once in its group."],
+        });
 }

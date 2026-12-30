@@ -1,6 +1,7 @@
 using BandUp.Application.Abstractions;
 using BandUp.Application.Common;
 using BandUp.Application.Features.Learning;
+using BandUp.Domain.Content;
 using BandUp.Domain.Exams;
 
 namespace BandUp.Application.Features.Exams.SubmitAttempt;
@@ -86,18 +87,36 @@ public sealed class SubmitAttemptHandler(
         IReadOnlyList<ScoringKey> keys =
             await answerKeyQueries.GetScoringKeysAsync(attempt.PassageId, cancellationToken);
 
-        HashSet<Guid> questionIds = [.. keys.Select(key => key.QuestionId)];
-
-        if (command.Answers.Any(answer => !questionIds.Contains(answer.QuestionId)))
+        var keysByQuestion = keys.ToDictionary(key => key.QuestionId);
+        SubmittedAnswer[] finalAnswers = new SubmittedAnswer[command.Answers.Count];
+        for (int index = 0; index < command.Answers.Count; index++)
         {
-            return Result<AttemptResultDto>.Failure(ExamErrors.QuestionNotInAttempt());
+            var answer = command.Answers[index];
+            if (!keysByQuestion.TryGetValue(answer.QuestionId, out ScoringKey? key))
+            {
+                return Result<AttemptResultDto>.Failure(ExamErrors.QuestionNotInAttempt());
+            }
+
+            string? selectedAnswer = answer.SelectedAnswer;
+            if (key.Type.UsesOptionId() && !string.IsNullOrWhiteSpace(selectedAnswer))
+            {
+                if (QuestionOption.Find(key.Options, selectedAnswer) is not { } option)
+                {
+                    return Result<AttemptResultDto>.Failure(ExamErrors.InvalidSelectedOption($"answers[{index}].selectedAnswer"));
+                }
+
+                selectedAnswer = option.Id.ToString("D");
+            }
+
+            finalAnswers[index] = new SubmittedAnswer(answer.QuestionId, selectedAnswer ?? string.Empty);
         }
 
-        SubmittedAnswer[] finalAnswers =
-        [
-            .. command.Answers.Select(
-                answer => new SubmittedAnswer(answer.QuestionId, answer.SelectedAnswer ?? string.Empty)),
-        ];
+        var groupsByQuestion = keys.Where(key => key.Settings?.HeadingGroupId is not null)
+            .ToDictionary(key => key.QuestionId, key => key.Settings!.HeadingGroupId!.Value);
+        if (attempt.ReusesHeading(groupsByQuestion, finalAnswers))
+        {
+            return Result<AttemptResultDto>.Failure(ExamErrors.RepeatedHeading("answers"));
+        }
 
         attempt.Submit(finalAnswers, keys, command.IdempotencyKey, now);
 

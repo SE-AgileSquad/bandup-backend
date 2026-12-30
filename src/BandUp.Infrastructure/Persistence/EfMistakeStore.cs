@@ -105,7 +105,7 @@ internal sealed class EfMistakeStore(BandUpDbContext context) : IMistakeStore
     {
         var historical = await Occurrence(owner, attemptId, questionId)
             .Select(row => new { row.Passage.Id, row.Passage.Version, row.Passage.Title, row.Passage.Body,
-                row.Question.Type, row.Question.Prompt })
+                row.Question.Type, row.Question.Prompt, row.Question.Settings, row.Passage.HeadingLayout })
             .SingleOrDefaultAsync(cancellationToken);
         if (historical is null)
         {
@@ -114,20 +114,31 @@ internal sealed class EfMistakeStore(BandUpDbContext context) : IMistakeStore
 
         MistakePracticeProgress progress = await ReadProgressAsync(owner, attemptId, questionId, cancellationToken);
         return new MistakeDetail(attemptId, questionId, historical.Id, historical.Version, historical.Title,
-            historical.Body, historical.Type, historical.Prompt, progress);
+            historical.Body, historical.Type, historical.Prompt, progress)
+        {
+            Options = historical.Settings?.Options,
+            WordLimit = historical.Settings?.WordLimit,
+            HeadingLayout = historical.Type == QuestionType.MatchingHeadings ? historical.HeadingLayout : null,
+            HeadingGroupId = historical.Settings?.HeadingGroupId,
+            ParagraphId = historical.Settings?.ParagraphId,
+        };
     }
 
     public async Task<MistakeRetryKey?> FindKeyAsync(
         Guid owner, Guid attemptId, Guid questionId, CancellationToken cancellationToken)
     {
         var historical = await Occurrence(owner, attemptId, questionId)
-            .Select(row => new { row.Question.Type, row.Key.CorrectAnswer,
+            .Select(row => new { row.Question.Type, row.Key.CorrectAnswer, row.Question.Settings, row.Passage.HeadingLayout,
                 Variants = EF.Property<List<string>>(row.Key, "_acceptedVariants"),
                 row.Question.Explanation, row.Question.EvidenceSentence, row.Question.UnspecifiedPart })
             .SingleOrDefaultAsync(cancellationToken);
 
         return historical is null ? null : new MistakeRetryKey(
-            new ScoringKey(questionId, historical.Type, historical.CorrectAnswer, historical.Variants),
+            new ScoringKey(questionId, historical.Type, historical.CorrectAnswer, historical.Variants)
+            {
+                Settings = historical.Settings,
+                HeadingOptions = historical.HeadingLayout?.FindGroup(historical.Settings?.HeadingGroupId)?.Headings,
+            },
             historical.Explanation, historical.EvidenceSentence, historical.UnspecifiedPart);
     }
 
@@ -168,7 +179,6 @@ internal sealed class EfMistakeStore(BandUpDbContext context) : IMistakeStore
         from answer in answers.DefaultIfEmpty()
         where attempt.UserId == owner && attempt.Status == AttemptStatus.Submitted && attempt.SubmittedAt != null
             && question.Status == QuestionStatus.Published
-            && (question.Type == QuestionType.TrueFalseNotGiven || question.Type == QuestionType.SentenceCompletion)
             && (answer == null || answer.IsCorrect == false)
         select new Candidate { Attempt = attempt, Passage = passage, Question = question, Key = key, Answer = answer };
 
@@ -181,6 +191,7 @@ internal sealed class EfMistakeStore(BandUpDbContext context) : IMistakeStore
             Type = row.Question.Type,
             SubmittedAt = row.Attempt.SubmittedAt!.Value,
             CorrectAnswer = row.Key.CorrectAnswer,
+            Settings = row.Question.Settings,
             OriginalAnswer = row.Answer == null ? null : row.Answer.SelectedAnswer,
             RetryCount = context.MistakeRetries.Count(retry =>
                 retry.AttemptId == row.Attempt.Id && retry.QuestionId == row.Question.Id),
@@ -216,6 +227,7 @@ internal sealed class EfMistakeStore(BandUpDbContext context) : IMistakeStore
         public QuestionType Type { get; init; }
         public DateTimeOffset SubmittedAt { get; init; }
         public required string CorrectAnswer { get; init; }
+        public ReadingQuestionSettings? Settings { get; init; }
         public string? OriginalAnswer { get; init; }
         public int RetryCount { get; init; }
         public int CorrectRetryCount { get; init; }
@@ -223,7 +235,7 @@ internal sealed class EfMistakeStore(BandUpDbContext context) : IMistakeStore
         public bool? LastIsCorrect { get; init; }
 
         public ReadingErrorPattern? Classify() =>
-            ReadingErrorClassifier.Classify(Type, CorrectAnswer, OriginalAnswer, false);
+            ReadingErrorClassifier.Classify(Type, CorrectAnswer, OriginalAnswer, false, Settings?.WordLimit);
 
         public MistakePracticeProgress ToProgress() =>
             MistakePracticeProgress.From(RetryCount, CorrectRetryCount, LastRetriedAt, LastIsCorrect);

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using BandUp.Application.Features.Learning;
 using BandUp.Domain.Content;
 using BandUp.Domain.Exams;
@@ -25,12 +26,32 @@ public sealed record MistakeItem(
 
 public sealed record MistakeDetail(
     Guid AttemptId, Guid QuestionId, Guid PassageId, int PassageVersion, string PassageTitle,
-    string PassageBody, QuestionType QuestionType, string Prompt, MistakePracticeProgress Progress);
+    string PassageBody, QuestionType QuestionType, string Prompt, MistakePracticeProgress Progress)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<QuestionOption>? Options { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AnswerWordLimit? WordLimit { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HeadingLayout? HeadingLayout { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? HeadingGroupId { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? ParagraphId { get; init; }
+}
 
 public sealed record MistakeRetryOutcome(
     Guid Id, Guid AttemptId, Guid QuestionId, string SelectedAnswer, bool IsCorrect, DateTimeOffset RetriedAt,
     string CorrectAnswer, string? Explanation, string? EvidenceSentence, string? UnspecifiedPart,
-    ReadingErrorPattern? ErrorPattern);
+    ReadingErrorPattern? ErrorPattern)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? CorrectOptionId { get; init; }
+}
 
 public sealed record MistakeRetryResult(
     MistakeRetryOutcome Retry, MistakePracticeProgress Progress, Guid? RelatedLessonId,

@@ -41,10 +41,12 @@ public sealed class QuestionLessonMigrationTests(BandUpTestEnvironment environme
                 INSERT INTO identity.users (id, email, display_name, password_hash, role, is_active, created_at)
                 VALUES ({author.Id}, {author.Email}, {author.DisplayName}, {author.PasswordHash}, 'User', true, {author.CreatedAt})
                 """);
-            db.AddRange(lesson, passage, LessonMap.Create(lesson));
+            db.AddRange(lesson, LessonMap.Create(lesson));
             await db.SaveChangesAsync();
             Guid questionId = Guid.NewGuid();
             await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO content.passages (id, title, body, source_note, usage_basis, status, version, created_by)
+                VALUES ({passage.Id}, {passage.Title}, {passage.Body}, {passage.SourceNote}, {passage.UsageBasis}, 'Draft', 1, {author.Id});
                 INSERT INTO content.questions (id, passage_id, type, prompt, sort_order, status)
                 VALUES ({questionId}, {passage.Id}, 'TrueFalseNotGiven', 'Existing question', 1, 'Draft')
                 """);
